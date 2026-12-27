@@ -12,6 +12,8 @@ export type Box = {
   editing?: TaskPart
   waiting: boolean
   asking: TaskPart | null
+  /** The place for suggestions is there from the first question on, whatever comes, until the box is empty: so it moves the page once. */
+  place: boolean
 }
 
 type Asked = { words: string; tags: { part: TaskPart; say: string }[]; skipped: TaskPart[]; id: string }
@@ -35,8 +37,10 @@ export function openTaskBox(o: {
   stop(): void
   later(ms: number, done: () => void): () => void
   changed(): void
+  /** What is typed goes to something under way, so nothing is suggested for it. */
+  plain?(): boolean
 }) {
-  let box: Box = { words: "", tags: [], open: [], waiting: false, asking: null }
+  let box: Box = { words: "", tags: [], open: [], waiting: false, asking: null, place: false }
   let skipped: TaskPart[] = []
   let removed: TaskPart[] = []
   let picks: TaskPick[] = []
@@ -64,7 +68,7 @@ export function openTaskBox(o: {
       const mine = ++flight
       asking = true
       basis = flat(box.words)
-      set({ asking: coming(box.tags) })
+      set({ asking: coming(box.tags), place: true })
       o.ask({ words: basis, tags: box.tags.map(({ part, say }) => ({ part, say })), skipped, id: id() }).then(got => {
         if (mine !== flight) return
         asking = false
@@ -94,11 +98,15 @@ export function openTaskBox(o: {
     picks: () => picks,
 
     type(words: string) {
+      if (o.plain?.()) {
+        cut()
+        return set({ words, open: [], waiting: false, asking: null, place: false })
+      }
       if (flat(words) === flat(box.words)) return set({ words })
       if (flat(words).split(" ").length < WORDS) {
         cut()
         basis = ""
-        return set({ words, open: [], waiting: false, asking: null })
+        return set({ words, open: [], waiting: false, asking: null, place: box.place && (flat(words) !== "" || box.tags.length > 0) })
       }
       if (flat(words) === basis && !asking && !cancel) return set({ words })
       set({ words, waiting: true, asking: null })
@@ -153,7 +161,7 @@ export function openTaskBox(o: {
       removed = []
       picks = []
       basis = ""
-      box = { words: "", tags: [], open: [], waiting: false, asking: null }
+      box = { words: "", tags: [], open: [], waiting: false, asking: null, place: false }
       o.changed()
     },
     close: cut,

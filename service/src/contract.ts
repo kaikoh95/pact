@@ -28,7 +28,7 @@ export type JobLine = {
   ended?: number
   room?: string
   from?: { name: string; how: RunHow; recipe?: string }
-  promise?: { what: string; asleep?: true; next?: number }
+  promise?: { what: string; asleep?: true; next?: number; paused?: true; does?: true; last?: number }
   on?: On
 }
 
@@ -168,7 +168,7 @@ export type Me = {
 }
 
 // mac: another Mac of the person, said by that Mac when it was paired and never changed afterwards
-export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; mac?: true; here: boolean; seen: number; by?: "account";
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; mac?: true; here: boolean; seen: number; paired?: number; by?: "account";
   called?: string; job?: string; may?: "watch" | "control"; until?: number }
 
 export type Figure = { all: number; pact: number }
@@ -194,7 +194,7 @@ export type Settings = {
   readAloud: boolean
   record: boolean
   offerRecipes: boolean
-  displayOn?: boolean
+  displayOn?: boolean // never chosen: on while a promise is open, on mains power, so that the Mac doesn't lock by itself
 }
 
 export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true }
@@ -286,7 +286,7 @@ export type MacHas = { recipes: string[]; apps: string[]; sites: string[] }
 export type MacPact = { version: string; newer?: string; updates?: true; at?: NonNullable<UpdateView["at"]>; said?: string }
 export type MacCard = { name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
 /** here: the Mac this window is on. asleep: within reach, and its screen is asleep. away: out of reach, or Pact isn't open there. */
-export type MacLine = { id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
+export type MacLine = { id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; paired?: number; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
 export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: string[] }
 
 export type Sharing = {
@@ -304,13 +304,15 @@ export type PromiseLine = {
   id: string; title: string; what: string; sentence: string; made: number
   by?: number; every?: Every; rhythm?: string; tell?: string; budget?: Money
   state: "open" | "looking" | "paused" | "kept" | "broken" | "released"
-  last?: PromiseLook; next?: { at: number; why: string }
-  used: number; looks: number; missed: number
+  last?: PromiseLook; next?: { at: number; why: string; clock?: string } // clock: the time of day it is on the Mac
+  used?: number; looks: number; missed: number // used: absent until an AI has said how much
   news?: { at: number; words: string }; ended?: { at: number; why: string }; room?: string
+  does?: true; from?: string
 }
 export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" | "tip" }
 export type PromiseSighting = { at: number; found: string; where?: string; price?: Money; job: string; title: string; told?: true }
-export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: { at: number; price: Money; where?: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string; seen?: PromiseSighting[] }
+export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: { at: number; price: Money; where?: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string; seen?: PromiseSighting[]
+  proposed?: { sentence: string; first: number; clock: string }; linked?: PromiseLine[]; about?: { id: string; title: string }; sends?: string[] }
 export type RoomPromise = {
   id: string; what: string; by?: number; rhythm?: string; state: PromiseLine["state"]
   last?: { at: number; found: string }; next?: number; ended?: number
@@ -398,6 +400,7 @@ export type Commands = {
   keys: [{ job: string; back?: number; words?: string; key?: string; signed?: Event }, void] // key: "Return", or one key as the hands take it, in small letters: "escape", "cmd+shift+arrowleft", "f5"
   enter: [{ job: string; what: Private; words: string }, void]
   back: [{ job: string; signed?: Event }, void]
+  unlock: [{ password: string }, void]
   copy: [{ job: string }, { text: string }]
   paste: [{ job: string; text: string }, void]
   stop: [{ job: string }, void]
@@ -459,8 +462,9 @@ export type Commands = {
   eyes: [{ circle: string; ask?: boolean; help?: boolean } | { promise: string; off?: boolean; words?: string | null }, void]
   promise: [PromiseParts & { recipe?: string; blanks?: Record<string, string>; room?: string; after?: string; see?: true; mac?: string },
     { promise?: string; sentence: string; first: number }]
-  changePromise: [{ id: string; what?: string; by?: number | null; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true; budgetCents?: number | null }, void]
-  steerPromise: [{ id: string; words: string }, { changed: string[]; ask?: string; unread?: true }]
+  changePromise: [{ id: string; what?: string; by?: number | null; every?: Every; tell?: string | null; next?: number; pause?: boolean; release?: true; seen?: true; askAgain?: true; budgetCents?: number | null }, void]
+  steerPromise: [{ id: string; words: string }, { changed: string[]; ask?: string; unread?: true; add?: true }]
+  addPromise: [{ id: string; yes: boolean }, void]
   offer: [{ circle: string; stop?: true } | { job: string; stop?: true } | { id: string; no: true } | { id: string; yes: true; for?: "me" | "room"; see?: true } | { id: string; opened: string; for?: "room" },
     { sentence?: string; job?: string; promise?: string } | void]
   notices: [{ endpoint: string | null; keys?: { p256dh: string; auth: string } }, void]

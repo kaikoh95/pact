@@ -12,6 +12,9 @@ import { reachOf } from "../src/reach.ts"
 import { regrant } from "../src/regrant.ts"
 import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
+import { sentence } from "../../engine/src/promise.ts"
+import type { PromiseWhole } from "../src/contract.ts"
+import { read } from "../src/promise-steer.ts"
 import { BEAT, openPromises, when } from "../src/promises.ts"
 import { openQuestions } from "../src/questions.ts"
 import { openRecord, type Ledger } from "../src/record.ts"
@@ -35,6 +38,7 @@ function world(t: TestContext, real = false) {
   let hooks!: PromiseHooks
   const grants = new Map<string, { grant: string; until: number }>(), theirs: { job: string; words: string; toAi: boolean }[] = []
   const reads: string[] = [], asked: string[] = []
+  const slept = new Map<string, unknown>()
   const opened: { circle: string; words: string }[] = [], on = new Set<string>()
   const questions = openQuestions({ private: store, now: () => now, title: () => "" })
   const end = (id: string, outcome: "done" | "stopped" | "failed") => {
@@ -58,15 +62,15 @@ function world(t: TestContext, real = false) {
         state.set(id, promise.asleep !== undefined ? "asleep" : "looking")
         return id
       },
-      sleep: id => { if (state.get(id) !== "ended") state.set(id, "asleep") },
+      sleep: (id, _, facts) => { if (state.get(id) !== "ended") { state.set(id, "asleep"); slept.set(id, facts) } },
       look: id => state.get(id) === "asleep" && (state.set(id, "looking"), true),
       resting: id => state.get(id) === undefined || state.get(id) === "ended" ? undefined : state.get(id) === "asleep",
       ends: id => grants.get(id)?.until,
-      sleepLine() {}, endPromise: (id, outcome) => end(id, outcome),
+      sleepLine: (id, _, facts) => void slept.set(id, facts), endPromise: (id, outcome) => end(id, outcome),
       onEnded: listen => { ends.push(listen); return () => {} },
       desk: { questions, paid: () => 0 },
       tell: (job, words) => void said.push({ job, words }),
-      keep() {},
+      keep: (id, change) => { const kept = store.get("job", id)!; change(kept); store.put("job", id, kept, id) },
       regrant(id, most, until = grants.get(id)!.until) {
         const fresh = `grant-${++ids}`
         if (ledger && keys) regrant({ record: ledger, person: keys.person.id, pact: keys.pact.id, limits: store.keep("{}", id), fresh }, { id, ...grants.get(id)! }, most, until)
@@ -101,7 +105,8 @@ function world(t: TestContext, real = false) {
   const kinds = () => written.map(one => `${one.as} ${one.body.kind}`)
   const used = (id: string, tokens: number) => store.put("job", id, { ...store.get("job", id)!, used: { in: tokens, out: 0, cached: 0 } }, id)
   const going = (id: string) => ({ id, kept: store.get("job", id)! }) as unknown as Going
-  return { grants, theirs, reads, asked, opened, on, keys, askRoom: (id: string) => hooks.room!(going(id)), roomSaid: (id: string, how: RoomSaid) => hooks.heard!(id, how), ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id), watching: (job: object) => hooks.watching!(job as Going), saw: (job: object, details: Record<string, unknown>) => hooks.tool(job as Going, "saw_for_promise", details), limit: (id: string, words: string, until?: number) => hooks.limit!(id, words, until) }
+  const view = <T>(name: string) => { views.changed(name); views.watch(name, 0, () => {})(); return views.value(name) as T }
+  return { view, slept, grants, theirs, reads, asked, opened, on, keys, askRoom: (id: string) => hooks.room!(going(id)), roomSaid: (id: string, how: RoomSaid) => hooks.heard!(id, how), ledger, promises, store, questions, written, said, noticed, room, state, pass, asleep, lookDone, kinds, used, end, at: () => now, brief: (id: string) => hooks.brief(id), watching: (job: object) => hooks.watching!(job as Going), saw: (job: object, details: Record<string, unknown>) => hooks.tool(job as Going, "saw_for_promise", details), limit: (id: string, words: string, until?: number) => hooks.limit!(id, words, until) }
 }
 
 const fitbit = { what: "the lowest price for a Fitbit Air", by: T + 14 * DAY, tell: "under $150" }
@@ -363,7 +368,7 @@ test("the parts that were read are changed and signed, what is no part goes to t
 test("only the owner steers a promise or changes its budget: a friend's browser and a second yes's can ask for neither", () => {
   const friend = { id: "b1", name: "Friend", what: "friend" } as unknown as Parameters<typeof reachOf>[0]
   const second = { id: "b2", name: "Second", what: "second" } as unknown as Parameters<typeof reachOf>[0]
-  for (const command of ["steerPromise", "changePromise", "promise"] as const) {
+  for (const command of ["steerPromise", "addPromise", "changePromise", "promise"] as const) {
     assert.equal(reachOf("mine").may(command, { id: "p", words: "budget $900" }), true)
     assert.equal(reachOf(friend).may(command, { id: "p", words: "budget $900" }), false)
     assert.equal(reachOf(second).may(command, { id: "p", words: "budget $900" }), false)
@@ -479,4 +484,74 @@ test("a shared job notes a sighting only for a promise of its own room", async t
   assert.ok(w.watching(shared)!.includes(rooms!) && !w.watching(shared)!.includes(own!))
   assert.match((await w.saw(shared, { promise: own, found: "$140.00", cents: 14000 })).words, /nothing was noted/)
   assert.match((await w.saw(shared, { promise: rooms, found: "$90.00", cents: 9000 })).words, /^Noted/)
+})
+
+const MORNINGS = '{"add":{"what":"message Sam Lee with the latest price","often":"day 10:00"}}'
+const also = "also message Sam Lee every morning with the latest price"
+
+test("something else to do at its own times is only proposed: a no makes nothing, and a yes makes a linked promise that ends with the first", async t => {
+  const w = world(t)
+  const { promise: id } = await w.promises.handlers.promise(fitbit)
+  await w.lookDone(id!, { found: "$162.00 at shop.example", cents: 16200 })
+  w.reads.push(MORNINGS, MORNINGS)
+  assert.deepEqual(await w.promises.handlers.steerPromise({ id: id!, words: also }), { changed: [], add: true })
+  assert.equal(w.store.list("promise").length, 1, "nothing is made before they say so")
+  await w.promises.handlers.addPromise({ id: id!, yes: false })
+  assert.equal(w.store.get("promise", id!)!.proposed, undefined)
+  assert.equal(w.store.list("promise").length, 1)
+  await assert.rejects(w.promises.handlers.addPromise({ id: id!, yes: true }), /isn’t waiting/)
+
+  await w.promises.handlers.steerPromise({ id: id!, words: also })
+  await w.promises.handlers.addPromise({ id: id!, yes: true })
+  const child = w.store.list("promise").find(one => one.from === id)!
+  assert.deepEqual([child.does, child.by, child.next!.at], [true, fitbit.by, T + HOUR])
+  assert.match(child.sentence, /^Every day at 10am until 15 December I’ll do this/)
+  assert.deepEqual(w.slept.get(child.id), { next: T + HOUR, does: true, last: child.made })
+  assert.deepEqual(w.view<PromiseWhole>(`promise/${id}`).linked!.map(one => one.id), [child.id])
+  assert.equal(w.view<PromiseWhole>(`promise/${child.id}`).about!.id, id)
+
+  w.pass(HOUR)
+  assert.equal(w.state.get(child.id), "looking")
+  assert.match(w.brief(child.id)!, /one time of it[\s\S]*\$162\.00 at shop\.example[\s\S]*Never do it a second time/)
+  await w.lookDone(child.id, { found: "Wrote to Sam Lee", done: true })
+  assert.equal(w.store.get("promise", child.id)!.ended, undefined, "one time doesn't finish what repeats")
+
+  await w.promises.handlers.changePromise({ id: id!, by: T + 20 * DAY })
+  assert.equal(w.store.get("promise", child.id)!.by, T + 20 * DAY, "it had the same date, and still does")
+  await w.promises.handlers.changePromise({ id: id!, release: true })
+  assert.equal(w.store.get("promise", child.id)!.ended!.outcome, "released")
+  assert.equal(w.state.get(child.id), "ended")
+})
+
+test("a time to do something with no rhythm is asked for, and one with no time of day is at nine", () => {
+  const promise = { what: fitbit.what, by: fitbit.by }, o = { now: T, currency: "USD" }
+  const add = (often?: string) => read(JSON.stringify({ add: { what: "message Sam Lee", ...(often && { often }) } }), also, promise, o)
+  assert.match((add() as { ask: string }).ask, /How often should I do that, and at what time\?/)
+  assert.deepEqual(add("day"), { parts: { add: { what: "message Sam Lee", every: { each: "day" }, by: fitbit.by } } })
+  assert.match(sentence({ what: "message Sam Lee", every: { each: "day" }, does: true }, T), /^Every day at 9am I’ll do this/)
+})
+
+test("words that only go on to the next look are answered in the chat", async t => {
+  const w = world(t)
+  const { promise: id } = await w.promises.handlers.promise(fitbit)
+  await w.lookDone(id!, { found: "$162.00", cents: 16200 })
+  w.reads.push('{"rest":"only black ones"}')
+  await w.promises.handlers.steerPromise({ id: id!, words: "only black ones" })
+  assert.match(w.said.at(-1)!.words, /^Got it\. From the next look, tomorrow 9am: only black ones$/)
+})
+
+test("a promise that waits for their yes holds up no other, a title follows its job, and no tokens are claimed before any are said", async t => {
+  const w = world(t)
+  const { promise: a } = await w.promises.handlers.promise(fitbit)
+  const { promise: b } = await w.promises.handlers.promise({ what: "a cheaper flight", by: T + 5 * DAY })
+  assert.equal(w.state.get(b!), "asleep")
+  w.questions.ask(a!, { kind: "yes", title: "Send this?", lines: [], yes: "Send", no: "Not now" })
+  w.pass(BEAT)
+  assert.equal(w.state.get(b!), "looking")
+
+  const line = () => w.view<PromiseWhole>(`promise/${a}`)
+  assert.equal(line().used, undefined)
+  w.used(a!, 1200)
+  w.store.put("job", a!, { ...w.store.get("job", a!)!, title: "Fitbit price" }, a!)
+  assert.deepEqual([line().used, line().title], [1200, "Fitbit price"])
 })

@@ -1,5 +1,6 @@
 import { limits, shown } from "../../../engine/src/limits.ts"
 import { RoomCallBar } from "./call.tsx"
+import { CallCard, useCallHere } from "./call-card.tsx"
 import { Fragment, useRef, useState, type FormEvent } from "react"
 import type { Rule } from "../../../engine/src/types.ts"
 import type { Circle, GroupQuestion, Room } from "../../../service/src/contract.ts"
@@ -127,6 +128,7 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
   const signs = useSigns(room.id)
   const going = over ? undefined : room.lists.find((list) => list.state === "going" && list.helpers.length > 0)
   const mark = marks(shown)
+  const onCall = useCallHere(`/room/${room.id}`)
   const title = `${cut(opener.name)} started a shared job`
   const narrow = useNarrow()
   const mine = me.id === room.opener
@@ -155,7 +157,8 @@ function Shown({ room, circle }: { room: Room; circle: Circle | undefined }) {
       }
       side={!narrow && way}
     >
-      {inIt && !over && <RoomCallBar room={room.id} />}
+      {onCall && <CallCard call={onCall.call} within />}
+      {inIt && !over && !onCall && <RoomCallBar room={room.id} />}
       {room.trouble && (
         <Card className="notice">
           <p role="alert">{room.trouble.words}</p>

@@ -264,10 +264,10 @@ export function codex(o: Options): Brain {
       function asked(id: unknown, method: string, params: any) {
         if (over) return
         if (method === "item/tool/call" && own.has(params?.tool)) {
-          const last = params.tool === "finish"
+          const last = params.tool === "finish" || params.tool === "look_done"
           if (last) finishing = new Promise(done => { spoke = done })
           void use(params.tool, params.arguments ?? {}, cut.signal).then(got => {
-            // the answer to finish still goes to it after a stop, so that its turn ends and is counted
+            // the answer to finish or look_done still goes to it after a stop, so that its turn ends and is counted
             if (!ending && (!over || last)) server!.send({ id, result: { contentItems: content(got), success: true } })
           })
           return
@@ -286,7 +286,7 @@ export function codex(o: Options): Brain {
           over = true
           if (finishing) {
             let late: NodeJS.Timeout | undefined
-            await Promise.race([finishing, new Promise(done => { late = setTimeout(done, o.lastWords ?? 1500) })])
+            await Promise.race([finishing, new Promise(done => { late = setTimeout(done, o.lastWords ?? 10_000) })])
             clearTimeout(late)
           }
           await end()

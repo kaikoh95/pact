@@ -6,6 +6,7 @@ import type { Circle } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
+import { Fold } from "../look/fold.tsx"
 import { cut } from "../look/people.tsx"
 import { day } from "../look/words.ts"
 import { Link } from "./router.tsx"
@@ -105,8 +106,9 @@ export function PromiseEyes({ id }: { id: string }) {
     void run(async () => (await send("eyes", { promise: id, words: words?.trim() ? words.trim() : null }), setWords(undefined)))
   }
   return (
-    <div className="promise-eyes">
-      <h3>Rooms keeping an eye out</h3>
+    <li>
+    <Fold name="Rooms keeping an eye out" end={asked && !mine.off ? eyes.rooms.length : "None"}>
+      <div className="promise-eyes">
       {!asked && <p className="note">None. On a room’s page you can ask its Pacts to keep an eye out for your promises. They would be told only a few words{mine.words ? `: “${mine.words}”` : ""}.</p>}
       {asked && mine.off && <p className="note">None for this one: you keep it to yourself.</p>}
       {asked && !mine.off && (
@@ -146,6 +148,8 @@ export function PromiseEyes({ id }: { id: string }) {
         </li>
       </ul>
       <Problem why={why} />
-    </div>
+      </div>
+    </Fold>
+    </li>
   )
 }

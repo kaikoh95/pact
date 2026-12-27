@@ -4,8 +4,9 @@ import { decide, placeOff } from "../../engine/src/gate.ts"
 import { aboutPast, confirms, meaningOf, ordinary, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
+import { slot } from "../../engine/src/promise.ts"
 import { counted, notPaid } from "./paid.ts"
-import type { Act, Action, Body, Device, Event, Find, Id, Limits, Meaning, Money, Outcome, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
+import type { Act, Action, Body, Device, Event, Find, Id, Limits, Meaning, Money, Outcome, Print, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
 import { box, follow } from "./places.ts"
@@ -91,6 +92,7 @@ type Reading = {
   message?: string
   field?: string
   recipients?: string[]
+  chat?: { id: string; name: string }
   more?: number
   filled?: string
   asks?: Money
@@ -220,6 +222,22 @@ function recipient(sight: Sight): string | undefined {
   const fields = sight.controls.filter(control => control.role === "field" && TO.has(label(control)))
   const name = fields.length === 1 ? fields[0]!.value?.trim() : undefined
   if (name && !/[,;、，\n]|\s(and|und|et|y|e|en|dan|&)\s|@.*@/iu.test(name)) return name
+}
+
+const CHAT = new Set(["t", "message", "messages", "messaging", "direct", "thread", "threads", "chat", "chats", "conversation", "conversations", "channels", "dm"])
+
+/** The one conversation a window shows, where no field says whom the message is to. Told by what the message itself can't
+ *  change: the address, where it has the conversation's own number. */
+function chatOf(sight: Sight): { id: string; name: string } | undefined {
+  if (sight.controls.some(control => control.role === "field" && (TO.has(label(control)) || OTHERS.test(label(control))))) return
+  // An empty box counts too: a thread beside its channel shares its address, and either may be the one written in.
+  const [box, ...others] = messageFields(sight)
+  if (!box || others.length || sight.controls.some(one => one !== box && one.role === "field" && !one.search && !privateField(one) && (one.many || !box.many))) return
+  const site = hostOf(sight.window.url)
+  if (!site) return
+  const { pathname, search, hash } = new URL(sight.window.url!), parts = pathname.split("/").filter(Boolean), from = parts.findIndex(part => CHAT.has(part.toLowerCase()))
+  // The whole address: on some sites the first number is a server, and the conversation is told by what follows it.
+  return from < 0 || !parts.some((part, i) => i > from && part.length >= 6 && /\d/.test(part)) ? undefined : { id: parts.join("/") + search + hash, name: `this chat on ${site}` }
 }
 
 function messageFields(sight: Sight): Control[] {
@@ -584,7 +602,7 @@ export function openAct(floor: Floor) {
     if (calm) meaning = "unsure"
 
     let money: Money | undefined, least: Money | undefined, to: string | undefined, text: string | undefined, field: string | undefined
-    let recipients: string[] | undefined, whole: string | undefined, rest: Control[] = [], asks: Money | undefined, priced = false
+    let chat: Reading["chat"], recipients: string[] | undefined, whole: string | undefined, rest: Control[] = [], asks: Money | undefined, priced = false
     const button = [control?.name, drawn].filter(Boolean).join(" ")
     const currency = floor.limits().currency
     if (meaning === "pay" || meaning === "book" && (showsTotal(words) || amounts([button], currency).length > 0)) {
@@ -607,7 +625,10 @@ export function openAct(floor: Floor) {
       rest = messageFields(sight)
       whole = message(rest)
       text = whole && [...whole].slice(0, MOST_MESSAGE).join("")
-      if (!to) field = typedIn(rest)
+      if (!to) {
+        field = typedIn(rest)
+        chat = chatOf(sight)
+      }
     }
     const sure = weighty.has(meaning) || meaning === "unsure"
     const plain = meaning === "unsure" && !asks && !(presses && wanted.ordinary === false) && (wanted.act === "hold" ? wide(job) && (calm ? noMoney(thing.page) : ordinary(thing))
@@ -619,12 +640,12 @@ export function openAct(floor: Floor) {
     const what: What = {
       act: wanted.act, app: where.app, site: where.site, role: control?.role, name: control?.name, near: control?.near, drawn,
       option: "option" in wanted ? wanted.option : undefined, words: "words" in wanted ? wanted.words : undefined, key,
-      cents: money?.cents, currency: money?.currency, to, message: text, ...(sure && { page: print(JSON.stringify([everybody(sight), whole ?? "", state(sight)]), "page") }), nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
+      cents: money?.cents, currency: money?.currency, to, message: text, ...(sure && { page: print(JSON.stringify([everybody(sight), whole ?? "", state(sight), ...(chat ? [chat.id] : [])]), "page") }), nth: alike.length > 1 ? alike.findIndex(one => one.mark === control!.mark) : undefined,
     }
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(chat && { chat }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** window: the one a point reached into, or a member's finger is in. Otherwise the job's own. */
@@ -709,11 +730,11 @@ export function openAct(floor: Floor) {
   type Deed = { id: string; reading: Reading; outcome: Outcome; reason: Reason; may?: true | undefined; sent?: true; unpaid?: true }
 
   function ask(job: Going, wanted: Wanted, reading: Reading): Deed {
-    const id = newId()
+    const id = newId(), chat = !reading.to && inPromise(job, reading)?.allowed ? reading.chat!.name : undefined
     const action: Action = {
       id, grant: wanted.touch?.grant ?? job.grant, act: wanted.act as Act, meaning: reading.meaning, where: reading.where, ...(reading.money && { money: reading.money }),
       ...(wanted.touch && { touch: wanted.touch.id }),
-      ...(reading.to && { to: reading.to }), what: floor.store.keep(reading.identity, job.id),
+      ...((reading.to ?? chat) && { to: reading.to ?? chat }), what: floor.store.keep(reading.identity, job.id),
       ...(waitsForRoom(job.kept, reading.meaning) && { step: newId() }),
     }
     floor.record.write(job.id, wanted.touch ? "gate" : "pact", { kind: "action.asked", action })
@@ -722,8 +743,10 @@ export function openAct(floor: Floor) {
 
   function settle(job: Going, id: string, reading: Reading): { outcome: Outcome; reason: Reason; may?: true | undefined } {
     if (reading.meaning !== "look" && reading.meaning !== "harmless") floor.record.seal(job.id)
-    const limits = floor.limits()
-    const people = limits.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
+    const said = floor.limits(), known = said.people.filter(person => floor.store.get("known", sentId(reading.where, person)))
+    const to = inPromise(job, reading)
+    const sends = to?.allowed && said.messages !== "never" && said.messages !== "draft" && floor.now() >= (to.until ?? 0)
+    const limits = sends ? { ...said, messages: "people" as const } : said, people = sends ? [...known, to.name] : known
     const told = (plain: boolean | undefined) => decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain }, floor.now())
     const eased = reading.easy && (reading.vouched || job.eased?.has(siteOf(reading)) || (floor.store.get("known", yesId(reading))?.times ?? 0) >= ENOUGH)
     let { outcome, reason, also } = told(reading.plain || eased)
@@ -734,9 +757,27 @@ export function openAct(floor: Floor) {
       reason = reading.meaning === "unsure" ? "unsure" : "needs_yes"
     }
     floor.record.write(job.id, "gate", { kind: "action.decided", action: id, outcome, reason, ...(also && { also }) })
+    if (sends && outcome === "allow") sentTo(job, to)
     return { outcome, reason, may }
   }
 
+  /** One message to them without a yes for each time that is set. Kept before it goes, so that a restart, a look taken up again
+   *  or an extra one at the date never sends a second. */
+  function sentTo(job: Going, { id, name }: { id: Print; name: string }) {
+    const every = floor.store.get("promise", job.id)?.every, now = floor.now()
+    job.kept.sends = [...(job.kept.sends ?? []).filter(one => one.id !== id), { id, name, until: every ? slot(every, now) : now + 24 * 3600_000 }]
+    floor.save(job)
+  }
+
+  /** Whom a message of a promise goes to, if Pact can tell, and whether they allowed that for this promise. */
+  function inPromise(job: Going, { meaning, to, chat, where, hidden, money, priced }: Reading): { id: Print; name: string; allowed: boolean; until?: number | undefined; chat?: true } | undefined {
+    if (!job.kept.promise || job.kept.circle !== undefined || job.kept.room !== undefined || meaning !== "send" || hidden || money || priced) return
+    const name = to ?? chat?.name
+    if (name === undefined) return
+    const id = to !== undefined ? sentId(where, to) : print(`${where.site ?? where.app}\n${chat!.id}`, "sent in chat")
+    const allowed = job.kept.sends?.find(one => one.id === id)
+    return { id, name, allowed: !!allowed, until: allowed?.until, ...(to === undefined && { chat: true as const }) }
+  }
   const yesId = ({ same }: Reading) => print(same, "said yes to")
   const siteOf = ({ where }: Reading) => (where.site ?? where.app).toLowerCase()
 
@@ -790,7 +831,8 @@ export function openAct(floor: Floor) {
       [reading.asks && `This page asks for ${written(reading.asks, limits.currency)}`, "found"], [reading.returns && "Pressing Return can pay here.", "found"],
       [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
-    const ahead = money || meaning === "pay" || reading.priced ? undefined
+    const whom = inPromise(job, reading)
+    const ahead = whom ? `Always allow messages ${whom.chat ? "in this chat" : `to ${whom.name}`} for this promise` : money || meaning === "pay" || reading.priced ? undefined
       : weighty.has(meaning) ? reading.hidden ? undefined : `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today`
         : deed.may && `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job`
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && !job.used && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
@@ -819,8 +861,10 @@ export function openAct(floor: Floor) {
           throw new Sorry("Please press it instead.")
         }
         if (deed.may) floor.store.put("known", yesId(deed.reading), { name: "", times: yes ? (floor.store.get("known", yesId(deed.reading))?.times ?? 0) + 1 : 0 })
+        const whom = inPromise(job, deed.reading)
         if (yes && ahead && deed.may) (job.eased ??= new Set()).add(siteOf(deed.reading))
-        else if (yes && ahead) allowAhead(deed.reading)
+        else if (yes && ahead && !whom) allowAhead(deed.reading)
+        if (yes && whom && (ahead || whom.allowed)) sentTo(job, whom)
         const { meaning, to, where } = deed.reading
         if (yes && meaning === "send" && to) floor.store.put("known", sentId(where, to), { name: to })
       },
@@ -1137,6 +1181,8 @@ export function openAct(floor: Floor) {
         return notDone("no", refused.declined)
       }
       const confirm = async (): Promise<Acted | "again" | undefined> => {
+        // another job may have the desktop: the window is read again once this one has it back
+        if (job.kept.promise) await floor.until(job, () => !!job.end || job.you || floor.paused() || job.taken.n !== taken || job.said.length > 0 || able(job), signal)
         const fresh = blocked(job, taken) ? reading : await anew()
         if (blocked(job, taken) || signal.aborted) {
           drop(job, deed, job.taken.n !== taken ? (job.taken.why === "paused" ? "paused" : "person_in_control") : job.end ? "closed" : "needs_yes")

@@ -49,11 +49,12 @@ struct ContractTests {
     #"{"id":43,"do":"under","with":{"at":[640,400]}}"#,
     #"{"id":44,"do":"watch","with":{"window":null}}"#,
     #"{"id":45,"do":"login","with":{"on":true}}"#,
+    #"{"id":46,"do":"stay","with":{"on":false,"display":true,"mains":true}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...45))
+    #expect(read.map(\.id) == Array(1...46))
     guard case .screen(let screen) = read[32].1 else { return #expect(Bool(false), "not a screen") }
     #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil && screen.seen == 5)
     guard case .live(let live) = read[30].1 else { return #expect(Bool(false), "not a live") }

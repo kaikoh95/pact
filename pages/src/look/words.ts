@@ -1,5 +1,6 @@
 import { typedCents } from "../../../engine/src/money.ts"
-import type { JobState } from "../../../service/src/contract.ts"
+import { when } from "../../../engine/src/promise.ts"
+import type { JobLine, JobState } from "../../../service/src/contract.ts"
 
 export function understood(words: string, currency: string) {
   const cents = typedCents(words, currency)
@@ -55,4 +56,14 @@ export const cut = (name: string) => (Array.from(name).length > 24 ? `${Array.fr
 export function filmName(title: string, part: number, parts: number) {
   const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Pact recording"
   return `${name}${parts > 1 ? ` ${part + 1}` : ""}.mp4`
+}
+
+/** What a job is doing, as a list says it. */
+export const lineOf = (job: Pick<JobLine, "line"> & { promise?: JobLine["promise"]; on?: JobLine["on"] }): string => promiseLine(job, Date.now()) ?? job.line
+
+/** The Mac writes this line by its own clock. Here it is the clock of whoever reads it. */
+export function promiseLine({ promise, on }: { promise?: JobLine["promise"]; on?: JobLine["on"] }, now: number): string | undefined {
+  if (!promise?.asleep || on) return
+  if (promise.paused) return "Paused"
+  return promise.next === undefined ? undefined : `Next ${promise.does ? "time" : "look"} ${when(promise.next, now).replace(/^today /, "")}`
 }

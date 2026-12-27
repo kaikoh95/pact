@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
+import { NO_END } from "../../engine/src/state.ts"
 import type { Ais } from "../src/ais.ts"
 import type { Brain, Use } from "../src/brains/brain.ts"
 import { NOTICE } from "../src/desktop.ts"
@@ -14,22 +15,24 @@ import { openPrivate } from "../src/private.ts"
 import { openRecord } from "../src/record.ts"
 import { openViews } from "../src/views.ts"
 
-const T = new Date(2026, 11, 1, 9, 0).getTime()
+const T = new Date(2026, 11, 1, 9, 0).getTime(), DAY = 24 * 3600_000
 const GEAR = "¤" // what is read off a picture of a gear
 
 function world(t: TestContext) {
+  let now = T
   const home = mkdtempSync(join(tmpdir(), "pact-ease-"))
   mkdirSync(join(home, "files"))
-  const store = openPrivate(home), views = openViews(), keys = openKeys(home, "Mac"), record = openRecord(home, keys, () => T)
+  const store = openPrivate(home), views = openViews(), keys = openKeys(home, "Mac"), record = openRecord(home, keys, () => now)
   store.put("limits", "limits", { currency: "USD", freeCents: 0, oneCents: 10_000, monthCents: 50_000, messages: "ask", people: [], off: [], free: [] })
   store.put("me", "me", { name: "Ana", avatar: "fire", pact: "Ember", setUp: "done", paused: false })
   const uses: Use[] = [], pressed: string[] = []
   const brain: Brain = { id: "ai", name: "An AI", local: true, look: async () => ({}) as never, run: ({ use }) => { uses.push(use); return { tell() {}, stop: async () => {} } } }
   const ais: Ais = { handlers: {} as Ais["handlers"], look: async () => {}, list: () => [], why: () => "", onOff: () => () => {}, pick: () => ({ brain }), heard() {}, onRoom: () => () => {}, close() {} }
   const page = { name: "Settings", drawn: GEAR, words: ["Level 1-1"], url: "https://game.example/", at: [10, 10, 40, 20] as [number, number, number, number], did: { did: true, how: "press" } as object }
+  const fields: Sight["controls"] = []
   const sight = (): Sight => ({
     window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Game", url: page.url, frame: [0, 0, 800, 600], front: true },
-    scale: 1, controls: [{ mark: "1", role: "button", name: page.name, at: page.at, after: 0 }], words: page.words, more: { up: false, down: false },
+    scale: 1, controls: [{ mark: "1", role: "button", name: page.name, at: page.at, after: 0 }, ...fields], words: page.words, more: { up: false, down: false },
   })
   const hands: Hands = {
     here: true, mac: undefined, onTold: () => () => {}, onHere: () => () => {}, onPicture: () => () => {}, close() {},
@@ -44,14 +47,28 @@ function world(t: TestContext) {
     if (on) setImmediate(() => { if (on) done() })
     return () => { on = false }
   }
-  const jobs = openJobs({ home, record, private: store, hands, views, keys, ais, now: () => T, later, looked: Promise.resolve(), allow() {}, onPause: () => () => {} })
+  const jobs = openJobs({ home, record, private: store, hands, views, keys, ais, now: () => now, later, looked: Promise.resolve(), allow() {}, onPause: () => () => {} })
   t.after(() => { jobs.close(); views.close(); record.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   const floor = (jobs as unknown as { floor: Floor }).floor
   const quiet = async (is: () => boolean) => { for (let i = 0; i < 400 && !is(); i++) await new Promise(setImmediate) }
   const done = new Set<string>()
   const asked = () => store.list("question").find(one => one.kind === "yes" && !done.has(one.id))
+  jobs.promises({ brief: () => undefined, tool: async () => ({ words: "", ended: true }) })
   return {
-    page, pressed,
+    page, pressed, fields, jobs, floor, store, quiet, asked, uses, at: (then: number) => { now = then },
+    async promise() {
+      const id = jobs.startPromise({ words: "Message Sam Lee" }, { what: "Message Sam Lee", until: NO_END, asleep: "Waiting" })
+      /** One run of it, with the hands already on the page. */
+      const run = async () => {
+        jobs.sleep(id, "Waiting")
+        const had = uses.length
+        jobs.look(id)
+        await quiet(() => uses.length > had)
+        Object.assign(floor.job(id)!, { sight: sight(), at: 1 })
+        return uses.at(-1)!
+      }
+      return { id, run }
+    },
     async job() {
       const had = uses.length, { job } = await jobs.handlers.ask({ words: "Play the game" })
       await quiet(() => uses.length > had)
@@ -120,4 +137,118 @@ test("after two yeses the same press isn't asked again, in another job too, also
   assert.equal(await w.press(use), undefined)
   Object.assign(w.page, { name: "Confirm" })
   for (let i = 0; i < 3; i++) assert.ok(await w.press(use), "a confirmation always asks")
+})
+
+const field = (mark: string, name: string, value: string) => ({ mark, role: "field" as const, name, value, at: [10, 100, 400, 20] as [number, number, number, number], after: 0 })
+
+test("a message a promise was allowed goes without asking once each time, to that person only, and never with money or where messages are off", async t => {
+  const w = world(t), { id, run } = await w.promise()
+  const to = (name: string) => w.fields.splice(0, w.fields.length, field("2", "To", name), field("3", "Message", "The price is $162"))
+  const allowed = "Always allow messages to Sam Lee for this promise"
+  Object.assign(w.page, { name: "Send", drawn: "Send" })
+  to("Sam Lee")
+
+  let use = await run()
+  assert.deepEqual(await w.press(use, true), { ahead: allowed })
+  assert.deepEqual(w.store.get("job", id)!.sends!.map(one => one.name), ["Sam Lee"])
+  assert.ok(await w.press(use), "a second one in the same run is asked about")
+
+  use = await run()
+  assert.deepEqual(await w.press(use), { ahead: allowed }, "nor does another run before the next time send it")
+  w.at(T + DAY)
+  use = await run()
+  assert.equal(await w.press(use), undefined, "the next time sends it")
+  assert.deepEqual(await w.press(use), { ahead: allowed }, "once")
+  assert.equal(w.store.get("job", id)!.sends![0]!.until, T + 2 * DAY, "kept, so that a restart knows it too")
+
+  w.at(T + 2 * DAY)
+  use = await run()
+  to("Kit Ray")
+  assert.ok(await w.press(use), "somebody else is asked about")
+  to("Sam Lee")
+  Object.assign(w.page, { name: "Pay $12.00", drawn: "Pay $12.00", words: ["Total $12.00"] })
+  assert.ok(await w.press(use), "what pays is asked about")
+  Object.assign(w.page, { name: "Send", drawn: "Send", words: ["Level 1-1"] })
+  w.fields.push(field("4", "Bcc", "Kit Ray"))
+  assert.ok(await w.press(use), "so is a hidden copy")
+  to("Sam Lee")
+  assert.equal(await w.press(use), undefined, "none of those used up that time's one")
+
+  w.at(T + 3 * DAY)
+  use = await run()
+  w.floor.job(id)!.kept.circle = "family"
+  assert.ok((await w.press(use))?.ahead !== allowed, "a room's promise has no such allowance")
+  delete w.floor.job(id)!.kept.circle
+  delete w.floor.job(id)!.kept.sends
+  assert.ok(await w.press(use), "forgotten, it asks again")
+})
+
+test("an extra look at the end date doesn't send the day's message again", async t => {
+  const w = world(t), { id, run } = await w.promise(), friday = new Date(2026, 11, 4)
+  w.store.put("promise", id, { every: { each: "day", minute: 540 } } as never, id)
+  Object.assign(w.page, { name: "Send", drawn: "Send" })
+  w.fields.push(field("2", "To", "Sam Lee"), field("3", "Message", "Good morning"))
+  await w.press(await run(), true)
+  w.at(friday.setHours(9, 2))
+  assert.equal(await w.press(await run()), undefined)
+  w.at(friday.setHours(23, 59))
+  assert.ok(await w.press(await run()))
+  w.at(new Date(2026, 11, 5, 9, 0).getTime())
+  assert.equal(await w.press(await run()), undefined, "and a time a little earlier in the day than the last isn't held back")
+})
+
+test("a promise that waits for a yes lets another job have the desktop, and presses once it has it back", async t => {
+  const w = world(t), first = await w.promise()
+  Object.assign(w.page, { name: "Send", drawn: "Send" })
+  w.fields.push(field("2", "To", "Sam Lee"))
+  const use = await first.run(), signal = new AbortController().signal
+  const going = use("look", {}, signal).then(() => use("press", { number: 1, say: "Sending" }, signal))
+  await w.quiet(() => !!w.asked())
+  const question = w.asked()!
+  const other = await w.promise()
+  await other.run()
+  await w.quiet(() => !!w.store.get("job", other.id)!.desktop)
+  assert.equal(w.store.get("job", other.id)!.desktop, true)
+
+  await w.jobs.handlers.answer({ question: question.id, yes: true })
+  for (let i = 0; i < 50; i++) await new Promise(setImmediate)
+  assert.deepEqual(w.pressed, [], "not while the other has it")
+  w.jobs.sleep(other.id, "Waiting")
+  await going
+  assert.deepEqual(w.pressed, ["Send"])
+})
+
+test("a chat has no field that says whom it is to, so its own address tells it, and nothing less does", async t => {
+  const w = world(t), { run } = await w.promise(), allowed = "Always allow messages in this chat for this promise"
+  Object.assign(w.page, { name: "Send", drawn: "Send", url: "https://chat.example/messages/t/100200300/" })
+  w.fields.push({ ...field("2", "Message", "The price is $162"), many: true })
+  let use = await run()
+  assert.deepEqual(await w.press(use, true), { ahead: allowed })
+  assert.ok(await w.press(use), "a second one in the same run is asked about")
+  w.at(T + DAY)
+  use = await run()
+  assert.equal(await w.press(use), undefined, "the next time sends it")
+
+  w.at(T + 2 * DAY)
+  for (const url of ["https://chat.example/messages/t/100200301/", "https://chat.example/groups/100200300/", "https://chat.example/messages/", "https://other.example/messages/t/100200300/"]) {
+    w.page.url = url
+    use = await run()
+    const asked = await w.press(use)
+    assert.ok(asked, `${url} is asked about`)
+    assert.equal(asked.ahead === allowed, url.includes("/t/"), `${url}: offered only where the address has a chat's number`)
+  }
+  const channel = (n: number) => { w.page.url = `https://chat.example/channels/900800700/${n}` }
+  channel(100200300)
+  assert.deepEqual(await w.press(await run(), true), { ahead: allowed })
+  w.at(T + 4 * DAY)
+  channel(100200301)
+  assert.ok(await w.press(await run()), "another channel of the same server is another chat")
+  channel(100200300)
+  assert.equal(await w.press(await run()), undefined)
+  w.page.url = "https://chat.example/messages/t/100200300/"
+  w.fields.push({ ...field("3", "Message", "Another box"), many: true })
+  use = await run()
+  assert.ok((await w.press(use))?.ahead !== allowed, "two boxes with words in them may be two chats")
+  w.fields[1]!.value = ""
+  assert.ok((await w.press(use))?.ahead !== allowed, "and so may an empty one beside it")
 })

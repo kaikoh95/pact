@@ -28,3 +28,17 @@ export function pactNote({ name, pact }: OtherMac): string | undefined {
   if (!pact) return
   return `Pact ${pact.version}${pact.to === undefined ? "" : ` · ${pact.at ? UPDATE_STEPS[pact.at](pact.to) : "Update ready"}`}`
 }
+
+const FEW = 3
+
+export type Machine = Pick<MacLine, "id" | "name" | "reach" | "meet"> & { self?: true; locked?: true }
+
+/** The Mac that shows the page comes first, as Unlock is needed there, and then the ones paired most recently. */
+export function machines(view: Views["myMacs"]): { first: Machine[]; more: number; lockedMore: boolean } {
+  const order = [...view.macs].sort((a, b) => Number(b.id === view.self) - Number(a.id === view.self) || (b.paired ?? 0) - (a.paired ?? 0))
+  const all = order.map(({ id, name, reach, meet, locked }): Machine => {
+    const self = id === view.self
+    return { id, name, reach, ...(meet !== undefined && { meet }), ...(self && { self }), ...(locked && (self || reach !== "away") && { locked }) }
+  })
+  return { first: all.slice(0, FEW), more: Math.max(0, all.length - FEW), lockedMore: all.slice(FEW).some((mac) => mac.locked) }
+}

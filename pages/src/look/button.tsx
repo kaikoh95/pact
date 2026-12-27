@@ -3,7 +3,7 @@ import { useAction } from "./action.ts"
 import { useKeepPlace } from "./keep.ts"
 import { Icon, type IconName } from "./icon.tsx"
 
-export type ButtonLook = "plain" | "go" | "quiet" | "danger"
+export type ButtonLook = "plain" | "go" | "quiet" | "danger" | "end"
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { look?: ButtonLook; icon?: IconName; busy?: boolean; submit?: boolean }
 

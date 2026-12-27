@@ -29,7 +29,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
   .page-head { display: grid; grid-template-columns: calc(var(--middle) - var(--clear)) calc(2 * var(--clear)) minmax(0, 1fr); align-items: end; gap: 0; min-height: 124px }
   .page-title { grid-column: 1 }
   .page-side { grid-column: 3; justify-self: end; width: 100% }
-  .page:has(> .ask-box) .page-head { display: flex }
+  .page:has(> .grow) .page-head { display: flex }
   #root .circle-line { max-width: min(12rem, 100%) }
 }
 @media (min-width: 62em) and (max-width: 74.99em) { .page .page-head h1 { font-size: 1.5rem } }
@@ -51,8 +51,8 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 18px; box-shadow: 0 0 0 2px rgba(247, 190, 80, .7) }
 .notice p { flex: 1 1 16rem }
 
-.ask-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100% }
-.task { gap: 0; text-align: start }
+.ask-box { display: flex; flex-direction: column; align-items: flex-start; width: 100% }
+.task { width: 100%; text-align: start }
 .task [data-part="when"] { --b: light-dark(#dcebff, #16304f); --f: light-dark(#0f4a94, #9cc8ff); --l: light-dark(#2f7be6, #2f8bff) }
 .task [data-part="often"] { --b: light-dark(#dff2d6, #1d3a1c); --f: light-dark(#2c6312, #b3e6a0); --l: #4f9d2c }
 .task [data-part="how"] { --b: light-dark(#f6e0f7, #3a1f3d); --f: light-dark(#7a2a82, #efb2f3); --l: light-dark(#b24dbb, #c05bc9) }
@@ -72,6 +72,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .task-tag .task-x { padding: 1px 10px 1px 4px; opacity: .65 }
 .task-tag .task-x:hover { opacity: 1 }
 .task-ask { width: 100% }
+.task-none { margin: 14px 2px 0; color: var(--soft); font-size: .9375rem }
+/* Two rows of chips, which is what a phone mostly needs. */
+@media (max-width: 640px) { .task-ask { min-height: calc(42px + 2 * 44px + 8px) } }
 .task-lab { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; margin: 14px 2px 8px; font-size: .8125rem; font-weight: 700; color: var(--f) }
 .task-hint { color: var(--soft); font-weight: 500 }
 @media (hover: none) { .task-hint { display: none } }
@@ -99,10 +102,9 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .on-mac { display: inline-flex; align-items: center; gap: 5px; color: var(--soft); font-size: .875rem }
 .on-mac[data-away] { font-weight: 650 }
 .task-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px }
-.task-row > .link { margin-right: auto }
+.task-row > .drop { margin-right: auto }
 .task-go { padding: .7em 1.6em; font-size: 1.0625rem; font-weight: 750 }
-.task .ask-options { padding: 8px 2px 0 }
-.task > .problem { margin-top: 10px }
+.ask-box > .problem { margin-top: 10px }
 .learnings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; gap: 18px }
 .learnings .lines li > span:first-child { flex: 1; display: grid }
 .learnings .likes { grid-column: 1 / -1 }
@@ -111,7 +113,7 @@ main { min-width: 0; padding: 22px clamp(16px, 3vw, 40px) 48px }
 .like-text { min-height: 8rem; max-height: 50dvh; overflow: auto }
 textarea.like-text { resize: vertical }
 .learnings .panel > h2, .learnings .panel > .row:first-child { display: flex; align-items: center; min-height: 44px }
-.ask-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 28px; width: 100%; padding: 4px 18px 8px }
+.ask-options { display: grid; gap: 12px; padding: 10px 12px }
 .ask-options label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 600 }
 .ask-options .row { min-height: 44px; font-size: .9375rem; font-weight: 600 }
 
@@ -120,11 +122,32 @@ textarea.like-text { resize: vertical }
 .still { display: grid; place-items: center; flex: none; width: 96px; aspect-ratio: 16 / 9.4; overflow: hidden; border-radius: 12px; background: var(--bubble); color: var(--soft) }
 .still img { width: 100%; height: 100%; object-fit: cover }
 .row-words { flex: 1; min-width: 0 }
+.your-mac { flex-wrap: wrap }
 .your-mac h2 { font-size: 1.0625rem; font-weight: 650 }
 .your-mac .row-words p { display: block }
-.your-mac { flex-wrap: wrap }
-.your-mac .row-words { flex: 1 1 0 }
-.display-on { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 4px 2px; border-top: 1px solid var(--line) }
+.your-mac > .row-words { flex: 1 1 0 }
+.machines .your-mac { gap: 0; padding: 0; content-visibility: visible }
+.your-mac-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 10px; border-radius: inherit; text-align: start }
+.your-mac-head .still { width: 60px }
+.your-mac-head .row-words { display: grid }
+.your-mac-head b { font-size: 1.0625rem; font-weight: 650 }
+.your-mac-head .row-words span { color: var(--soft); font-size: .9375rem }
+.your-mac-head > svg { flex: none; color: var(--soft); transition: rotate .15s }
+.your-mac-head[aria-expanded="true"] > svg { rotate: 180deg }
+.your-mac-locked { display: grid; flex: none; color: light-dark(#a86a00, #ffc95c) }
+.your-mac-body { width: 100%; padding: 0 14px 10px }
+.your-mac-body .btn { flex: none }
+.your-mac-now b { display: flex; align-items: center; gap: 6px }
+.your-mac-now .note { display: block }
+.lock-picture { display: grid; place-items: center; height: min(calc((100vw - 80px) * .625), 26dvh, 15rem) }
+.lock-picture .live { width: 100% }
+.lock-picture .live-screen { width: min(100%, calc(min(26dvh, 15rem) * var(--shape, 1.6))) }
+.lock-picture .live-screen > canvas { border-radius: 14px }
+.your-mac-unlocked { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 14px 12px }
+.your-mac-unlocked:empty { display: none }
+.view-more { align-self: center }
+.display-on { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 4px; border-top: 1px solid var(--line) }
+.hero .machines { width: 100%; margin-top: 18px; text-align: start }
 .hero .your-mac { width: 100%; margin-top: 18px; text-align: start }
 .row-words :is(h2, h3), .row-words p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
 .row-words p { color: var(--soft); font-size: .9375rem }
@@ -274,11 +297,13 @@ textarea.like-text { resize: vertical }
 .markdown table { border-collapse: collapse; min-width: 60% }
 .markdown th, .markdown td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: normal }
 
-.dialog { width: min(30rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 28px; color: var(--ink); background: var(--card); box-shadow: 0 30px 80px -20px light-dark(rgba(90, 50, 30, .5), rgba(0, 0, 0, .8)) }
+.dialog { overscroll-behavior: contain; width: min(30rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 28px; color: var(--ink); background: var(--card); box-shadow: 0 30px 80px -20px light-dark(rgba(90, 50, 30, .5), rgba(0, 0, 0, .8)) }
 .dialog::backdrop { background: light-dark(rgba(60, 40, 35, .35), rgba(0, 0, 0, .55)) }
 .dialog > div, .dialog form { display: flex; flex-direction: column; gap: 14px }
 .dialog > div { padding: 24px }
 .dialog h2 { font-size: 1.375rem }
+.dialog h2:focus { outline: none }
+html:has(dialog:modal) { overflow: hidden }
 .dialog fieldset { display: flex; flex-direction: column; gap: 6px; border: 0; min-width: 0 }
 .dialog legend { margin-bottom: 4px; font-weight: 600 }
 .labelled { display: grid; gap: 4px; min-width: 0; font-weight: 600 }
@@ -792,28 +817,42 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .their-mac > .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .share-recipe { margin-top: 12px }
 .try-room { margin-top: 12px }
-.call { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center }
-.call > * { max-width: 100% }
-.page:has(> .call) { max-width: none }
-.call-state { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600 }
-.call-said { margin: 0; font-size: clamp(1.375rem, 4.5vw, 2rem); line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance }
-.call-job { display: flex; flex-direction: column; gap: 2px; margin: 0 }
-.call-asked { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 18px }
-.call-asked p { margin: 0 }
-.call-buttons { justify-content: center; flex-wrap: wrap }
-.call-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none }
+.grow { display: grid; grid-template-columns: minmax(0, 1fr); width: 100% }
+.call-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; text-align: start }
+.call-head { display: flex; align-items: center; gap: 16px; min-height: 64px }
+.call-head > .chip { margin-inline-start: auto; flex: none }
+.call-row-words { display: grid; flex: 1 1 auto; min-width: 0 }
+.call-row-words .note { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.call-row-words > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.call-said { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; height: 82px; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer }
+.call-said:disabled { cursor: default; opacity: 1 }
+.call-said > .note { display: block }
+.call-said > [lang] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1.15rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere }
+.call-said > .skeleton-shapes { display: grid; align-content: start; justify-items: start; gap: 10px; padding-top: 6px }
+.call-row { display: flex; align-items: center; gap: 12px; height: 74px; border-block: 1px solid var(--line) }
+.call-row > .icon, .call-row > svg, .call-row > .chip, .call-row > .btn, .call-row > .act { flex: none }
+.call-row a { color: inherit; text-decoration: none }
+.call-asked { display: grid; gap: 8px; padding-block: 4px }
+.call-asked > .note { margin: 0; text-align: center }
+.call-buttons { display: flex; justify-content: space-evenly; gap: 8px }
+.call-buttons > span { display: grid; justify-items: center; gap: 6px; color: var(--soft); font-size: .9375rem }
+.call-buttons .btn { justify-content: center; min-width: 72px; height: 52px }
+.call-buttons .call-hold { min-width: 118px; touch-action: none; user-select: none; -webkit-user-select: none }
+.call-people { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none }
 .call-people li { padding: 6px 14px; border-radius: 999px; border: 2px solid transparent; background: color-mix(in srgb, currentColor 8%, transparent) }
 .call-people li[data-loud] { border-color: #ffc95c }
-.call .say, .call-captions { width: min(100%, 560px) }
-.call-captions { text-align: start; font-size: 1.125rem }
+.task-box[data-side] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-height: 62px; padding: 8px 8px 8px 18px }
+.task-box[data-side] > .btn { grid-area: 1 / 2; align-self: end }
+.task-box[data-side] > .task-tags { grid-area: 2 / 1 / auto / span 2 }
+.call-captions { max-height: 50dvh; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain }
 .call-captions [data-draft] { opacity: .6 }
-.rings { position: relative; display: inline-grid; place-items: center; margin: 28px }
-.rings > i { position: absolute; inset: -14px; border-radius: 50%; border: 3px solid #ffc95c; opacity: .7; scale: var(--ring, 1); transition: scale .08s linear; pointer-events: none }
-.rings > i + i { inset: -28px; opacity: .4 }
+.rings { position: relative; display: inline-grid; place-items: center; flex: none; margin: 3px }
+.rings > i { position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #ffc95c; scale: var(--ring, 1); transition: scale .08s linear; pointer-events: none }
+.rings > i + i { inset: -9px; opacity: .4 }
 .talking .mouth { position: absolute; translate: -50% -30%; border-radius: 50%; background: #5a1f14; transition: height .05s linear; pointer-events: none }
 .talking[data-kind="water"] .mouth { background: #12456e }
 .talking[data-kind="grass"] .mouth { background: #2f5a14 }
-.call-taken { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0; padding: 14px 18px }
+.call-taken { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 }
 @media (prefers-reduced-motion: reduce) { .talking .mouth { transition: none } }
 :root[data-still] .talking .mouth { transition: none }
 .speeds { order: 0; align-self: center }
@@ -868,3 +907,29 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
   .setting-one[data-section="look"] .panel > .problem { grid-column: 1 / -1 }
 }
 .page .data > p { max-width: 46rem }
+
+.promise-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px }
+.promise-page > div { display: grid; gap: 16px; min-width: 0 }
+.promise-page .promise-word { margin: 0 }
+.promise-links .history-rows { gap: 12px }
+.promise-links .promise-kids { display: grid; gap: 12px; margin: 0 0 0 18px; padding: 12px 0 0 14px; border-left: 2px solid var(--line); list-style: none }
+.promise-of { display: inline-flex; align-items: center; gap: 6px; color: var(--soft); font-size: .9375rem }
+.folds { display: grid; gap: 0; margin: 0; padding: 0; list-style: none }
+.folds > li { min-width: 0 }
+.folds > li + li, .folds[data-under] > li { border-top: 1px solid var(--line) }
+.fold { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer }
+.fold > .icon, .fold > svg { flex: none; color: var(--soft); transition: rotate .15s }
+.fold[aria-expanded="true"] > .icon, .fold[aria-expanded="true"] > svg { rotate: 90deg }
+.fold > :not(.fold-end) + .icon, .fold > :not(.fold-end) + svg { margin-inline-start: auto }
+a.fold { text-decoration: none }
+.promise-list dd .link { min-height: 0; padding-block: 0 }
+.promise-page .buttons .btn { padding-inline: .9em }
+.display-on .note .note { display: block }
+.fold-end { margin-inline-start: auto; flex: none; color: var(--soft); text-align: end }
+.fold-time { flex: none; min-width: 4.6em; color: var(--soft) }
+.fold-found { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fold-more { padding: 0 0 12px; overflow-wrap: anywhere }
+.fold-more > p { margin: 0 }
+.fold-more > .folds { margin-inline-start: 10px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line) }
+@media (max-width: 62em) { .promise-page { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: reduce) { .fold > .icon, .fold > svg { transition: none } }

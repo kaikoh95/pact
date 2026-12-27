@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useFloating } from "./floating.ts"
 import { Icon, type IconName } from "./icon.tsx"
 
 export type MenuItem = { id: string; label: string; icon?: IconName; checked?: boolean }
@@ -12,16 +13,9 @@ export function Menu({ label, button, items, onPick, className = "" }: { label: 
   const options = () => [...root.current!.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]')]
 
   useEffect(() => {
-    if (!open) return
-    options()[start]?.focus()
-    const outside = (event: Event) => void (root.current!.contains(event.target as Node) || setOpen(false))
-    document.addEventListener("pointerdown", outside, true)
-    document.addEventListener("focusin", outside)
-    return () => {
-      document.removeEventListener("pointerdown", outside, true)
-      document.removeEventListener("focusin", outside)
-    }
+    if (open) options()[start]?.focus()
   }, [open])
+  useFloating(root, open, () => setOpen(false))
 
   const show = (index: number) => {
     setStart(index)
@@ -86,6 +80,32 @@ export function Menu({ label, button, items, onPick, className = "" }: { label: 
             )}
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/** A button with more than a list of choices under it. It floats over the page, as a menu does. */
+export function Drop({ label, open, onOpen, children }: { label: string; open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  useFloating(root, open, () => onOpen(false))
+  function keys(event: KeyboardEvent) {
+    if (!open || event.key !== "Escape") return
+    event.preventDefault()
+    event.stopPropagation()
+    onOpen(false)
+    trigger.current!.focus({ preventScroll: true })
+  }
+  return (
+    <div className="menu drop" ref={root} onKeyDown={keys}>
+      <button ref={trigger} type="button" className="link small" aria-expanded={open} aria-controls={id} onClick={() => onOpen(!open)}>
+        {label}
+        <Icon name="chevron-down" size={14} />
+      </button>
+      <div id={id} className="menu-list" role="group" aria-label={label} hidden={!open}>
+        {children}
       </div>
     </div>
   )

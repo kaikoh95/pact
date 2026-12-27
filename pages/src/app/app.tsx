@@ -6,7 +6,7 @@ import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { ThemeButton, useLook } from "../look/theme.tsx"
 import { ended } from "../look/words.ts"
-import { CallKeeper, CallPage } from "./call.tsx"
+import { CallKeeper } from "./call.tsx"
 import { Caught } from "./caught.tsx"
 import { Unseen, unseenIn } from "./circle-chat.tsx"
 import { CirclePage, Circles } from "./circles.tsx"
@@ -123,7 +123,7 @@ function Moved({ to }: { to: string }) {
 }
 
 const RECORDS = ["history", "recipes", "learnings"] as const
-const MOVED: Record<string, string> = { history: "/records/history", recipes: "/records/recipes", passport: PASSPORT, limits: "/settings/limits", mac: "/settings/mac" }
+const MOVED: Record<string, string> = { history: "/records/history", recipes: "/records/recipes", passport: PASSPORT, limits: "/settings/limits", mac: "/settings/mac", call: "/" }
 const PICKS = ["history", "recipes"]
 
 function route(path: string) {
@@ -150,7 +150,6 @@ function route(path: string) {
     return isSection(second) ? <Settings section={second} /> : <Nowhere />
   }
   if (first === "screen") return <YourMac />
-  if (first === "call") return <CallPage />
   return <Nowhere />
 }
 

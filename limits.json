@@ -71,7 +71,8 @@
     "saidBytes": 1048576,
     "unreadBytes": 33554432,
     "updateMegabytes": 500,
-    "macAnswerSeconds": 30
+    "macAnswerSeconds": 30,
+    "unlockSeconds": 10
   },
   "portal": {
     "browsers": 100,

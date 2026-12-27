@@ -54,6 +54,7 @@ export type PromiseHooks = {
   heard?(job: Id, how: RoomSaid): void
 }
 export type RoomSaid = { is: "yes" | "no" | "late" | "back" | "cannot" | "done" | "failed" | "unknown"; title: string; why?: string }
+type Asleep = Omit<NonNullable<JobKept["promise"]>, "what" | "asleep">
 type Hold = { line: string; carry: boolean; auto?: boolean; brain?: string; look?: boolean }
 
 export type Going = {
@@ -82,6 +83,7 @@ export type Going = {
   did: Map<string, { at: number; result: Result }>
   /** Where they allowed ordinary presses for the rest of this job. */
   eased?: Set<string>
+  /** Whom a promise's allowance has sent to, each with the run it was in. */
   handing?: Theirs | "other"
   unlock?: "asked" | "theirs"
   unlockAsk?: Id
@@ -427,9 +429,12 @@ function openFloor(o: Deps) {
   const narrow = (job: Going) => job.kept.part !== undefined || job.kept.room !== undefined
   const has = (job: Going) => narrow(job) ? "You have the window" : "You have the screen"
 
+  // a promise that waits for their yes may wait all night, so it lets another job have the desktop meanwhile
+  const asksInPromise = (job: Going) => !!job.kept.promise && !job.you && questions.of(job.id)?.kind === "yes"
+
   /** Who has the desktop now. Asked wherever a job is saved, since that is where one ends, sleeps, wakes, or loses or gets an AI. */
   function settle(saving?: Going) {
-    const next = turn([...jobs.values()].filter(job => !job.end).map(job => ({ id: job.id, joined: job.joined, able: job.asleep === undefined && (!job.ai || job.you) })), holding)
+    const next = turn([...jobs.values()].filter(job => !job.end).map(job => ({ id: job.id, joined: job.joined, able: job.asleep === undefined && (!job.ai || job.you), ...(asksInPromise(job) && { asking: true as const }) })), holding)
     if (next === holding) return
     const was = holding
     holding = next
@@ -1509,11 +1514,11 @@ function openFloor(o: Deps) {
     promises(hooks: PromiseHooks) { floor.promise = hooks },
     startPromise: (ask: Commands["ask"][0], promise: { what: string; until: number; asleep?: string; circle?: Id }): Id =>
       create(ask, ask.recipe === undefined || !o.recipes ? undefined : o.recipes.ready(ask.recipe, ask.blanks), undefined, undefined, promise),
-    sleep(id: Id, line: string, next?: number) {
+    sleep(id: Id, line: string, facts: Asleep = {}) {
       const job = jobs.get(id)
       if (!job || job.end) return
       job.asleep = line
-      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
+      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...facts }
       job.taken = { n: job.taken.n + 1, why: "taken" }
       questions.withdraw(job.id, "moot", question => !stays(job, question))
       stopRun(job)
@@ -1540,11 +1545,11 @@ function openFloor(o: Deps) {
     },
     resting: (id: Id): boolean | undefined => { const job = jobs.get(id); return job && !job.end ? job.asleep !== undefined : undefined },
     ends: (id: Id): number | undefined => { const job = jobs.get(id); return job && !job.end ? job.until : undefined },
-    sleepLine(id: Id, line: string, next?: number) {
+    sleepLine(id: Id, line: string, facts: Asleep = {}) {
       const job = jobs.get(id)
       if (!job || job.end || job.asleep === undefined) return
       job.asleep = line
-      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...(next !== undefined && { next }) }
+      job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title, asleep: true, ...facts }
       save(job)
     },
     regrant(id: Id, most: Money | undefined, until?: number): Id {

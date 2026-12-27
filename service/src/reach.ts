@@ -34,7 +34,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
   closing: true,
   show: true,
   call: true, onCall: true, hangUp: true, voice: true, hearIn: true,
-  live: true, touch: true, keys: true, enter: true, copy: true, paste: true,
+  live: true, touch: true, keys: true, enter: true, unlock: true, copy: true, paste: true,
   notices: true, limits: true, second: true,
   code: true, pair: true, invitePeople: true, invitation: true, friend: true, letFriendIn: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, comeIn: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
@@ -46,7 +46,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
   suggest: true, learn: true,
   offer: true,
   eyes: true,
-  promise: true, changePromise: true, steerPromise: true,
+  promise: true, changePromise: true, steerPromise: true, addPromise: true,
 }
 
 // No job has this id: it stands for the Mac's whole screen with no job running.

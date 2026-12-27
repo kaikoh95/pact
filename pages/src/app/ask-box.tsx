@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MutableRefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem, Switch } from "../look/button.tsx"
-import { Icon } from "../look/icon.tsx"
+import { Drop } from "../look/menu.tsx"
 import { macChips } from "../look/macs.ts"
 import { understood } from "../look/words.ts"
 import { go } from "./router.tsx"
@@ -16,7 +16,9 @@ export const NO_WISH: Wish = { options: false, most: "" }
 
 const HOW_MUCH = "Write the most to spend as an amount, such as 30 or 12.50."
 
-export function useTaskBox(): TaskBox {
+export function useTaskBox(plain = false): TaskBox {
+  const quiet = useRef(plain)
+  quiet.current = plain
   const [task] = useState(() => {
     const listeners = new Set<() => void>()
     const task = openTaskBox({
@@ -28,6 +30,7 @@ export function useTaskBox(): TaskBox {
         return () => clearTimeout(timer)
       },
       changed: () => listeners.forEach((listen) => listen()),
+      plain: () => quiet.current,
     })
     return Object.assign(task, { listen: (listen: () => void) => (listeners.add(listen), () => void listeners.delete(listen)) })
   })
@@ -84,52 +87,38 @@ function Options({ wish, change, say }: Pick<Props, "wish" | "change"> & { say: 
   )
 }
 
+/** It may grow and never shrinks while `on`, so that what is under it stays where it is. */
+function useKeptHeight<T extends HTMLElement>(on: boolean) {
+  const box = useRef<T>(null), kept = useRef({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const here = box.current
+    if (!here) return
+    const width = here.offsetWidth
+    if (!on || width !== kept.current.width) {
+      here.style.minHeight = ""
+      kept.current = { width, height: 0 }
+    }
+    if (!on || here.offsetHeight <= kept.current.height) return
+    kept.current.height = here.offsetHeight
+    here.style.minHeight = `${here.offsetHeight}px`
+  })
+  return box
+}
+
 const keepCaret = (event: { preventDefault(): void }) => event.preventDefault()
 
-export function AskBox({ task, wish, change, held }: Props) {
-  const { busy, why, run, say } = useAction()
-  const currency = useView("me")?.currency ?? ""
-  const form = useRef<HTMLFormElement>(null)
-  const chips = macChips(useView("myMacs")?.macs)
-  // For this one ask only: it is never kept.
-  const [named, setNamed] = useState<string>()
-  const mac = chips.find((chip) => chip.id === named && !chip.off)?.id
+/** The box a task is written in, with what is suggested for it. Now and a call have the same one. */
+export function TaskField({ task, label, side, onEnter }: { task: TaskBox; label: string; side?: ReactNode; onEnter: () => void }) {
+  const root = useRef<HTMLDivElement>(null)
   const box = task.state()
   const ask = current(box)
   const after = ghost(box)
-  const most = wish.most.trim() ? typedCents(wish.most, currency) : undefined
-  const promise = promised({ what: box.words, tags: box.tags, ...(most !== undefined && { mostCents: most }) })
-  const words = usePromiseWords(box.words.trim() ? promise : undefined)
-  useLayoutEffect(() => {
-    const here = form.current!
-    if (held.current) here.querySelector<HTMLElement>(`[data-field="${held.current}"]`)?.focus({ preventScroll: true })
-    return () => {
-      const on = document.activeElement
-      held.current = on instanceof HTMLElement && here.contains(on) ? on.dataset.field : undefined
-    }
-  }, [held])
-  useEffect(() => void send("suggest", { warm: true }).catch(() => {}), [])
   const looking = box.editing === undefined ? box.asking : null
-  const part = looking ?? ask?.part
+  const loading = looking !== null || (box.waiting && !ask)
+  const written = useKeptHeight<HTMLDivElement>(box.place), place = useKeptHeight<HTMLDivElement>(box.place)
   useEffect(() => {
-    if (part && form.current!.contains(document.activeElement)) form.current!.querySelector(".task-ask")?.scrollIntoView({ block: "nearest" })
-  }, [part])
-
-  function start(event: FormEvent) {
-    event.preventDefault()
-    const what = box.words.trim()
-    if (!what) return
-    const mostCents = wish.most.trim() ? typedCents(wish.most, currency) : undefined
-    if (wish.most.trim() && mostCents === undefined) return say(HOW_MUCH)
-    void run(async () => {
-      const picks = task.picks()
-      const { job, promise: made } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }), ...(mac !== undefined && { mac }) })
-      setNamed(undefined)
-      if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
-      task.clear()
-      if (job !== undefined) go(made && made.first > Date.now() + 5000 && mac === undefined ? `/promises/${job}` : `/job/${job}`)
-    })
-  }
+    if (box.place && root.current!.contains(document.activeElement)) place.current?.scrollIntoView({ block: "nearest" })
+  }, [box.place])
 
   function key(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
@@ -138,7 +127,7 @@ export function AskBox({ task, wish, change, held }: Props) {
       task.take(0)
     } else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault()
-      form.current!.requestSubmit()
+      onEnter()
     } else if (event.key === "Backspace" && !box.words && box.tags.length) {
       event.preventDefault()
       task.remove(box.tags.at(-1)!.part)
@@ -146,15 +135,15 @@ export function AskBox({ task, wish, change, held }: Props) {
   }
 
   return (
-    <form ref={form} className="ask-box task" onSubmit={start}>
-      <div className="task-box gel">
+    <div ref={root} className="task">
+      <div ref={written} className="task-box gel" data-side={side ? true : undefined}>
         <div className="task-words">
           <div className="task-mirror" aria-hidden="true">
             <span>{box.words}</span>
             {box.tags.length === 0 && after !== undefined && <span className="task-ghost"> {after}</span>}
             {"\u200b"}
           </div>
-          <textarea data-field="wish" rows={1} aria-label="What task?" aria-describedby={after === undefined ? undefined : "task-hint"} placeholder="What task?" value={box.words} onChange={(event) => task.type(event.target.value)} onKeyDown={key} enterKeyHint="send" />
+          <textarea data-field="wish" rows={1} aria-label={label} aria-describedby={after === undefined ? undefined : "task-hint"} placeholder={label} value={box.words} onChange={(event) => task.type(event.target.value)} onKeyDown={key} enterKeyHint="send" />
         </div>
         {box.tags.length > 0 && (
           <div className="task-tags">
@@ -175,66 +164,118 @@ export function AskBox({ task, wish, change, held }: Props) {
             )}
           </div>
         )}
+        {side}
       </div>
-      {looking && (
-        <div className="task-ask" data-part={looking} role="status">
-          <span className="hidden">Looking for suggestions</span>
-          <div className="task-lab">
-            <span aria-hidden="true">{LABELS[looking]}</span>
-          </div>
-          <div className="task-chips skeleton-shapes" aria-hidden="true">
-            <i className="sk task-sk" style={{ width: "8.5rem" }} />
-            <i className="sk task-sk" style={{ width: "6.5rem" }} />
-            <i className="sk task-sk" style={{ width: "7.5rem" }} />
-          </div>
-        </div>
-      )}
-      {ask && !looking && (
-        <div className="task-ask" data-part={ask.part} aria-busy={box.waiting || undefined}>
-          <div className="task-lab">
-            <span id="task-part">{ask.label}</span>
-            {box.waiting ? (
-              <span className="task-dots" role="status" aria-label="Looking for suggestions">
-                <i />
-                <i />
-                <i />
+      {(box.place || ask) && (
+        <div ref={place} className="task-ask" data-part={looking ?? ask?.part} aria-busy={(!loading && box.waiting) || undefined}>
+          {loading ? (
+            <>
+              <span className="hidden" role="status">
+                Looking for suggestions
               </span>
-            ) : (
-              after !== undefined && (
-                <span id="task-hint" className="task-hint">
-                  Tab takes the first
-                </span>
-              )
-            )}
-          </div>
-          <div className="task-chips" role="group" aria-labelledby="task-part">
-            {ask.options.map((option, i) => (
-              <button key={option.say} type="button" className="task-chip" data-first={i === 0 || undefined} disabled={box.waiting} onPointerDown={keepCaret} onClick={() => task.take(i)}>
-                {option.say}
-              </button>
-            ))}
-            <button type="button" className="task-skip" disabled={box.waiting} aria-label={`Skip ${ask.label}`} onPointerDown={keepCaret} onClick={() => task.skip()}>
-              skip
-            </button>
-          </div>
+              <div className="task-lab">
+                <span aria-hidden="true">{looking ? LABELS[looking] : "Suggestions"}</span>
+              </div>
+              <div className="task-chips skeleton-shapes" aria-hidden="true">
+                <i className="sk task-sk" style={{ width: "8.5rem" }} />
+                <i className="sk task-sk" style={{ width: "6.5rem" }} />
+                <i className="sk task-sk" style={{ width: "7.5rem" }} />
+              </div>
+            </>
+          ) : ask ? (
+            <>
+              <div className="task-lab">
+                <span id="task-part">{ask.label}</span>
+                {box.waiting ? (
+                  <span className="task-dots" role="status" aria-label="Looking for suggestions">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                ) : (
+                  after !== undefined && (
+                    <span id="task-hint" className="task-hint">
+                      Tab takes the first
+                    </span>
+                  )
+                )}
+              </div>
+              <div className="task-chips" role="group" aria-labelledby="task-part">
+                {ask.options.map((option, i) => (
+                  <button key={option.say} type="button" className="task-chip" data-first={i === 0 || undefined} disabled={box.waiting} onPointerDown={keepCaret} onClick={() => task.take(i)}>
+                    {option.say}
+                  </button>
+                ))}
+                <button type="button" className="task-skip" disabled={box.waiting} aria-label={`Skip ${ask.label}`} onPointerDown={keepCaret} onClick={() => task.skip()}>
+                  skip
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="task-none" role="status">
+              {box.tags.length ? "No more suggestions" : "No suggestions"}
+            </p>
+          )}
         </div>
       )}
+    </div>
+  )
+}
+
+export function AskBox({ task, wish, change, held }: Props) {
+  const { busy, why, run, say } = useAction()
+  const currency = useView("me")?.currency ?? ""
+  const form = useRef<HTMLFormElement>(null)
+  const chips = macChips(useView("myMacs")?.macs)
+  // For this one ask only: it is never kept.
+  const [named, setNamed] = useState<string>()
+  const mac = chips.find((chip) => chip.id === named && !chip.off)?.id
+  const box = task.state()
+  const most = wish.most.trim() ? typedCents(wish.most, currency) : undefined
+  const promise = promised({ what: box.words, tags: box.tags, ...(most !== undefined && { mostCents: most }) })
+  const words = usePromiseWords(box.words.trim() ? promise : undefined)
+  useLayoutEffect(() => {
+    const here = form.current!
+    if (held.current) here.querySelector<HTMLElement>(`[data-field="${held.current}"]`)?.focus({ preventScroll: true })
+    return () => {
+      const on = document.activeElement
+      held.current = on instanceof HTMLElement && here.contains(on) ? on.dataset.field : undefined
+    }
+  }, [held])
+  useEffect(() => void send("suggest", { warm: true }).catch(() => {}), [])
+  function start(event: FormEvent) {
+    event.preventDefault()
+    const what = box.words.trim()
+    if (!what) return
+    const mostCents = wish.most.trim() ? typedCents(wish.most, currency) : undefined
+    if (wish.most.trim() && mostCents === undefined) return say(HOW_MUCH)
+    void run(async () => {
+      const picks = task.picks()
+      const { job, promise: made } = await startTask({ what, tags: box.tags, ...(mostCents === undefined ? {} : { mostCents }), ...(wish.record === undefined ? {} : { record: wish.record }), ...(mac !== undefined && { mac }) })
+      setNamed(undefined)
+      if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
+      task.clear()
+      if (job !== undefined) go(made && made.first > Date.now() + 5000 && mac === undefined ? `/promises/${job}` : `/job/${job}`)
+    })
+  }
+
+  return (
+    <form ref={form} className="ask-box" onSubmit={start}>
+      <TaskField task={task} label="What task?" onEnter={() => form.current!.requestSubmit()} />
       {promise && words && (
         <p className="task-promise" role="status">
           {words.sentence !== undefined ? `That’s a promise: ${words.sentence}` : words.why}
         </p>
       )}
       <div className="task-row">
-        <button type="button" className="link small" aria-expanded={wish.options} onClick={() => change({ options: !wish.options })}>
-          Options
-          <Icon name="chevron-down" size={14} />
-        </button>
+        <Drop label="Options" open={wish.options} onOpen={(options) => change({ options })}>
+          <Options wish={wish} change={change} say={say} />
+        </Drop>
         <CallButton />
         <Button submit look="go" busy={busy} className="task-go">
           {promise ? "Promise" : "Start"}
         </Button>
       </div>
-      {wish.options && <Options wish={wish} change={change} say={say} />}
       {chips.length > 0 && (
         <div className="task-macs" role="radiogroup" aria-label="Which Mac does this">
           <button type="button" role="radio" className="task-chip" aria-checked={mac === undefined} onClick={() => setNamed(undefined)}>

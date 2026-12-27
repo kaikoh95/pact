@@ -19,9 +19,8 @@ export function rings(state: On["state"], level: number, still: boolean): { coun
   return { count, scale: 1 + Math.min(1, Math.max(0, level) * 4) * 0.35 }
 }
 
-export function keyOf(key: string, o: { typing: boolean; hold: boolean; modified?: boolean }): "mute" | "hold" | "close" | undefined {
+export function keyOf(key: string, o: { typing: boolean; hold: boolean; modified?: boolean }): "mute" | "hold" | undefined {
   if (o.modified) return
-  if (key === "Escape") return "close"
   if (o.typing) return
   if (key === "m" || key === "M") return "mute"
   if (key === " " && o.hold) return "hold"
@@ -68,6 +67,7 @@ export const movedWords = (on: string, mine?: string) =>
   mine !== undefined && on === mine ? "Your call is still on." : `Your call moved to your ${on === "mac" ? "Mac" : "phone"}.`
 
 export const KEEP_OPEN = "Keep Pact open while you talk."
+export const HEARS_ITSELF = "Pact hears itself. Headphones help."
 export const TOOK_MICROPHONE = "Your phone took the microphone"
 
 type PhoneSound = { hidden: boolean; told: boolean; keepOpen: boolean; taken: boolean }

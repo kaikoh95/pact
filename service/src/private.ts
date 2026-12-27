@@ -47,6 +47,8 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   record?: boolean
   part?: { room?: Id; list: Id; part: Id; only?: string[]; for: string; sent?: string }
   promise?: Job["promise"]
+  /** Whom they let a promise message without asking. */
+  sends?: { id: Print; name: string; until?: number }[]
   apart?: true
   follows?: { recipe: Id; name: string; exact: boolean; alone: boolean; steps: string[]; stuck?: NonNullable<Briefing["recipe"]>["stuck"]; blameless?: true }
 }

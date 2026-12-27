@@ -16,12 +16,11 @@ import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, la
 import { useSpokenYes } from "./call-yes.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
-import { go, Link } from "./router.tsx"
+import { atHome, go, Link } from "./router.tsx"
 
-const HEARS_ITSELF = "Pact hears itself. Headphones help."
 const pageLanguage = () => languageOf(document.documentElement.lang || navigator.language || "en")
 
-function Clock({ since }: { since: number }) {
+export function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000)
@@ -30,16 +29,22 @@ function Clock({ since }: { since: number }) {
   return <time>{clock(since, now)}</time>
 }
 
+/** Where a call shows: on the page of what it is about, and on Now. */
+export const callHere = (path: string, call: Pick<NonNullable<Call>, "job" | "room">) =>
+  path === "/" || (call.job !== undefined && path === `/job/${call.job}`) || (call.room !== undefined && path === `/room/${call.room}`)
+
 export function CallButton({ job, room, words }: { job?: string; room?: string; words?: string }) {
   const voices = useView("voices")
   const call = useView("call")
+  const { failed, starting } = useCalling()
   const { busy, why, run } = useAction()
   const [asking, setAsking] = useState(false)
   const language = pageLanguage()
   const hears = hearing(voices, language)
   if (call) {
+    if (callHere(atHome() ? "/" : job !== undefined ? `/job/${job}` : "", call)) return null
     return (
-      <Link className={words ? "btn plain" : "btn plain round"} to="/call" aria-label={words ? undefined : "Go to your call"}>
+      <Link className={words ? "btn plain" : "btn plain round"} to="/" aria-label={words ? undefined : "Go to your call"}>
         <Icon name="phone" size={18} />
         {words && "Go to your call"}
       </Link>
@@ -50,15 +55,14 @@ export function CallButton({ job, room, words }: { job?: string; room?: string; 
       setAsking(false)
       const known = voices?.hears.some((one) => one.language === language && one.state === "ready")
       await startCall({ ...(job !== undefined && { job }), ...(room !== undefined && { room }), ...(voices?.hold && { hold: true }), ...(known && { language }) })
-      go("/call")
     })
   return (
     <>
-      <Button className={words ? "" : "round"} busy={busy} aria-label={words ? undefined : "Call Pact"} onClick={() => ("ok" in hears ? begin() : setAsking(true))}>
+      <Button className={words ? "" : "round"} busy={busy || !!starting} aria-label={words ? undefined : "Call Pact"} onClick={() => ("ok" in hears ? begin() : setAsking(true))}>
         <Icon name="phone" size={18} />
         {words}
       </Button>
-      <Problem why={why} />
+      <Problem why={why ?? failed} />
       {asking && !("ok" in hears) && (
         <Dialog title="Before you call" onClose={() => setAsking(false)}>
           <p>{"download" in hears ? hears.download : hears.cannot}</p>
@@ -82,13 +86,17 @@ export function CallButton({ job, room, words }: { job?: string; room?: string; 
   )
 }
 
-function useCallKeeper(call: Call | undefined) {
+export function CallKeeper() {
+  const call = useView("call")
   const calling = useCalling()
   const state = call?.state
   useSpokenYes(call, calling.here)
+  // Only a call that was on can end. One that is starting is not known to the Mac yet, and its sound is on already.
+  const was = useRef(false)
   useEffect(() => {
-    if (call === null && calling.here) stopSound()
-  }, [call, calling.here])
+    if (call === null && was.current) stopSound()
+    if (call !== undefined) was.current = !!call
+  }, [call])
   useEffect(() => {
     if (state === "heard") heardTone()
   }, [state])
@@ -100,18 +108,13 @@ function useCallKeeper(call: Call | undefined) {
       void (message.call === "end" ? endCall() : muteCall(!muted)).catch(() => {})
     })
   }, [on, muted])
-  return calling
-}
-
-export function CallKeeper() {
-  useCallKeeper(useView("call"))
   return null
 }
 
 export function useCallNews(path: string, open: (path: string) => void): Told | undefined {
   const call = useView("call")
   const calling = useCalling()
-  if (!call || path === "/call") return
+  if (!call || callHere(path, call)) return
   return {
     id: "call",
     title: "On a call",
@@ -120,220 +123,9 @@ export function useCallNews(path: string, open: (path: string) => void): Told | 
         {calling.taken ? TOOK_MICROPHONE : calling.here ? stateWord(call) : "On another device"}, <Clock since={call.since} />
       </>
     ),
-    open: () => open("/call"),
-    act: calling.here ? { words: "End", danger: true, press: endCall } : { words: "Go on here", press: () => startCall({}) },
+    open: () => open("/"),
+    act: calling.here ? { words: "Hang up", ends: true, press: endCall } : { words: "Go on here", press: () => startCall({}, true) },
   }
-}
-
-function still(settings: { stillness: boolean } | null | undefined) {
-  return !!settings?.stillness || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)
-}
-
-function Typed({ call }: { call: NonNullable<Call> }) {
-  const [words, setWords] = useState("")
-  const { busy, why, run } = useAction()
-  function say(event: FormEvent) {
-    event.preventDefault()
-    const said = words.trim()
-    if (!said) return
-    void run(async () => {
-      const started = call.job !== undefined ? await send("say", { job: call.job, words: said }) : await send("ask", { words: said })
-      setWords("")
-      if (started) await send("call", { job: started.job })
-    })
-  }
-  return (
-    <>
-      <form className="say gel" onSubmit={say}>
-        <input aria-label="Type to Pact" placeholder="Type instead" value={words} onChange={(event) => setWords(event.target.value)} />
-        <Button submit look="go" className="round" busy={busy} aria-label="Send">
-          <Icon name="arrow-up" />
-        </Button>
-      </form>
-      <Problem why={why} />
-    </>
-  )
-}
-
-function Asked({ call, job }: { call: NonNullable<Call>; job: Job | null | undefined }) {
-  const question = job?.questions[0]
-  if (!question) return null
-  const heard = call.heard?.question === question.id
-  return (
-    <div className="call-asked card" role="group" aria-label="Pact is asking">
-      <p>
-        <b>{heard ? `Yes, ${question.parts?.sum ?? question.title}` : question.title}</b>
-      </p>
-      {heard ? (
-        <Act onPress={() => send("onCall", { notNow: true })}>Not now</Act>
-      ) : (
-        <>
-          {call.word?.question === question.id && <p className="note">Or say: yes, {call.word.word}</p>}
-          <Link className="btn go" to={`/job/${question.job}`}>
-            Answer on the job’s page
-          </Link>
-        </>
-      )}
-    </div>
-  )
-}
-
-export function CallPage() {
-  const call = useView("call")
-  const me = useView("me")
-  const settings = useView("settings")
-  const calling = useCallKeeper(call)
-  const browser = useView("browsers")?.signer?.device
-  const job = useView(call?.job !== undefined ? `job/${call.job}` : undefined)
-  const held = useRef(false)
-  const hold = call?.hold ?? false, muted = call?.muted ?? false
-  const press = (down: boolean) => {
-    if (held.current === down) return
-    held.current = down
-    void send("onCall", { pressed: down }).catch(() => {})
-  }
-
-  useEffect(() => {
-    if (!call) return
-    const typing = (event: KeyboardEvent) => !!(event.target as Element).closest?.("input, textarea, select, [contenteditable]")
-    const down = (event: KeyboardEvent) => {
-      const does = keyOf(event.key, { typing: typing(event), hold, modified: event.altKey || event.ctrlKey || event.metaKey })
-      if (!does || (event.repeat && does !== "hold")) return
-      if (does !== "close" && (event.target as Element).closest?.("button, a")) return
-      event.preventDefault()
-      if (does === "close") go("/")
-      else if (does === "mute") void muteCall(!muted).catch(() => {})
-      else press(true)
-    }
-    const up = (event: KeyboardEvent) => {
-      if (event.key === " " && held.current) press(false)
-    }
-    addEventListener("keydown", down)
-    addEventListener("keyup", up)
-    return () => (removeEventListener("keydown", down), removeEventListener("keyup", up))
-  }, [!call, hold, muted])
-
-  if (call === undefined) return <Loading />
-  if (call === null) {
-    return (
-      <Page title="Call your Pact" back={{ to: "/", words: "Now" }}>
-        <p>It hears you, answers out loud, and keeps you up to date until you hang up. What it is doing goes on either way.</p>
-        <p>
-          <CallButton words="Call" />
-        </p>
-      </Page>
-    )
-  }
-  const said = lastSaid(call.captions)
-  const quiet = still(settings)
-  const ring = rings(call.state, calling.level(0), quiet)
-  return (
-    <Page title="On a call" sub={<Clock since={call.since} />} back={{ to: call.job !== undefined ? `/job/${call.job}` : "/", words: call.job !== undefined ? "The job" : "Now" }}>
-      <div className="call">
-        <Rings {...ring}>
-          {call.state === "speaking" && calling.here ? (
-            <Talking kind={me?.avatar ?? "fire"} size={168} level={calling.level(0)} quiet={quiet} />
-          ) : (
-            <OwnFace kind={me?.avatar ?? "fire"} size={168} mood={call.state === "away" ? "away" : call.state === "thinking" ? "working" : "resting"} />
-          )}
-        </Rings>
-        <p className="call-state">
-          {stateWord(call)}
-          {call.recording && <Chip tone="warm">Recording</Chip>}
-        </p>
-        {calling.taken && (
-          <p className="call-taken card" role="alert">
-            <b>{TOOK_MICROPHONE}</b>
-            <Act look="go" onPress={goOnCall}>
-              Go on
-            </Act>
-          </p>
-        )}
-        {calling.keepOpen && (
-          <p className="note" role="status">
-            {KEEP_OPEN} For long calls, use Safari.{" "}
-            <button type="button" className="link" onClick={readKeepOpen}>
-              OK
-            </button>
-          </p>
-        )}
-        {!calling.here && (
-          <p className="note" role="status">
-            {movedWords(call.on, away() ? browser : "mac")}{" "}
-            <button type="button" className="link" onClick={() => void startCall({}).catch(() => {})}>
-              Go on here
-            </button>
-          </p>
-        )}
-        <p className="call-said" lang={call.language} aria-hidden="true">
-          {said ? said.words : "\u00a0"}
-        </p>
-        {said && <p className="note">{said.who === "you" ? "You" : said.who === "pact" ? (me?.pact ?? "Pact") : said.name}</p>}
-        <p className="hidden" role="status">
-          {announced(said, calling.here)}
-        </p>
-        {call.note && <p className="note" role="status">{call.note}</p>}
-        <Problem why={calling.trouble} />
-        {job && (
-          <p className="call-job">
-            <Link to={`/job/${job.id}`}>{job.title || "Untitled"}</Link>
-            <span className="note">{job.line}</span>
-          </p>
-        )}
-        <Asked call={call} job={job} />
-        {call.people && (
-          <ul className="call-people" aria-label="On this call">
-            {call.people.filter((person) => person.on).map((person) => (
-              <li key={person.id} data-loud={calling.level(person.voice) > 0.02 || undefined}>
-                {person.name}
-                {calling.level(person.pact) > 0.02 && <span className="note"> · {person.name}’s Pact</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="buttons call-buttons">
-          <Act icon={muted ? "mic-off" : "mic"} aria-pressed={muted} onPress={() => muteCall(!muted)}>
-            {muted ? "Unmute" : "Mute"}
-          </Act>
-          {hold && (
-            <Button aria-pressed={call.talking && !call.room} onPointerDown={() => press(true)} onPointerUp={() => press(false)} onPointerLeave={() => press(false)}>
-              Hold to talk
-            </Button>
-          )}
-          {call.room !== undefined && (
-            <Act aria-pressed={call.talking} onPress={() => send("onCall", { talking: !call.talking })}>
-              {call.talking ? "Talking to your Pact" : "Talk to your Pact"}
-            </Act>
-          )}
-          {call.note === HEARS_ITSELF && call.state === "speaking" && <Act onPress={() => send("onCall", { interrupt: true })}>Interrupt</Act>}
-          {job && (
-            <Link className="btn plain" to={`/job/${job.id}`}>
-              <Icon name="monitor" size={18} />
-              Show screen
-            </Link>
-          )}
-          {calling.here ? (
-            <Act look="danger" icon="phone-off" onPress={async () => (await endCall(), go(call.job !== undefined ? `/job/${call.job}` : "/"))}>
-              End
-            </Act>
-          ) : (
-            <Button look="go" onClick={() => void startCall({}).catch(() => {})}>
-              Go on here
-            </Button>
-          )}
-        </div>
-        <Typed call={call} />
-        <ol className="chat call-captions" aria-label="What was said">
-          {call.captions.map((caption) => (
-            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"} data-draft={caption.draft || undefined}>
-              <span className="note">{caption.who === "you" ? "You" : caption.who === "pact" ? (me?.pact ?? "Pact") : caption.name}</span>
-              <p>{caption.words}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </Page>
-  )
 }
 
 const SPEEDS: Voices["speed"][] = [0.8, 1, 1.25, 1.5]
@@ -547,16 +339,7 @@ export function RoomCallBar({ room }: { room: string }) {
   const mine = useView("call")
   if (!call) return null
   const on = call.people.filter((person) => person.on)
-  if (mine?.room === room) {
-    return (
-      <p className="room-call gel" role="status">
-        <span>You are on this job’s call{call.recording ? ". Recording" : ""}.</span>
-        <Link className="btn plain" to="/call">
-          Go to the call
-        </Link>
-      </p>
-    )
-  }
+  if (mine?.room === room) return null
   return (
     <p className="room-call gel" role="status">
       <span>{on.length ? `${on[0]!.name} started a call${on.length > 1 ? `, ${on.length} are on it` : ""}${call.recording ? ". Recording" : ""}.` : "Talk to each other, and to your own Pact."}</span>

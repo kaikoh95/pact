@@ -15,6 +15,8 @@ test("the desktop stays with the job that holds it, and then goes to the one tha
     ["one that can't go is passed over", [not(a), c, b], undefined, "b"],
     ["one that woke joined anew, behind those that waited", [{ ...a, joined: 4 }, b, c], undefined, "b"],
     ["one that got its AI back waits for the holder, though it joined first", [a, b], "b", "b"],
+    ["one that asks gives way to one that does not", [{ ...a, asking: true }, b], "a", "b"],
+    ["one that asks keeps it where only others that ask want it", [{ ...a, asking: true }, { ...b, asking: true }], "b", "b"],
     ["none can go", [not(a), not(b)], "a", undefined],
     ["joined at the same moment, the earlier in the list", [{ ...c, joined: 2 }, b], undefined, "c"],
   ]

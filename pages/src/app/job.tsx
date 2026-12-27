@@ -1,4 +1,6 @@
 import { CallButton, CallSound } from "./call.tsx"
+import { CallCard, useCallHere } from "./call-card.tsx"
+import { Proposed } from "./promises.tsx"
 import { ForWhom, usePart, YourPart } from "./help.tsx"
 import { GetHelp, YourList } from "./list.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
@@ -15,7 +17,7 @@ import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
 import { useCounted } from "../look/resumes.ts"
 import { Question } from "../look/question.tsx"
-import { about, day, ended, size, STATES, time } from "../look/words.ts"
+import { about, day, ended, size, STATES, time, lineOf } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { ForgetJob } from "./forget.tsx"
 import { FromRecipe } from "./from-recipe.tsx"
@@ -27,7 +29,15 @@ import { OfferLine, useOffers } from "./offer.tsx"
 import { OnMac } from "./now.tsx"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
-import { Friends } from "./friends.tsx"
+import { Friends, LetSomeoneIn } from "./friends.tsx"
+
+const pictured = (job: Job) => !job.on && !ended(job.state) && !!(job.picture || job.unlocking) && (job.control !== "you" || away())
+
+const TakeOver = ({ job }: { job: Job }) => (
+  <Act data-turn="take" next="[data-turn]" icon="hand" onPress={() => send("take", { job: job.id })}>
+    Take over
+  </Act>
+)
 
 function Controls({ job }: { job: Job }) {
   // The window of a job on another Mac is on that Mac: here it can be carried on and stopped.
@@ -45,18 +55,10 @@ function Controls({ job }: { job: Job }) {
       </div>
     )
   }
-  if (job.queued) return <div className="buttons"><StopJob job={job} /></div>
+  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} /></div>
   return (
     <div className="buttons">
-      {job.control === "you" ? (
-        <Act key="back" data-turn="back" next="[data-turn]" look="go" icon="hand" onPress={() => send("back", { job: job.id })}>
-          Hand back
-        </Act>
-      ) : (
-        <Act key="take" data-turn="take" next="[data-turn]" icon="hand" onPress={() => send("take", { job: job.id })}>
-          Take over
-        </Act>
-      )}
+      {job.control !== "you" && !pictured(job) && <TakeOver job={job} />}
       {job.carry && (
         <Act look="go" icon="play" onPress={() => send("carryOn", { job: job.id })}>
           Carry on
@@ -65,6 +67,7 @@ function Controls({ job }: { job: Job }) {
       {job.look && (
         <Act onPress={() => send("look", {})}>Look again</Act>
       )}
+      <LetSomeoneIn job={job.id} />
       <StopJob job={job} />
     </div>
   )
@@ -183,8 +186,8 @@ function Said({ job }: { job: Job }) {
 
 function Seen({ job }: { job: Job }) {
   if (job.on) return ended(job.state) ? null : <p className="note">The picture of this job shows on {job.on.name}.</p>
-  if ((!job.picture && !job.unlocking) || (job.control === "you" && !away()) || ended(job.state)) return null
-  return <Live key={String(job.desktop)} job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} />
+  if (!pictured(job)) return null
+  return <Live key={String(job.desktop)} job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} turn={job.control !== "you" && <TakeOver job={job} />} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} />
 }
 
 function Holds({ draft }: { draft: Draft | null | undefined }) {
@@ -307,7 +310,8 @@ function Body({ job }: { job: Job }) {
   const settings = useView("settings")
   const [saving, setSaving] = useState(false)
   const over = ended(job.state)
-  const line = useCounted(job.line, job.resumes)
+  const onCall = useCallHere(`/job/${job.id}`)
+  const line = useCounted(lineOf(job), job.resumes)
   const sub = (
     <div className="job-sub">
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
@@ -323,6 +327,11 @@ function Body({ job }: { job: Job }) {
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
+          {!job.on && (
+            <Act data-turn="back" next="[data-turn]" look="go" icon="hand" onPress={() => send("back", { job: job.id })}>
+              Hand back
+            </Act>
+          )}
         </Card>
       )}
       {!over && !job.on && <Friends job={job.id} />}
@@ -336,6 +345,8 @@ function Body({ job }: { job: Job }) {
       )}
       <div className="job-columns">
         <div className="job-main">
+          {onCall && <CallCard call={onCall.call} within />}
+          {job.promise && !over && <Proposed id={job.id} />}
           {job.questions.map((question) => (
             <Question key={question.id} question={question} level={2} inJob />
           ))}

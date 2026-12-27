@@ -7,12 +7,12 @@ import { Act, Button, Problem } from "./button.tsx"
 import { OwnFace, type Mood } from "./face.tsx"
 import { Icon } from "./icon.tsx"
 import { onMac } from "./macs.ts"
-import { ended, STATES } from "./words.ts"
+import { ended, lineOf, STATES } from "./words.ts"
 
 export type Presence = "solid" | "see" | "behind"
 
 /** Something Pact has to tell: a line of the circle's list that opens where it is about. */
-export type Told = { id: string; title: string; note?: ReactNode; open: () => void; act?: { words: string; danger?: true; press: () => unknown } }
+export type Told = { id: string; title: string; note?: ReactNode; open: () => void; act?: { words: string; danger?: true; ends?: true; press: () => unknown } }
 
 type Props = {
   kind: Kind
@@ -122,7 +122,7 @@ export function TaskList({ jobs, rooms = [], news = [], onJob, onRoom, onAsk }: 
                 {one.note && <span>{one.note}</span>}
               </button>
               {one.act && (
-                <Act look={one.act.danger ? "danger" : "plain"} onPress={one.act.press}>
+                <Act look={one.act.ends ? "end" : one.act.danger ? "danger" : "plain"} onPress={one.act.press}>
                   {one.act.words}
                 </Act>
               )}
@@ -147,7 +147,7 @@ export function TaskList({ jobs, rooms = [], news = [], onJob, onRoom, onAsk }: 
           <li key={job.id}>
             <button type="button" className="list-job" onClick={() => onJob(job.id)}>
               <b>{job.title || "Untitled"}</b>
-              <span>{job.state === "asking" || job.state === "yours" ? STATES[job.state] : job.line}</span>
+              <span>{job.state === "asking" || job.state === "yours" ? STATES[job.state] : lineOf(job)}</span>
               {job.on && (
                 <span className="on-mac" data-away={job.on.away || undefined}>
                   <Icon name="laptop" size={14} />

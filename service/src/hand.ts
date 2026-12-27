@@ -88,7 +88,7 @@ export type Do = {
   icon: [{ bundle: string }, { picture: string }]
   trash: [{ files: string[] }, { bytes: number }]
   reveal: [{ file: string }, void]
-  stay: [{ on: boolean; display: boolean }, void]
+  stay: [{ on: boolean; display: boolean; mains?: true }, void] // mains: the display only while it has mains power
   login: [{ on?: boolean }, { on: boolean }]
   live: [{ window: number | null; longest: number; rate: number; blank: string[]; whole?: true; over?: true; off?: string[] }, void] // off: apps and sites to paint over in a picture of the whole screen
   liveNext: [Record<string, never>, void]

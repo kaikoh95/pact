@@ -4,13 +4,15 @@ import type { Id } from "../../engine/src/types.ts"
 export const QUIET = seconds(limits.job.quietSeconds), NOTICE = seconds(limits.job.noticeSeconds)
 
 /** able: it could go now, so not asleep and not held for want of an AI. */
-export type Waiting = { id: Id; joined: number; able: boolean }
+export type Waiting = { id: Id; joined: number; able: boolean; asking?: true }
 
-/** Who has the Mac's desktop. Whoever holds it keeps it for as long as it can go; then the one that joined first. */
+/** Who has the Mac's desktop. Whoever holds it keeps it for as long as it can go; then the one that joined first.
+ *  One that is asking gives way to one that isn't. */
 export function turn(waiting: Waiting[], holder: Id | undefined): Id | undefined {
-  if (waiting.some(one => one.id === holder && one.able)) return holder
+  const able = waiting.filter(one => one.able), busy = able.filter(one => !one.asking), from = busy.length ? busy : able
+  if (from.some(one => one.id === holder)) return holder
   let next: Waiting | undefined
-  for (const one of waiting) if (one.able && (!next || one.joined < next.joined)) next = one
+  for (const one of from) if (!next || one.joined < next.joined) next = one
   return next?.id
 }
 

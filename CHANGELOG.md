@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.25
+
+- A call starts at once on the page you are on. Its card shows what is said and the job it works on, with Mute, a red Hang up and a box to type instead, and it goes on when you open another page. Before, it opened a page of its own where you had to press Go on here.
+- Your Machines, on Now, shows each Mac as a card that opens. A locked one has a yellow triangle and an Unlock button: a small live picture of the lock screen that you can tap, with a box for the password under it. The password goes straight to the lock screen and isn't kept.
+- While a promise is open and your Mac is plugged in, its display stays on, so it doesn't lock by itself. Anyone near it can then use it. "Keep the display on" switches that off, and a Mac you lock yourself stays locked.
+- A promise has a page of its own, with its name, what it found, the latest looks and earlier ones by day.
+- A promise can use what another one finds, such as messaging someone the latest price. Pact proposes it, and nothing is added without your yes.
+- When a promise wants to send a message you can say yes once, or always allow messages to that person, or in that chat, for that promise. It covers one message each time the promise is due and nothing else, and Ask me again takes it back. WhatsApp and some other chat apps still ask each time.
+- Times are those of the phone or browser you read them on. Before, some were those of the Mac.
+- A look that a promise took no longer says "About 0 tokens" when the AI did use some.
+- Now shows the three latest promises and machines, with View more, and holds their place while they load.
+- Options opens over the page and moves nothing. The page behind a pop-up no longer scrolls. The suggestions under the task box keep their height.
+
 ## 0.1.24
 
 - The avatar and its trail stay where Pact last clicked, also when that button is gone, as when a game’s level opens. It also goes to a place without a button, such as a spot in a game.

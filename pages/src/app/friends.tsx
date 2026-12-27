@@ -157,17 +157,18 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
 
 export function Friends({ job }: { job: string }) {
   const friends = useView("friends")
+  return <FriendLines list={(friends?.list ?? []).filter((one) => one.job === job)} />
+}
+
+export function LetSomeoneIn({ job }: { job: string }) {
   const browsers = useView("browsers")
   const [inviting, setInviting] = useState(false)
   return (
     <>
-      <FriendLines list={(friends?.list ?? []).filter((one) => one.job === job)} />
       {browsers && (
-        <p>
-          <Button icon="users" onClick={() => setInviting(true)}>
-            Let someone in
-          </Button>
-        </p>
+        <Button icon="users" onClick={() => setInviting(true)}>
+          Let someone in
+        </Button>
       )}
       {inviting && <Invite job={job} onClose={() => setInviting(false)} />}
     </>

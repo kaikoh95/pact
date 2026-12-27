@@ -8,6 +8,9 @@ import { openSound } from "./call.ts"
 let sound: ReturnType<typeof openSound> | undefined
 let off: (() => void) | undefined
 let trouble: string | undefined
+type Start = { job?: string | undefined; room?: string | undefined }
+let starting: Start | undefined
+let failed: string | undefined
 let awake: { release(): Promise<void> } | undefined
 let phone = phoneStart
 let unwatch: (() => void) | undefined
@@ -27,7 +30,7 @@ const subscribe = (listener: () => void) => (listeners.add(listener), () => void
 
 export function useCalling() {
   useSyncExternalStore(subscribe, () => version)
-  return { here: !!sound, trouble, level: (voice: number) => levels.get(voice) ?? 0, keepOpen: phone.keepOpen, taken: phone.taken }
+  return { here: !!sound, starting, failed, trouble, level: (voice: number) => levels.get(voice) ?? 0, keepOpen: phone.keepOpen, taken: phone.taken }
 }
 
 export function stopSound() {
@@ -42,8 +45,11 @@ export function stopSound() {
 }
 
 /** To be called from the tap on Call: Safari allows neither the microphone nor the sound without one. */
-export async function startCall(details: Commands["call"][0]): Promise<void> {
+export async function startCall(details: Commands["call"][0], onward = false): Promise<void> {
   stopSound()
+  let begun = false
+  starting = { job: details.job, room: details.room }
+  failed = undefined
   const mine = (sound = openSound({
     send: (packet) => void sendSound(packet),
     loud: (voice, level) => (levels.set(voice, level), changed()),
@@ -62,13 +68,25 @@ export async function startCall(details: Commands["call"][0]): Promise<void> {
   off = onSound((packet) => mine.take(packet))
   changed()
   const started = mine.start()
+  started.catch(() => {}) // told below, once the Mac has answered
   void (navigator as { wakeLock?: { request(what: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen").then((lock) => (sound === mine ? (awake = lock) : void lock.release()), () => {})
   try {
+    // The call moves here only once the sound works here, so that it stays where it is when it doesn't.
+    if (onward) await started
     await send("call", details)
+    begun = true
+    // Hung up while it was starting: the Mac may have begun it after it heard that.
+    if (!sound) return void (await send("hangUp", {}))
     await started
   } catch (error) {
-    if (sound === mine) stopSound()
+    if (sound !== mine) return
+    stopSound()
+    failed = error instanceof Error ? error.message : String(error)
+    if (begun && !onward) void send("hangUp", {}).catch(() => {})
     throw error
+  } finally {
+    if (sound === mine || !sound) starting = undefined
+    changed()
   }
 }
 
@@ -78,7 +96,7 @@ export async function goOnCall(): Promise<void> {
     phone = phoneSound(phone, "on")
     return changed()
   }
-  await startCall({})
+  await startCall({}, true)
 }
 
 export function readKeepOpen() {
@@ -88,6 +106,7 @@ export function readKeepOpen() {
 
 export async function endCall(): Promise<void> {
   stopSound()
+  starting = undefined
   await send("hangUp", {})
 }
 

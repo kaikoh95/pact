@@ -6,7 +6,8 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
 /** A rhythm. For a day, a week or a month it follows the calendar: day is 0 (Sunday) to 6 for a week and 1 to 28 for a
  *  month, minute is of the day, 9:00 if left out. For a minute or an hour it is a gap: n of them, 1 if left out. */
 export type Every = { each: "minute" | "hour" | "day" | "week" | "month"; n?: number; day?: number; minute?: number }
-export type Parts = { what: string; by?: number; every?: Every; tell?: string; budget?: Money; first?: number }
+/** does: it is something to do each time, such as a message, and not a look for something. */
+export type Parts = { what: string; by?: number; every?: Every; tell?: string; budget?: Money; first?: number; does?: true }
 
 export type Look = {
   n: number; at: number; due: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true
@@ -44,12 +45,13 @@ export function wrong(parts: Parts, now: number): string | null {
   return null
 }
 
+const NINE = 9 * 60
 const gap = (every: Every): number | undefined => every.each === "minute" ? (every.n ?? 1) * MINUTE : every.each === "hour" ? (every.n ?? 1) * HOUR : undefined
 
 export function slot(every: Every, after: number): number {
   const apart = gap(every)
   if (apart !== undefined) return after + apart
-  const minute = every.minute ?? 9 * 60
+  const minute = every.minute ?? NINE
   const at = new Date(after)
   at.setHours(Math.floor(minute / 60), minute % 60, 0, 0)
   if (every.each === "month") {
@@ -95,6 +97,12 @@ export function sentence(parts: Parts, now: number): string {
   const most = parts.budget ? ` I won’t spend more than ${written(parts.budget, parts.budget.currency).replace(/[.,]00$/, "")} on it.` : ""
   const tell = `${parts.tell?.trim() ? ` I’ll tell you at once when I see this: ${lead(parts.tell)}.` : ""}${most}`
   if (parts.by !== undefined && parts.first === parts.by) return `On ${dated(parts.by, now)} at ${clock(parts.by)} I’ll do this and tell you how it went: ${what}.${tell} If I can’t, I’ll say so.`
+  if (parts.does && parts.every) {
+    const minute = parts.every.minute ?? NINE
+    const at = gap(parts.every) === undefined ? ` at ${clock(new Date(2027, 0, 1, Math.floor(minute / 60), minute % 60).getTime())}` : ""
+    const when = `${rhythm(parts.every)}${at}${parts.by !== undefined ? ` until ${dated(parts.by, now)}` : ""}`
+    return `${when.charAt(0).toUpperCase()}${when.slice(1)} I’ll do this and tell you how it went: ${what}.${tell} If I miss one, I’ll say so.`
+  }
   if (parts.every && parts.by !== undefined) {
     const when = rhythm(parts.every)
     return `${when.charAt(0).toUpperCase()}${when.slice(1)} until ${dated(parts.by, now)} I’ll look into this, and then tell you what I found: ${what}.${tell} If I miss a look, I’ll say so.`
@@ -131,6 +139,8 @@ export function nextLook(p: Held, now: number, wanted?: Next): Next | undefined 
   let { at, why } = wanted && whole(wanted.at) && wanted.why.trim() ? wanted : usual
   if (p.every && at > usual.at) ({ at, why } = usual)
   if (at < now + FLOOR) at = now + FLOOR
+  // a message a day isn't sent once more because the date is there
+  if (p.does && p.by !== undefined && at > p.by) return
   if (p.by !== undefined && at >= p.by) return { at: p.by, why: "The last look, at the date" }
   return { at, why }
 }
@@ -142,16 +152,17 @@ export function nextLook(p: Held, now: number, wanted?: Next): Next | undefined 
  */
 export function settle(p: Held, now: number): { outcome: "kept" | "broken"; why: string } | undefined {
   if (p.ended || p.by === undefined) return
-  const last = p.looks.some(look => look.last)
+  const last = p.looks.some(look => look.last) || (p.does && !p.next && p.looks.length > 0)
   if (!last) {
     if (now <= p.by + GRACE || p.paused) return
     const looked = p.looks.at(-1)
     return { outcome: "broken", why: looked ? `The date passed without my last look. I last looked on ${dated(looked.at, now)}.` : "The date passed and I had not looked once." }
   }
   const read = p.looks.filter(look => look.trouble === undefined).length
-  if (!read) return { outcome: "broken", why: "I looked, and could not read what I needed even once." }
+  if (!read) return { outcome: "broken", why: p.does ? "I tried, and it didn’t work even once." : "I looked, and could not read what I needed even once." }
   const fellAway = p.looks.reduce((sum, look) => sum + (look.missed ?? 0), 0)
   if (fellAway > p.looks.length) return { outcome: "broken", why: `I missed ${fellAway} ${fellAway === 1 ? "look" : "looks"} and did ${p.looks.length}, so I went quiet for too long.` }
+  if (p.does) return { outcome: "kept", why: `I did this ${read} ${read === 1 ? "time" : "times"} until the date.` }
   return { outcome: "kept", why: `I looked ${p.looks.length} ${p.looks.length === 1 ? "time" : "times"} until the date and told you what I found.` }
 }
 
@@ -189,7 +200,7 @@ export function summary(p: Held, now: number, money: (amount: Money) => string):
   const fellAway = looks.reduce((sum, look) => sum + (look.missed ?? 0), 0), unread = looks.filter(look => look.trouble !== undefined).length
   const best = lowest(looks)
   return [
-    `This week: ${looks.length} ${looks.length === 1 ? "look" : "looks"}`,
+    `This week: ${looks.length} ${p.does ? looks.length === 1 ? "time" : "times" : looks.length === 1 ? "look" : "looks"}`,
     best && `lowest ${money(best.price!)}${best.where ? ` at ${best.where}` : ""}`,
     !best && looks.at(-1) && unread < looks.length && looks.filter(look => look.trouble === undefined).at(-1)!.found,
     unread > 0 && `${unread} couldn’t be read`,

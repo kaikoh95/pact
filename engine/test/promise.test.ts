@@ -165,6 +165,13 @@ test("the next look is never past the date, where the last one is, and there is 
   assert.equal(nextLook(held(), T, { at: T, why: "Now" })?.at, T + 60_000, "a minute on at the least, so that a mistake can't spin")
 })
 
+test("what it does each time isn't done once more because the date is there, and is kept once it was done", () => {
+  const daily = { does: true as const, every: { each: "day" as const, minute: 600 }, looks: [look(T + 13 * DAY + HOUR)] }
+  assert.equal(nextLook(held(daily), T + 13 * DAY + 2 * HOUR), undefined)
+  const { next: _, ...done } = held(daily)
+  assert.deepEqual(settle(done, T + 13 * DAY + 2 * HOUR), { outcome: "kept", why: "I did this 1 time until the date." })
+})
+
 test("a promise never pays by itself: the gate asks for a yes in its job as in any other", () => {
   const log = job()
   put(log, person, made)

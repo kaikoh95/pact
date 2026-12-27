@@ -14,6 +14,7 @@ import { YourMacs } from "./macs.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
+import { useDisplayOn } from "./your-mac.tsx"
 import { Link } from "./router.tsx"
 import { Tabs } from "./tabs.tsx"
 import { UPDATE, updateOf, useOtherMacs, useVersionNews } from "./version.tsx"
@@ -176,6 +177,7 @@ function AnotherMac({ browser, mac }: { browser?: Browser | undefined; mac?: Oth
 function ThisMac({ name, state }: { name: string; state: string | undefined }) {
   const machine = useView("machine")
   const settings = useView("settings")
+  const display = useDisplayOn()
   const version = useVersionNews()
   const me = useView("me")
   const pact = me?.mac.version
@@ -235,9 +237,9 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
                 <section aria-labelledby="display-on">
                   <div className="row">
                     <h2 id="display-on">Keep the display on</h2>
-                    <Switch label="Keep the display on" on={settings.displayOn === true} onChange={() => void run(() => send("settings", { displayOn: !settings.displayOn }))} />
+                    <Switch label="Keep the display on" on={display.on} onChange={() => void run(() => send("settings", { displayOn: !display.on }))} />
                   </div>
-                  <p className="note">The display doesn’t go to sleep while Pact is open. Closing the lid still wins.</p>
+                  <p className="note">{display.promises ? "A promise is open, so your Mac doesn’t lock by itself while it’s plugged in." : "The display doesn’t go to sleep while Pact is open."} Closing the lid still wins.</p>
                   <Problem why={why} />
                 </section>
               )}

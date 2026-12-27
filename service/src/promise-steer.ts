@@ -1,7 +1,9 @@
-import { rhythm as spoken, wrong, type Every, type Parts } from "../../engine/src/promise.ts"
+import { firstLook, rhythm as spoken, wrong, type Every, type Parts } from "../../engine/src/promise.ts"
 import type { Money } from "../../engine/src/types.ts"
 
-export type Steered = { budget?: Money | null; by?: number | null; every?: Every; tell?: string | null; what?: string; rest?: string }
+/** Something else to do, at its own times: it becomes a promise of its own once they say yes to it. */
+export type Added = { what: string; every: Every; by?: number }
+export type Steered = { budget?: Money | null; by?: number | null; every?: Every; tell?: string | null; what?: string; rest?: string; add?: Added }
 export type Reading = { parts: Steered } | { ask: string }
 
 export const SYSTEM = `You read what somebody wrote to change a promise their assistant has given them, and say which of its parts change. You only read: you never do the task and never answer it.
@@ -15,11 +17,12 @@ Answer with JSON only. Give only the parts their words change, each written exac
 - "tell": when to tell them at once, in their words, such as "it is under $120", or "none" to stop that.
 - "what": only when they say it is now about something else: the new thing, in their words.
 - "rest": anything else they want, such as a preference or a way of doing it ("only black ones", "not from that shop"), in their words. It is passed on to the next look.
+- "add": when they want something else done as well, again and again at its own times, such as a message to somebody each morning about what was found. An object: {"what": what to do, as an order that says whom and through which app, "often": as above, with the time if they gave one, "by": as above, only if they gave another date than the promise has}. Times are by the clock in "now". Never put the same thing in "rest".
 - "ask": one short question to them, when you can't tell with confidence which part they mean or which value, such as whether an amount is the budget or the price to be told at. Then give nothing else.
 
 Never guess a value. An amount, a date or a rhythm they did not say is not yours to choose: ask.
 
-Examples: {"budget":"200"} for "make it under $200" of a promise that buys something or has a budget. {"often":"hour 12"} for "look twice a day". {"rest":"only black ones"}. {"by":"2027-01-31"} for "until the end of January". {"tell":"it is under $120"} for "tell me when it's under $120". {"ask":"Is $200 the most it may spend, or the price to tell you at?"}`
+Examples: {"budget":"200"} for "make it under $200" of a promise that buys something or has a budget. {"often":"hour 12"} for "look twice a day". {"rest":"only black ones"}. {"add":{"what":"message Sam Lee on WhatsApp with the latest prices found","often":"day 09:00"}} for "also WhatsApp Sam Lee every morning at 9 with what you found". {"by":"2027-01-31"} for "until the end of January". {"tell":"it is under $120"} for "tell me when it's under $120". {"ask":"Is $200 the most it may spend, or the price to tell you at?"}`
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 const clean = (value: unknown, most = Infinity) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : ""
@@ -75,6 +78,7 @@ const ASK = {
   unread: "I couldn’t tell what should change. Say it another way, such as “budget $200” or “until 31 January”.",
   budget: "How much may it spend at most? Write the amount, such as $200.",
   by: "Until which day should it keep looking? Give a day that is still to come.",
+  add: "How often should I do that, and at what time? For example every day at 10am.",
   often: "How often should it look? For example every day, twice a day or every Monday.",
 }
 
@@ -123,9 +127,19 @@ export function read(said: string, words: string, p: Parts, o: { now: number; cu
     if (!what) return { ask: ASK.unread }
     parts.what = what
   }
+  if (given.add !== undefined) {
+    const add = Object(given.add) as Record<string, unknown>, what = clean(add.what), every = rhythm(clean(add.often, 25).toLowerCase())
+    if (!what) return { ask: ASK.unread }
+    if (!every) return { ask: ASK.add }
+    const until = add.by === undefined ? parts.by === undefined ? p.by : parts.by ?? undefined : day(clean(add.by, 12))
+    if (add.by !== undefined && until === undefined) return { ask: ASK.by }
+    const added: Added = { what, every, ...(until !== undefined && { by: until }) }
+    if (wrong(added, o.now) || (until !== undefined && firstLook({ ...added, does: true }, o.now) > until)) return { ask: ASK.by }
+    parts.add = added
+  }
   if (clean(given.rest)) parts.rest = clean(given.rest)
   if (!Object.keys(parts).length) return { ask: ASK.unread }
-  const { rest: _, budget, tell, by, ...changed } = parts
+  const { rest: _, add: __, budget, tell, by, ...changed } = parts
   const { by: had, ...before } = p
   const after: Parts = { ...before, ...changed, ...(by === undefined ? had !== undefined && { by: had } : by !== null && { by }), ...(tell !== undefined && tell !== null && { tell }), ...(budget && { budget }) }
   const why = wrong(after, o.now)

@@ -118,6 +118,7 @@ enum Lock {
       try await Task.sleep(for: .milliseconds(400))
       guard try await type(password) else { return .not(.gone) }
       try await Task.sleep(for: .milliseconds(60))
+      guard locked else { return .did(.keys) } // unlocked meanwhile: Return would go to whatever app is in front
       try await key(enter)
       return .did(.keys)
     }

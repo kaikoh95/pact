@@ -37,6 +37,7 @@ import { openFiles } from "./files.ts"
 import { openHands } from "./hands.ts"
 import { openFriends } from "./friends.ts"
 import { openFingers } from "./fingers.ts"
+import { openUnlock } from "./unlock.ts"
 import { openJobs, type Floor } from "./jobs.ts"
 import { placesOff } from "../../engine/src/gate.ts"
 import { YOUR_MAC } from "./reach.ts"
@@ -430,7 +431,7 @@ export async function start(o: {
       const list = (value as { list?: { id: string; what: string }[] } | null | undefined)?.list
       if (!list) return
       const now = new Set(list.filter(one => one.what === "mine").map(one => one.id))
-      allMacs?.present((list as Browser[]).filter(one => one.what === "mine" && one.mac).map(one => ({ id: one.id, name: one.name, here: one.here })))
+      allMacs?.present((list as Browser[]).filter(one => one.what === "mine" && one.mac).map(one => ({ id: one.id, name: one.name, here: one.here, ...(one.paired !== undefined && { paired: one.paired }) })))
       const removed = [...paired ?? []].filter(id => !now.has(id))
       paired = now
       if (removed.length) {
@@ -444,16 +445,18 @@ export async function start(o: {
     const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
-    let stays = false, lit = false
+    let stays = false, lit = ""
     const stay = (again = false) => {
       const on = shared.list().some(room => room.circle !== PRACTICE) && shared.keepsOne()
-      const display = store.get("settings", "settings")?.displayOn === true
-      if (on === stays && display === lit && !again) return
+      const chosen = store.get("settings", "settings")?.displayOn
+      const mains = chosen === undefined && store.list("promise").some(promise => !promise.ended && !promise.paused)
+      const display = chosen === true || mains, asked = `${display} ${mains}`
+      if (on === stays && asked === lit && !again) return
       stays = on
-      lit = display
-      void hands.ask("stay", { on, display }).catch(() => {})
+      lit = asked
+      void hands.ask("stay", { on, display, ...(mains && { mains }) }).catch(() => {})
     }
-    closing.push(shared.onChange(() => stay()), store.onChange(kind => { if (kind === "settings") stay() }), hands.onHere(here => { if (here) stay(true) }))
+    closing.push(shared.onChange(() => stay()), store.onChange(kind => { if (kind === "settings" || kind === "promise") stay() }), hands.onHere(here => { if (here) stay(true) }))
     stay()
     shared.onChange(id => {
       views.changed(`room/${id}`)
@@ -755,6 +758,7 @@ export async function start(o: {
         },
         note: jobs.note,
       } }),
+      ...openUnlock({ hands, locked: jobs.locked, onLocked: jobs.onLocked, later }),
       ...ais.handlers,
       ...suggest.handlers,
       ...recipes.handlers,

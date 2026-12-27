@@ -28,12 +28,12 @@ test("the rings follow the sound, and with reduced motion they stand still: one 
   assert.equal(seen.size, 1)
 })
 
-test("by keyboard: M mutes, space holds, Escape closes the page. In a box all three are only letters", () => {
+test("by keyboard: M mutes and space holds. In a box both are only letters", () => {
   assert.equal(keyOf("m", { typing: false, hold: false }), "mute")
   assert.equal(keyOf("M", { typing: false, hold: false }), "mute")
   assert.equal(keyOf(" ", { typing: false, hold: true }), "hold")
   assert.equal(keyOf(" ", { typing: false, hold: false }), undefined, "without Hold to talk, space is a space")
-  assert.equal(keyOf("Escape", { typing: false, hold: false }), "close")
+  assert.equal(keyOf("Escape", { typing: false, hold: false }), undefined)
   assert.equal(keyOf("m", { typing: true, hold: true }), undefined)
   assert.equal(keyOf(" ", { typing: true, hold: true }), undefined)
   assert.equal(keyOf("m", { typing: false, hold: false, modified: true }), undefined, "⌘M is the Mac's")

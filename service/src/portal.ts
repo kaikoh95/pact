@@ -21,7 +21,7 @@ export type Member = { id: string; print: string; key: string }
 export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
   | { refused: string }
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; mac?: true; seen: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; mac?: true; seen: number; paired?: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
 type Code = { secret: Uint8Array; until: number; visit: Visit; theirs?: string; shown?: number; yes?: string; note?: string }
 type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: (Omit<Code, "secret"> & { secret: string })[] }
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
@@ -124,7 +124,7 @@ export function openPortal(o: {
   }
 
   const shown = (b: Kept): Browser => ({
-    id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen,
+    id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen, ...(b.paired !== undefined && { paired: b.paired }),
     ...b.by && { by: b.by },
     ...b.what === "mine" && b.mac === true && { mac: true as const },
     ...b.what === "second" && { called: b.called },
@@ -329,7 +329,7 @@ export function openPortal(o: {
       name = said.name
       const pairAs = (visit: Exclude<Visit, { what: "circle" }>) => {
         const browser: Kept = {
-          id, ...said, key: b64(about.them), what: visit.what, seen: o.now(),
+          id, ...said, key: b64(about.them), what: visit.what, seen: o.now(), paired: o.now(),
           ...visit.what === "mine" && mac && { mac: true as const },
           ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
         }

@@ -75,7 +75,7 @@ async function toClipboard(text: Promise<string>) {
   }
 }
 
-function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
+function Hands({ job, box, canvas, shown, sign, old, bare }: { bare: boolean; job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
@@ -96,11 +96,12 @@ function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLD
 
   useEffect(() => fingers(box, canvas, shown, (finger, picture) => waits.current ? setWhy(OLD_TAP) : tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) }))), [box, canvas, job])
   const type = (keys: Struck) => waits.current ? setWhy(OLD_TAP) : tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))
-  useEffect(() => keyboard(field.current!, type), [job])
+  useEffect(() => (field.current ? keyboard(field.current, type) : undefined), [job])
   useEffect(() => () => typeHere(undefined), [job])
   const [full, setFull] = useState(false)
   useEffect(() => { if (what) setFull(false) }, [what])
 
+  if (bare) return <Problem why={why} />
   return (
     <>
       <textarea ref={field} className="live-keys" aria-label="Keyboard for the Mac" autoCapitalize="off" autoCorrect="on" />
@@ -137,7 +138,8 @@ function Hands({ job, box, canvas, shown, sign, old }: { job: string; box: HTMLD
   )
 }
 
-export function Live({ job, line: words, still, control, sign, shown: toFriend = false, mac = false, no }: { job: string; line: string; still: ReactNode; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined; mac?: boolean; no?: (why: string | undefined) => void }) {
+/** bare: only the picture and taps on it, for where something else has the typing. */
+export function Live({ job, line: words, still, control, sign, shown: toFriend = false, mac = false, bare = false, turn, no }: { job: string; line: string; still: ReactNode; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined; mac?: boolean; bare?: boolean; turn?: ReactNode; no?: (why: string | undefined) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
@@ -191,20 +193,25 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
       {offer && control === "pact" && (
         <div className="live-offer" role="status">
           <span>Take over to use your finger here.</span>
-          <Act look="go" icon="hand" onPress={() => send("take", { job })}>
-            Take over
-          </Act>
+          {!turn && (
+            <Act look="go" icon="hand" onPress={() => send("take", { job })}>
+              Take over
+            </Act>
+          )}
         </div>
       )}
-      {fingering && drawn && <Hands job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
+      {fingering && drawn && <Hands bare={bare} job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
       {fingering && what && <PrivateField job={job} what={what} />}
-      {drawn && (
-        <>
-          {!mac && <Bar job={job} line={words} />}
-          <Button aria-pressed={paused} onClick={() => setPaused(!paused)}>
-            {paused ? "Go on with the picture" : "Pause picture"}
-          </Button>
-        </>
+      {drawn && !mac && <Bar job={job} line={words} />}
+      {(turn || drawn) && !bare && (
+        <div className="buttons">
+          {turn}
+          {drawn && (
+            <Button aria-pressed={paused} onClick={() => setPaused(!paused)}>
+              {paused ? "Go on with the picture" : "Pause picture"}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   )

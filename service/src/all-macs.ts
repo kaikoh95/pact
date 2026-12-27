@@ -22,10 +22,10 @@ export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promis
 const RELAYED = /^(job\/[^/@]+|history\/[1-9]\d{0,6}(\/[^/]*)?)$/
 export const relayed = (name: string): boolean => name.length <= 300 && RELAYED.test(name)
 
-export function lineOf(id: string, card: MacCard, o: { main?: boolean; here?: boolean; gone?: boolean } = {}): MacLine {
+export function lineOf(id: string, card: MacCard, o: { main?: boolean; here?: boolean; gone?: boolean; paired?: number } = {}): MacLine {
   return {
     id, name: card.name, ...(o.main && { main: true as const }), ...(o.here && { here: true as const }),
-    reach: o.gone || !card.hands ? "away" : card.awake ? "here" : "asleep", ...(card.locked && { locked: true as const }),
+    reach: o.gone || !card.hands ? "away" : card.awake ? "here" : "asleep", ...(card.locked && { locked: true as const }), ...(o.paired !== undefined && { paired: o.paired }),
     running: card.jobs.filter(job => !over(job) && !job.promise?.asleep).length, has: card.has, ...(card.meet !== undefined && { meet: card.meet }),
     ...(card.pact && { pact: card.pact }), jobs: card.jobs, asks: card.asks,
   }
@@ -153,7 +153,7 @@ export function pickMac(macs: Facts[], needs: Needs = NOTHING, forced?: string):
   return { mac: best.id }
 }
 
-type Other = { name: string; here: boolean; card?: MacCard; shown: Map<string, unknown>; asks: ForMac["asks"]; watch: Map<string, number> }
+type Other = { name: string; here: boolean; paired?: number | undefined; card?: MacCard; shown: Map<string, unknown>; asks: ForMac["asks"]; watch: Map<string, number> }
 
 export function openAllMacs(o: {
   later(ms: number, done: () => void): () => void
@@ -184,7 +184,7 @@ export function openAllMacs(o: {
   function lines(): MacLine[] {
     if (o.main()) {
       return [lineOf(MAIN, o.card(), { main: true, here: true }),
-        ...[...others].map(([id, other]) => lineOf(id, other.card ?? blank(other.name), { gone: !other.here || !other.card })).sort((a, b) => a.name.localeCompare(b.name))]
+        ...[...others].map(([id, other]) => lineOf(id, other.card ?? blank(other.name), { gone: !other.here || !other.card, ...(other.paired !== undefined && { paired: other.paired }) })).sort((a, b) => a.name.localeCompare(b.name))]
     }
     const mine = lineOf(self(), o.card(), { here: true })
     const told = fromMain ?? [lineOf(MAIN, blank(o.mainName() ?? "Your main Mac"), { main: true, gone: true })]
@@ -332,7 +332,7 @@ export function openAllMacs(o: {
     },
 
     /** On the main Mac: the Macs paired with it, and which of them are on its line now. */
-    present(list: { id: string; name: string; here: boolean }[]) {
+    present(list: { id: string; name: string; here: boolean; paired?: number }[]) {
       const now = new Map(list.map(one => [one.id, one]))
       for (const [id, other] of others) {
         const one = now.get(id)
@@ -342,9 +342,10 @@ export function openAllMacs(o: {
         if (!one) others.delete(id)
       }
       for (const one of list) {
-        const other = others.get(one.id) ?? { name: one.name, here: false, shown: new Map(), asks: [], watch: new Map() }
+        const other: Other = others.get(one.id) ?? { name: one.name, here: false, shown: new Map(), asks: [], watch: new Map() }
         others.set(one.id, other)
         other.here = one.here
+        other.paired = one.paired
       }
       stir()
     },

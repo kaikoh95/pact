@@ -126,10 +126,10 @@ export function claude(o: {
       let over = false
       let ending: Promise<void> | undefined
       const waiting = [wish]
-      // What it used comes a moment after it calls finish. The job ends without waiting for it: only the program does.
+      // What it used comes a moment after it calls finish or look_done. The job ends without waiting for it: only the program does.
       let finishing: Promise<void> | undefined, spoke = () => {}
       const watched: Use = (tool, details, signal) => {
-        if (tool === "finish") finishing = new Promise(done => { spoke = done })
+        if (tool === "finish" || tool === "look_done") finishing = new Promise(done => { spoke = done })
         return use(tool, details, signal)
       }
       let error: string | undefined, rejected = false, until: number | undefined
@@ -209,7 +209,7 @@ export function claude(o: {
           await started
           if (finishing) {
             let late: NodeJS.Timeout | undefined
-            await Promise.race([finishing, new Promise(done => { late = setTimeout(done, o.lastWords ?? 1500) })])
+            await Promise.race([finishing, new Promise(done => { late = setTimeout(done, o.lastWords ?? 10_000) })])
             clearTimeout(late)
           }
           await end()

@@ -1,49 +1,218 @@
-import { useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { YOUR_MAC } from "../../../service/src/reach.ts"
 import { send, useView } from "../line.ts"
 import { Live } from "../live/live.tsx"
 import { useAction } from "../look/action.ts"
-import { Act, Card, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Card, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { keepLastTime, lastTime } from "../look/last-time.ts"
+import { machines, type Machine } from "../look/macs.ts"
 import { useCounted } from "../look/resumes.ts"
-import { Block, Row, Skeleton } from "../look/skeleton.tsx"
-import { away } from "../wire.ts"
+import { Block, Line, Skeleton } from "../look/skeleton.tsx"
+import { away, direct } from "../wire.ts"
+import { Dialog } from "./dialog.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 
-export function YourMacRow() {
-  const me = useView("me")
-  const settings = useView("settings")
-  const { run } = useAction()
-  if (!away() || (me && me.you !== "mine")) return null
-  if (!me) {
-    return (
-      <Skeleton>
-        <div className="card job-row your-mac">
-          <Row />
-        </div>
-      </Skeleton>
-    )
-  }
+// Set by another Mac's page as it sends the browser here to unlock this one.
+const UNLOCK = "unlock"
+
+export function Unlock({ name, onClose, onOpen }: { name: string; onClose: () => void; onOpen: () => void }) {
+  const field = useRef<HTMLInputElement>(null)
+  const { busy, why, run } = useAction()
+  const [dark, setDark] = useState(false)
+  const give = () =>
+    void run(async () => {
+      const input = field.current!, password = input.value
+      input.value = ""
+      if (!password) return input.focus()
+      await send("unlock", { password })
+      onOpen()
+    })
+  // No form around it, so that nothing offers to keep what is typed.
   return (
-    <Card className="job-row your-mac" role="group" aria-labelledby="your-mac">
-      <span className="still">
-        <Icon name="monitor" size={28} />
-      </span>
-      <div className="row-words">
-        <h2 id="your-mac">Your Mac</h2>
-        <p>See and use {me.mac.name}’s whole screen from here.</p>
-      </div>
-      <Link className="btn plain" to="/screen" aria-label="Open your Mac’s whole screen">
-        Open
-      </Link>
-      {settings && (
-        <span className="display-on">
-          <span className="note">Keep the display on</span>
-          <Switch label="Keep the display on" on={settings.displayOn === true} onChange={() => void run(() => send("settings", { displayOn: !settings.displayOn }))} />
-        </span>
+    <Dialog title={`Unlock ${name}`} onClose={onClose}>
+      {away() && typeof VideoDecoder !== "undefined" && (
+        <div className="lock-picture">
+          {dark ? <p className="note">No picture just now. The password works without it.</p> : <Live mac bare job={YOUR_MAC} control="you" line="" still={<Skeleton>{picture}</Skeleton>} no={(why) => setDark(why !== undefined)} />}
+        </div>
       )}
+      <label className="labelled">
+        Your Mac’s password
+        <input ref={field} className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} onKeyDown={(event) => event.key === "Enter" && give()} />
+      </label>
+      <p className="ask-kept">
+        <Icon name="lock" size={16} />
+        <span>It goes straight to your Mac’s lock screen. Pact doesn’t see or keep it.</span>
+      </p>
+      <Problem why={why} />
+      <div className="buttons end">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button look="go" busy={busy} onClick={give}>
+          Unlock
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Never chosen, it is on while a promise is open. */
+export function useDisplayOn(): { on: boolean; promises: boolean } {
+  const chosen = useView("settings")?.displayOn
+  const promises = useView("promises")?.open.some((one) => one.state !== "paused") ?? false
+  return { on: chosen ?? promises, promises: chosen === undefined && promises }
+}
+
+export function useThisMac(): Machine | undefined {
+  const view = useView("myMacs")
+  return view ? machines(view).first.find((mac) => mac.self) : undefined
+}
+
+const Locked = () => (
+  <span className="your-mac-locked" role="img" aria-label="Locked">
+    <Icon name="triangle-alert" size={20} />
+  </span>
+)
+
+function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
+  const [open, setOpen] = useState(asked)
+  const [unlocking, setUnlocking] = useState(asked)
+  const [opened, setOpened] = useState(false)
+  const settings = useView("settings")
+  const display = useDisplayOn()
+  const { why, run } = useAction()
+  const id = useId()
+  const far = away()
+  // A browser goes to the Mac itself: a password never passes through another one.
+  const hop = mac.self || mac.reach === "away" || mac.meet === undefined ? undefined : direct(mac.meet)
+  const reached = mac.self ? far : !!hop
+  const unlocked = opened && !mac.locked
+  return (
+    <Card as="li" className="job-row your-mac" data-open={open || undefined}>
+      <button type="button" className="your-mac-head" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <span className="still">
+          <Icon name="monitor" size={28} />
+        </span>
+        <span className="row-words">
+          <b>{mac.name}</b>
+          {mac.reach === "away" && <span>{mac.self ? "The Pact app isn’t connected" : "Out of reach"}</span>}
+        </span>
+        {mac.locked && <Locked />}
+        <Icon name="chevron-down" size={18} />
+      </button>
+      <div id={id} className="your-mac-body" hidden={!open}>
+        {mac.locked && (
+          <div className="display-on">
+            <span className="your-mac-now">
+              <b>
+                <Icon name="lock" size={16} />
+                Locked now
+              </b>
+              <span className="note">Unlock it so Pact can keep running.</span>
+            </span>
+            {reached && (
+              <Button look="go" onClick={() => (hop ? hop(`/?${UNLOCK}`) : setUnlocking(true))}>
+                Unlock
+              </Button>
+            )}
+          </div>
+        )}
+        {reached && (
+          <div className="display-on">
+            <span className="note">See and use its whole screen from here.</span>
+            {hop ? (
+              <Button aria-label={`Open ${mac.name}’s whole screen`} onClick={() => hop("/screen")}>
+                Open
+              </Button>
+            ) : (
+              <Link className="btn plain" to="/screen" aria-label={`Open ${mac.name}’s whole screen`}>
+                Open
+              </Link>
+            )}
+          </div>
+        )}
+        {!mac.self && !hop && (
+          <p className="display-on note">
+            {mac.reach === "away" ? `Pact can’t reach ${mac.name} right now. It shows here again when it is on and Pact is open there.` : far ? `This browser isn’t paired with ${mac.name}. Pair it there, under Settings, Pairings, to unlock it and see its screen from here.` : `To unlock it or see its screen, use your phone or another browser paired with it.`}
+          </p>
+        )}
+        {mac.self && settings && (
+          <div className="display-on">
+            <span className="note">
+              Keep the display on
+              {display.promises && <span className="note">A promise is open, so your Mac doesn’t lock by itself while it’s plugged in.</span>}
+            </span>
+            <Switch label="Keep the display on" on={display.on} onChange={() => void run(() => send("settings", { displayOn: !display.on }))} />
+          </div>
+        )}
+        <Problem why={why} />
+      </div>
+      <p className="your-mac-unlocked note" role="status">
+        {unlocked && (
+          <>
+            <Icon name="check" size={16} />
+            Unlocked. Pact goes on.
+          </>
+        )}
+      </p>
+      {unlocking && mac.locked && <Unlock name={mac.name} onClose={() => setUnlocking(false)} onOpen={() => (setUnlocking(false), setOpened(true))} />}
     </Card>
+  )
+}
+
+function MachinesSkeleton() {
+  return (
+    <Skeleton>
+      <div className="rows">
+        {Array.from({ length: lastTime().machines }, (_, i) => (
+          <div key={i} className="card job-row your-mac">
+            <span className="your-mac-head">
+              <Block className="still" />
+              <span className="row-words">
+                <Line w="9em" />
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </Skeleton>
+  )
+}
+
+export function Machines() {
+  const me = useView("me")
+  const view = useView("myMacs")
+  const [asked] = useState(() => new URLSearchParams(location.search).has(UNLOCK))
+  useEffect(() => {
+    if (asked) go("/", true)
+  }, [])
+  const count = view?.macs.length
+  useEffect(() => {
+    if (count) keepLastTime({ machines: count })
+  }, [count])
+  if (me && me.you !== "mine") return null
+  // At a Mac that is the only one there is nothing here to do that Settings doesn't have.
+  if (!away() && (view?.macs.length ?? 0) < 2) return null
+  const { first, more, lockedMore } = view ? machines(view) : { first: [], more: 0, lockedMore: false }
+  return (
+    <section className="machines" aria-labelledby="your-machines">
+      <h2 id="your-machines">Your Machines</h2>
+      {!view ? (
+        <MachinesSkeleton />
+      ) : (
+        <ul className="rows">
+          {first.map((mac) => (
+            <MachineCard key={mac.id} mac={mac} asked={asked && mac.self === true} />
+          ))}
+        </ul>
+      )}
+      {more > 0 && (
+        <Link className="btn plain view-more" to="/settings/mac">
+          View more ({more})
+          {lockedMore && <Locked />}
+        </Link>
+      )}
+    </section>
   )
 }
 
