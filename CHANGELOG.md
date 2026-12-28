@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.29
+
+- After your Mac is unlocked, the live picture of a job on your phone goes on by itself. Before, it could stay on the locked screen until you refreshed the page.
+
 ## 0.1.28
 
 - Pact can see your Mac’s own prompts, such as the one that asks whether to open an app from the Internet. It asks you each time before it presses a button there. Before, such a prompt was black for Pact and it asked you to take over. Prompts for a password, Touch ID or a passkey stay black and are only yours, and so is one Pact couldn’t read.

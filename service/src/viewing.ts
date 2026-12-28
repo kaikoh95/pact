@@ -55,6 +55,8 @@ export const macSeen = (jobs: Pick<Jobs, "locked">, who: Who): Seen => {
   return { picture, window: picture === "nothing" ? undefined : SCREEN }
 }
 
+const GONE = -1
+
 export function openViewing(o: {
   hands: Hands; jobs: Watched & Pick<Jobs, "onWindow" | "onEnded" | "onUnlocking" | "onLocked" | "onDesktop">
   /** The places they switched off, which nobody they let in is shown. */
@@ -152,7 +154,8 @@ export function openViewing(o: {
         }
         const again = () => {
           const next = windowOf(job)
-          if (next === undefined) return stop()
+          // Nothing to show for a moment, as while a Mac unlocks: the watch stays, and may() lets nothing through meanwhile.
+          if (next === undefined) return void (one.window = GONE)
           const is = wholeOf(job)
           if (next !== one.window || is !== whole) { one.window = next; whole = is; one.live.to(next) }
         }

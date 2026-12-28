@@ -124,6 +124,20 @@ test("it follows the job to another window with the numbers going on, and stops 
   assert.equal(w.moved.size, 0, "and nothing is left listening")
 })
 
+test("when there is nothing to show for a moment, the picture goes on by itself once there is", async () => {
+  const w = world()
+  const one = w.viewing(w.wire, guest)
+  await one.live({ job: "lamp", on: true })
+  w.move(undefined)
+  w.shoot()
+  assert.equal(w.sent.length, 0, "nothing meanwhile")
+  w.move(7)
+  assert.equal(w.last("live").window, 7)
+  w.shoot()
+  assert.equal(w.sent.length, 1)
+  one.close()
+})
+
 test("whoever may no longer see it gets nothing more", async () => {
   const w = world()
   let may = true
