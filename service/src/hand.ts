@@ -37,6 +37,7 @@ export type Over = {
   system?: true
   at: Frame
   words: string[]
+  window?: number // a prompt of the Mac that may be shown: its own window
 }
 export type Sight = {
   window: Window
@@ -48,6 +49,7 @@ export type Sight = {
   more: { up: boolean; down: boolean }
   over?: Over[]
   screen?: [w: number, h: number] // the main display, in points
+  prompt?: "open" | "shut"
 }
 export type Did =
   | { did: true; how: "press" | "pointer" | "value" | "keys" | "scroll" }

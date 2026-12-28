@@ -31,7 +31,8 @@ import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends, LetSomeoneIn } from "./friends.tsx"
 
-const pictured = (job: Job) => !job.on && !ended(job.state) && !!(job.picture || job.unlocking) && (job.control !== "you" || away())
+// A job that has the desktop can be watched before any still of it was kept.
+const pictured = (job: Job) => !job.on && !ended(job.state) && !!(job.picture || job.unlocking || job.desktop) && (job.control !== "you" || away())
 
 const TakeOver = ({ job }: { job: Job }) => (
   <Act data-turn="take" next="[data-turn]" icon="hand" onPress={() => send("take", { job: job.id })}>

@@ -306,6 +306,9 @@ export function Limits() {
                   <Chip tone="warm">{words}</Chip>
                 </li>
               ))}
+              <li>
+                <Chip tone="warm">Answering your Mac’s own prompts</Chip>
+              </li>
             </ul>
           </section>
           <Ahead limits={limits} />

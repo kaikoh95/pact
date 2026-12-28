@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.28
+
+- Pact can see your Mac’s own prompts, such as the one that asks whether to open an app from the Internet. It asks you each time before it presses a button there. Before, such a prompt was black for Pact and it asked you to take over. Prompts for a password, Touch ID or a passkey stay black and are only yours, and so is one Pact couldn’t read.
+- On your phone, a job shows the live picture as soon as it has your screen, also while you are in control. Before, it could show no picture at all.
+
 ## 0.1.27
 
 - On a phone, a job you open in History has a page of its own, with its name at the top and All history to go back. Before, it still showed the tabs for History, Recipes and Learnings. A recipe you open does the same.

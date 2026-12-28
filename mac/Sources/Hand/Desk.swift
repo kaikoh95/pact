@@ -11,7 +11,8 @@ enum Desk {
     guard let hit, let at = entries.firstIndex(where: { $0.id == hit }) else { return Under(window: nil) }
     let entry = entries[at], app = apps[entry.pid]
     if layers.contains(hit) || entry.pid == own || app?.bundle == Windows.pact { return Under(window: nil, own: true) }
-    guard let app, app.regular, !Windows.prompts.contains(app.bundle) else { return Under(window: nil, system: true) }
+    if let prompt = Windows.prompt(app?.bundle, owner: entry.owner) { return Under(window: prompt == .plain ? Int(hit) : nil, system: true) }
+    guard let app, app.regular else { return Under(window: nil, system: true) }
     let listed = Set(Windows.listed(entries, apps: apps, own: own, bundle: nil).map(\.id))
     let standard = ordinary(entry.pid)
     func stands(_ id: CGWindowID) -> Bool { listed.contains(id) && standard?.contains(id) != false }

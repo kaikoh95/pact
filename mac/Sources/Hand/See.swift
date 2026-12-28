@@ -33,6 +33,7 @@ enum See {
                     stream: @Sendable (CGWindowID, Duration) async -> Bool = { _, _ in false }) async throws -> Sight {
     var seen = try eye.find(ask.window)
     let hidden = try Private(ask.blank)
+    if let kind = Windows.prompt(seen) { return try await prompt(seen, kind, window: ask.window, all: ask.all ?? false, hidden: hidden, marks: marks, eye: eye) }
     _ = Picture.warm
     if ask.settle > 0 {
       let first = seen
@@ -41,10 +42,17 @@ enum See {
     }
     let all = ask.all ?? false
     let above = eye.over(seen)
-    seen.over = above.map(\.entry.id)
+    var prompts = await cleared(above.filter(\.system).map(\.entry), hidden: hidden)
+    seen.over = above.filter { !$0.system || prompts[$0.entry.id] != nil }.map(\.entry.id)
 
     var taken: Taken?
     if let wanted = ask.picture { taken = try await blanked(&seen, ask.window, hidden: hidden, longest: wanted.longest, all: all, eye: eye) }
+    if taken != nil, !prompts.isEmpty {
+      // A prompt that changed while the picture was taken may be in it with something private.
+      let again = await cleared(above.map(\.entry).filter { prompts[$0.id] != nil }, hidden: hidden)
+      if again.count != prompts.count { taken = nil }
+      prompts = again
+    }
     var (nodes, controls): ([Node], [Named]) = ([], [])
     if let taken {
       (nodes, controls) = taken.listed
@@ -78,10 +86,47 @@ enum See {
                       words: Naming.words(nodes, in: seen.frame, all: all), more: Naming.more(nodes, in: seen.frame))
     let figures = Naming.figures(nodes, in: seen.frame, all: all)
     if !figures.isEmpty { sight.figures = figures }
-    if !above.isEmpty { sight.over = above.map { Windows.describe($0, in: seen) } }
+    if !above.isEmpty { sight.over = above.map { Windows.describe($0, in: seen, prompt: prompts[$0.entry.id]) } }
     let display = CGDisplayBounds(CGMainDisplayID())
     sight.screen = [display.width, display.height]
     return sight
+  }
+
+  /// A prompt of the Mac itself as a window of its own, with no picture.
+  private static func prompt(_ seen: Seen, _ kind: Windows.Prompt, window number: Int, all: Bool, hidden: Private, marks: Marks, eye: Eye) async throws -> Sight {
+    let nodes = kind == .plain ? await Windows.cleared(seen, hidden: hidden, within: promptLimit) : nil
+    var window = try eye.describe(number)
+    window.frame = Frame(x: seen.frame.minX, y: seen.frame.minY, w: seen.frame.width, h: seen.frame.height)
+    var sight = Sight(window: window, scale: 1, controls: [], words: [], more: More(up: false, down: false))
+    if let nodes {
+      let read = Naming.read(nodes, in: seen.frame, all: all)
+      let names = await marks.keep(read.controls, nodes: nodes, window: number, all: all)
+      sight.controls = zip(read.controls, names).map { named, mark in
+        var control = named.control
+        control.mark = mark
+        return control
+      }
+      sight.words = read.words
+      sight.prompt = .open
+    } else {
+      sight.window.title = ""
+      sight.prompt = .shut
+    }
+    let display = CGDisplayBounds(CGMainDisplayID())
+    sight.screen = [display.width, display.height]
+    return sight
+  }
+
+  private static let promptLimit = Duration.milliseconds(1500)
+
+  private static func cleared(_ entries: [Windows.Entry], hidden: Private) async -> [CGWindowID: [Node]] {
+    var found: [CGWindowID: [Node]] = [:]
+    for entry in entries {
+      let seen = Seen(id: entry.id, pid: entry.pid, bundle: Windows.bundle(of: entry.pid), frame: entry.frame)
+      guard Windows.prompt(seen.bundle, owner: entry.owner) == .plain else { continue }
+      found[entry.id] = await Windows.cleared(seen, hidden: hidden, within: promptLimit)
+    }
+    return found
   }
 
   static func still(_ ask: Ask.Still, eye: Eye = .this) async throws -> [String: String] {
@@ -96,7 +141,8 @@ enum See {
   /// Nothing for a place that touches a password field, and nothing of a window that moved while it was read.
   static func glance(_ ask: Ask.Glance, eye: Eye = .this) async throws -> [String: String] {
     var seen = try eye.find(ask.window)
-    seen.over = eye.over(seen).map(\.entry.id)
+    // Text recognition never runs over a prompt of the Mac.
+    seen.over = eye.over(seen).filter { !$0.system }.map(\.entry.id)
     let at = CGRect(x: ask.at.x, y: ask.at.y, width: ask.at.w, height: ask.at.h).insetBy(dx: -4, dy: -4)
     func secretThere() async throws -> Bool {
       try await eye.look(seen, false).1.contains {

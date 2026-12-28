@@ -12,6 +12,8 @@ struct Node: Sendable {
   var selected, expanded: Bool?
   var pops: String?
   var presses = false
+  /// Something of it couldn't be read.
+  var partial = false
   var parent: Int?
   var depth = 0
   let element: Element
@@ -46,26 +48,29 @@ enum Tree {
 
   static func title(_ element: Element) -> String? { element.get(kAXTitleAttribute) }
 
-  static func read(_ window: Seen, all: Bool) async throws -> [Node] {
+  /// whole: throws rather than leave out anything it couldn't read. Only with `all`, which walks every element.
+  static func read(_ window: Seen, all: Bool, whole: Bool = false) async throws -> [Node] {
     let first = !woken.withLock { $0.contains(window.pid) }
     guard let root = await wake(window).map(Element.init) else { throw Windows.gone }
-    var nodes = try Reading(all: all).from(root)
+    var nodes = try Reading(all: all, whole: whole).from(root)
     // WebKit builds its tree when it is first read, and that first read finds no page.
     if first, !nodes.contains(where: { $0.role == "AXWebArea" }) {
       try? await Task.sleep(for: .milliseconds(300))
-      nodes = try Reading(all: all).from(root)
+      nodes = try Reading(all: all, whole: whole).from(root)
     }
     return nodes
   }
 }
 
 private struct Reading {
-  let all: Bool
+  let all: Bool, whole: Bool
   var nodes: [Node] = []
   private let deadline = ContinuousClock.now + Tree.longest
   private static let tooLong = Sorry("This window has too much in it to read in time.")
 
-  init(all: Bool) { self.all = all }
+  private static let partly = Sorry("Part of this window couldn't be read.")
+
+  init(all: Bool, whole: Bool) { (self.all, self.whole) = (all, whole) }
 
   func from(_ window: Element) throws -> [Node] {
     var reading = self
@@ -80,7 +85,9 @@ private struct Reading {
 
   private mutating func walk(_ element: Element, parent: Int?, depth: Int) throws {
     try check(depth: depth)
-    guard let (node, children) = Self.node(element, parent: parent, depth: depth) else { return }
+    let read = Self.node(element, parent: parent, depth: depth)
+    if whole, read?.0.partial != false { throw Self.partly }
+    guard let (node, children) = read else { return }
     let index = nodes.count
     nodes.append(node)
     if !all, node.role == "AXWebArea", try shown(element, at: index, depth: depth) { return }
@@ -186,6 +193,9 @@ private struct Reading {
     } else {
       node.subrole = first[1] as? String
     }
+    // Having no such attribute is an answer. Any other error leaves something out.
+    func lost(_ value: AnyObject) -> Bool { failure(value).map { $0 != .noValue && $0 != .attributeUnsupported } ?? false }
+    node.partial = first[2...5].contains(where: lost)
     node.title = first[2] as? String
     node.about = first[3] as? String
     node.value = text(first[4])
@@ -199,6 +209,7 @@ private struct Reading {
     let control = Naming.hasRole(role)
     let names = ["AXFrame", kAXChildrenAttribute] + (control ? [kAXFocusedAttribute, "AXDOMIdentifier"] : [])
     guard let second = values(element, names) else { return nil }
+    if lost(second[0]) || lost(second[1]) { node.partial = true }
     if CFGetTypeID(second[0]) == AXValueGetTypeID() { AXValueGetValue(second[0] as! AXValue, .cgRect, &node.frame) }
     let children = (second[1] as? [AXUIElement] ?? []).map(Element.init)
     if control {

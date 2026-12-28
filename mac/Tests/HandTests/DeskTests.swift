@@ -4,18 +4,19 @@ import Testing
 
 struct DeskTests {
   private typealias Entry = Windows.Entry
-  private static let safari: pid_t = 10, notes: pid_t = 11, pact: pid_t = 1, agent: pid_t = 20, dock: pid_t = 30
+  private static let safari: pid_t = 10, notes: pid_t = 11, pact: pid_t = 1, agent: pid_t = 20, dock: pid_t = 30, asker: pid_t = 21
   private static let apps: [pid_t: Windows.App] = [
     safari: .init(bundle: "com.apple.Safari", name: "Safari", regular: true), notes: .init(bundle: "com.apple.Notes", name: "Notes", regular: true),
     pact: .init(bundle: "io.kaikoh.pact", name: "Pact", regular: true),
     agent: .init(bundle: "com.apple.SecurityAgent", name: "SecurityAgent", regular: false), dock: .init(bundle: "com.apple.dock", name: "Dock", regular: false),
+    asker: .init(bundle: "com.apple.coreservices.uiagent", name: "CoreServicesUIAgent", regular: false),
   ]
   private static func entry(_ id: CGWindowID, _ pid: pid_t, layer: Int = 0, _ frame: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600)) -> Entry {
     Entry(id: id, pid: pid, layer: layer, alpha: 1, frame: frame, title: "")
   }
   // Front to back: Pact's layer, a prompt, a menu of Safari, a sheet of Safari, Safari's window, Pact's window, Notes, the Dock.
   private static let entries = [
-    entry(90, pact, layer: 3), entry(80, agent, layer: 8), entry(70, safari, layer: 101, CGRect(x: 10, y: 10, width: 200, height: 300)),
+    entry(90, pact, layer: 3), entry(85, asker, layer: 8), entry(80, agent, layer: 8), entry(70, safari, layer: 101, CGRect(x: 10, y: 10, width: 200, height: 300)),
     entry(60, safari, CGRect(x: 100, y: 50, width: 400, height: 200)), entry(50, safari), entry(40, pact), entry(30, notes),
     entry(20, dock, layer: 20, CGRect(x: 0, y: 700, width: 1000, height: 60)),
   ]
@@ -29,7 +30,7 @@ struct DeskTests {
       (50, Under(window: 50)), (30, Under(window: 30)),
       (60, Under(window: 50)), (70, Under(window: 50)),
       (90, Under(window: nil, own: true)), (40, Under(window: nil, own: true)),
-      (80, Under(window: nil, system: true)), (20, Under(window: nil, system: true)),
+      (80, Under(window: nil, system: true)), (85, Under(window: 85, system: true)), (20, Under(window: nil, system: true)),
     ]
     for (hit, expected) in table { #expect(under(hit) == expected, "\(String(describing: hit))") }
   }

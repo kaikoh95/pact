@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Control, Sight } from "../src/hand.ts"
-import { clean, hide, privateField, privateNames } from "../src/private-fields.ts"
+import { asksPrivate, clean, hide, privateField, privateNames } from "../src/private-fields.ts"
 
 const control = (name: string, more: Partial<Control> = {}): Control => ({ mark: name, role: "field", name, at: [0, 0, 10, 10], after: 0, ...more })
 
@@ -35,6 +35,11 @@ test("the Mac's own word for a password field is enough, and words beside a name
   assert.equal(privateField(control("", { secret: true })), "password")
   assert.equal(privateField(control("", { near: "Card number" })), "card")
   assert.equal(privateField(control("Expiry month", { role: "menu" })), "card")
+})
+
+test("a sign-in code and a pairing code are codes, and signing in by itself is not", () => {
+  for (const words of ["Your sign-in code is shown below", "Enter this pairing code"]) assert.ok(asksPrivate(words), words)
+  assert.ok(!asksPrivate("Sign in"))
 })
 
 test("the hands get the same names as patterns", () => {

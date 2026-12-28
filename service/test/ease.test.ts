@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { NO_END } from "../../engine/src/state.ts"
+import { answers } from "../src/brief.ts"
 import type { Ais } from "../src/ais.ts"
 import type { Brain, Use } from "../src/brains/brain.ts"
 import { NOTICE } from "../src/desktop.ts"
@@ -13,6 +14,7 @@ import { openJobs, type Floor } from "../src/jobs.ts"
 import { openKeys } from "../src/keys.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRecord } from "../src/record.ts"
+import { didOf } from "../src/recipes.ts"
 import { openViews, storeViews } from "../src/views.ts"
 
 const T = new Date(2026, 11, 1, 9, 0).getTime(), DAY = 24 * 3600_000
@@ -35,11 +37,22 @@ function world(t: TestContext) {
     window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Game", url: page.url, frame: [0, 0, 800, 600], front: true },
     scale: 1, controls: [{ mark: "1", role: "button", name: page.name, at: page.at, after: 0 }, ...fields], words: page.words, more: { up: false, down: false },
   })
+  const mac = { field: false, prompt: "open" as "open" | "shut", says: "“Blender” is an app downloaded from the Internet. Are you sure you want to open it?", over: undefined as Sight["over"] }
+  /** A prompt of the Mac itself, as a window of its own. */
+  const prompt = (): Sight => ({
+    window: { id: 9, app: "CoreServicesUIAgent", bundle: "com.apple.coreservices.uiagent", title: "", frame: [100, 100, 200, 100], front: false },
+    scale: 1, controls: mac.prompt === "shut" ? [] : [
+      { mark: "90", role: "button", name: "Open", at: [120, 60, 60, 24], after: 1 }, ...(mac.field ? [{ mark: "91", role: "field" as const, name: "Name", at: [10, 60, 60, 20] as [number, number, number, number], after: 1 }] : []),
+    ],
+    words: mac.prompt === "shut" ? [] : [mac.says], more: { up: false, down: false }, prompt: mac.prompt,
+  })
   const hands: Hands = {
     here: true, mac: undefined, onTold: () => () => {}, onHere: () => () => {}, onPicture: () => () => {}, close() {},
-    ask: async (what: string) => {
-      if (what === "press" || what === "point" || what === "keys") pressed.push(page.name)
-      return (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : what === "see" ? sight() : what === "glance" ? { words: page.drawn }
+    ask: async (what: string, details: unknown) => {
+      const window = (details as { window?: number } | undefined)?.window
+      if (what === "press" || what === "point" || what === "keys") pressed.push(window === 9 ? "Open" : page.name)
+      return (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : what === "see" ? window === 9 ? prompt() : { ...sight(), ...(mac.over && { over: mac.over }) }
+        : what === "under" ? (details as { at: number[] }).at[1]! > 200 ? { window: 1 } : { window: 9, system: true } : what === "screenLook" ? { picture: "seen", scale: 1, windows: [sight().window] } : what === "glance" ? { words: page.drawn }
         : what === "windows" ? { windows: [sight().window] } : what === "press" ? page.did : {}) as never
     },
   }
@@ -57,7 +70,7 @@ function world(t: TestContext) {
   jobs.promises({ brief: () => undefined, tool: async () => ({ words: "", ended: true }) })
   return {
     why: (job: string) => storeViews(openViews(), { record, private: store, files: { address: (file: string) => file } as never }).job(job)!.why.map(line => line.words),
-    page, pressed, fields, jobs, floor, store, quiet, asked, uses, at: (then: number) => { now = then },
+    mac, page, pressed, fields, jobs, floor, store, quiet, asked, uses, at: (then: number) => { now = then },
     async promise() {
       const id = jobs.startPromise({ words: "Message Sam Lee" }, { what: "Message Sam Lee", until: NO_END, asleep: "Waiting" })
       /** One run of it, with the hands already on the page. */
@@ -165,6 +178,104 @@ test("after two yeses the same press isn't asked again, in another job too, also
   assert.equal(await w.press(use), undefined)
   Object.assign(w.page, { name: "Confirm" })
   for (let i = 0; i < 3; i++) assert.ok(await w.press(use), "a confirmation always asks")
+})
+
+test("an answer to a prompt of the Mac itself is asked about each time, whatever was allowed, and one that isn't shown is refused", async t => {
+  const w = world(t), { use } = await w.job(), id = w.store.list("job")[0]!.id, job = w.floor.job(id)!
+  const signal = new AbortController().signal, title = "Should I press “Open”?"
+  job.eased = new Set(["com.apple.coreservices.uiagent"])
+  const seen = new Set<string>()
+  const question = (kind = "yes") => w.store.list("question").find(one => one.kind === kind && !seen.has(one.id))
+  const point = async (at: [number, number] = [250, 170]) => {
+    await use("look", { picture: true }, signal)
+    let over = false
+    const going = use("point", { x: at[0], y: at[1], say: "Opening it", ordinary: true }, signal).finally(() => { over = true })
+    return { going, waits: (kind?: string) => w.quiet(() => over || !!question(kind)) }
+  }
+  const answer = async (yes: boolean, kind?: string) => {
+    const one = question(kind)!
+    seen.add(one.id)
+    await w.jobs.handlers.answer({ question: one.id, yes })
+  }
+
+  for (let times = 1; times <= 4; times++) {
+    const { going, waits } = await point()
+    await waits()
+    assert.equal(question()!.title, title)
+    assert.equal(question()!.ahead, undefined)
+    assert.ok(question()!.lines.some(line => line.startsWith("Your Mac says: “")))
+    assert.equal(w.pressed.length, times - 1, "not before the yes")
+    await answer(true)
+    await going
+    assert.equal(w.pressed.length, times)
+  }
+  assert.ok(w.why(id).some(line => line.includes("Pressing “Open” in a prompt from your Mac")))
+  const decided = w.floor.record.entries(id).flatMap(({ event: { body } }) => body.kind === "action.decided" && body.outcome === "ask" ? [body.reason] : [])
+  assert.deepEqual(decided, Array(4).fill("needs_yes"), "the gate was told that it always asks")
+  assert.deepEqual(didOf({ record: w.floor.record, private: w.store }, id), [], "no recipe replays a yes to a prompt")
+
+  /** Only a plain press of a button gets as far as a question. */
+  const refusedAs = async (tool: string, details: object) => {
+    await use("look", { picture: true }, signal)
+    let over = false
+    const going = use(tool, details, signal).finally(() => { over = true })
+    await w.quiet(() => over || !!question())
+    assert.equal(question(), undefined, `${tool} ${JSON.stringify(details)}`)
+    assert.equal((await going).words.split("\n")[0], answers.promptPress, `${tool} ${JSON.stringify(details)}`)
+  }
+  await refusedAs("drag", { from_x: 250, from_y: 170, to_x: 260, to_y: 175, say: "Moving it" })
+  await refusedAs("drag", { from_x: 250, from_y: 400, to_x: 250, to_y: 170, say: "Moving it" })
+  await refusedAs("point", { x: 250, y: 170, double: true, say: "Opening it" })
+  await refusedAs("point", { x: 250, y: 170, right: true, say: "Opening it" })
+  w.mac.field = true
+  await refusedAs("point", { x: 120, y: 170, say: "Opening it" })
+  w.mac.field = false
+  assert.equal(w.pressed.length, 4)
+
+  const changed = await point()
+  await changed.waits()
+  w.mac.says = "Allow it to use your files?"
+  await answer(true)
+  await changed.waits()
+  assert.equal(w.pressed.length, 4, "what was agreed to isn't there any more")
+  assert.ok(question()!.lines.some(line => line.includes("use your files")), "so it asks again")
+  await answer(false)
+  await changed.going
+
+  w.mac.prompt = "shut"
+  const shut = await (await point()).going
+  assert.ok(shut.words.includes(answers.private))
+  assert.equal(question(), undefined)
+  assert.equal(w.pressed.length, 4)
+
+  Object.assign(w.mac, { prompt: "open", says: "Are you sure?", over: [{ app: "CoreServicesUIAgent", title: "", system: true, at: [100, 100, 200, 100], words: ["Are you sure?"], window: 9 }] })
+  job.kept.room = "r"
+  job.spot = [0.1, 0.1, 0.1, 0.1] as never
+  w.floor.group = () => ({ stopped: () => undefined }) as never
+  const inOneWindow = async () => {
+    await use("look", {}, signal)
+    job.pictured = { window: 1, scale: 1 }
+    let over = false
+    const going = use("point", { x: 250, y: 170, say: "Opening it" }, signal).finally(() => { over = true })
+    await w.quiet(() => over || !!question("room"))
+    return going
+  }
+  const going = inOneWindow()
+  await w.quiet(() => !!question("room"))
+  assert.equal(question("room")!.title, title)
+  assert.equal(question("room")!.lines[0], "A prompt from your Mac")
+  await answer(false, "room")
+  await going
+
+  await use("look", {}, signal)
+  const finger = await w.jobs.act(id, { act: "point", at: [150, 170], touch: { id: "t1", grant: "g1" } }, signal)
+  assert.equal(finger.words, answers.private, "a guest's finger never answers a prompt")
+
+  delete w.mac.over![0]!.window
+  assert.ok((await inOneWindow()).words.includes(answers.private))
+  assert.equal(question("room"), undefined)
+  assert.equal(w.pressed.length, 4)
+  await w.jobs.handlers.stop({ job: id })
 })
 
 const field = (mark: string, name: string, value: string) => ({ mark, role: "field" as const, name, value, at: [10, 100, 400, 20] as [number, number, number, number], after: 0 })

@@ -12,6 +12,8 @@ enum Shade {
     case read
     /// A menu, a bubble or a small window of an app: as its app's ordinary windows are.
     case part
+    /// A prompt of the Mac itself: shown whole or black whole.
+    case prompt
     case shown
   }
 
@@ -22,10 +24,9 @@ enum Shade {
     if entry.alpha <= 0 || !entry.frame.intersects(screen) || layers.contains(entry.id) { return .skip }
     if black.contains(entry.id) { return .black }
     if entry.pid == own || app?.bundle == Windows.pact { return .black }
-    // The Mac's own: its Dock and menu bar are shown, its prompts never.
-    guard let app, app.regular else {
-      return Windows.prompts.contains(app?.bundle ?? "") || app == nil && Windows.promptNames.contains(entry.owner) ? .black : .shown
-    }
+    // The Mac's own: its Dock and menu bar are shown, and a prompt of it only where nothing in it is private.
+    if let prompt = Windows.prompt(app?.bundle, owner: entry.owner) { return prompt == .plain ? .prompt : .black }
+    guard let app, app.regular else { return .shown }
     return listed ? .read : .part
   }
 
@@ -41,6 +42,9 @@ enum Shade {
       case .read where fields[entry.id] != nil:
         for field in fields[entry.id]! { out += pieces(of: field.insetBy(dx: -4, dy: -4), without: cover) }
         if entry.layer == 0, entry.alpha >= 1 { cover.append(entry.frame.insetBy(dx: corner, dy: corner)) }
+      // These float above layer 0.
+      case .prompt where fields[entry.id] != nil:
+        if entry.alpha >= 1 { cover.append(entry.frame.insetBy(dx: corner, dy: corner)) }
       default: out += pieces(of: entry.frame, without: cover)
       }
     }
@@ -81,9 +85,10 @@ enum Shade {
     typealias Got = (seen: Seen, nodes: [Node], controls: [Named])
     var windows: [CGWindowID: Got] = [:]
     await withTaskGroup(of: (CGWindowID, Got?).self) { group in
-      for (entry, kind) in planned where kind == .read {
+      for (entry, kind) in planned where kind == .read || kind == .prompt {
         let seen = Seen(id: entry.id, pid: entry.pid, bundle: apps[entry.pid]?.bundle ?? "", frame: entry.frame)
         group.addTask {
+          if kind == .prompt { return (seen.id, await Windows.cleared(seen, hidden: hidden, within: limit).map { (seen, $0, []) }) }
           let got = await within(limit) { () -> Got? in
             guard !off.shows(seen), let nodes = try? await Tree.read(seen, all: false) else { return nil }
             return (seen, nodes, Naming.controls(nodes, in: seen.frame, all: false))
@@ -99,7 +104,9 @@ enum Shade {
       got.controls.filter(hidden.hides).map { CGRect(x: got.seen.frame.minX + $0.control.at.x, y: got.seen.frame.minY + $0.control.at.y, width: $0.control.at.w, height: $0.control.at.h) }
     }
     var cover: [CGWindowID: [CGRect]] = [:], above: [CGRect] = []
-    for (entry, kind) in planned where kind == .read {
+    for (entry, kind) in planned where kind == .read || kind == .prompt {
+      // No number is drawn over a prompt, shown or not.
+      if kind == .prompt { above.append(entry.frame); continue }
       cover[entry.id] = above
       if windows[entry.id] != nil, entry.layer == 0, entry.alpha >= 1 { above.append(entry.frame) }
     }

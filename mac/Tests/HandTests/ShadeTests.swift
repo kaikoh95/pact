@@ -1,4 +1,4 @@
-import CoreGraphics
+import ApplicationServices
 import Testing
 @testable import Hand
 
@@ -27,6 +27,9 @@ struct ShadeTests {
     #expect(kind(entry(2, 6), .init(bundle: "com.apple.SecurityAgent", name: "", regular: false)) == .black)
     #expect(kind(entry(2, 6, owner: "coreautha"), nil) == .black)
     #expect(kind(entry(2, 7, layer: 20), .init(bundle: "com.apple.dock", name: "Dock", regular: false)) == .shown)
+    #expect(kind(entry(2, 8, layer: 8), .init(bundle: "com.apple.coreservices.uiagent", name: "", regular: false)) == .prompt)
+    #expect(kind(entry(2, 8, owner: "UserNotificationCenter"), nil) == .prompt)
+    #expect(kind(entry(2, 8), .init(bundle: "com.apple.LocalAuthentication.UIAgent", name: "", regular: false)) == .black)
   }
 
   @Test func nothingIsKeptFromThePersonThemselves() async throws {
@@ -38,6 +41,39 @@ struct ShadeTests {
     let window = entry(2, 5), menu = entry(3, 5, layer: 101, CGRect(x: 500, y: 0, width: 100, height: 100))
     #expect(Shade.black([(menu, .part), (window, .read)], fields: [:]) == [menu.frame, window.frame])
     #expect(Shade.black([(menu, .part), (window, .read)], fields: [2: []]) == [])
+  }
+
+  @Test func aPromptOfTheMacIsShownOnlyWhenItWasReadAndAsksForNothingPrivate() throws {
+    let frame = CGRect(x: 0, y: 0, width: 400, height: 300), hidden = try Private(["password", "verification code"])
+    func node(_ role: String, _ words: String, subrole: String? = nil) -> Node {
+      var node = Node(element: Element(AXUIElementCreateSystemWide()))
+      node.role = role
+      node.subrole = subrole
+      if role == "AXStaticText" { node.value = words } else { node.title = words }
+      node.frame = CGRect(x: 20, y: 20, width: 100, height: 20)
+      return node
+    }
+    let asks = [node("AXStaticText", "Are you sure you want to open it?"), node("AXButton", "Open")]
+    #expect(hidden.clears(asks, in: frame))
+    #expect(!hidden.clears(asks + [node("AXTextField", "", subrole: "AXSecureTextField")], in: frame))
+    #expect(!hidden.clears(asks + [node("AXTextField", "Password")], in: frame))
+    #expect(!hidden.clears([node("AXButton", "Open")], in: frame))
+    #expect(!hidden.clears([], in: frame))
+    func says(_ texts: [String], _ button: String = "OK") -> Bool { hidden.clears(texts.map { node("AXStaticText", $0) } + [node("AXButton", button)], in: frame) }
+    #expect(!says(["Your verification code is 123456"], "Done"))
+    #expect(!says(["Your code is 4821"], "Done"))
+    #expect(!says(["Enter the password to continue"]))
+    #expect(!says(["Enter the verification", "code to continue"]))
+    #expect(!says(["Type this on your phone:", "4821"]))
+    #expect(!says(["Type 482 193 on your phone."]))
+    #expect(!says([String(repeating: "a ", count: 150)]))
+    #expect(says(["Sign in"]) && says(["Version 4.2.1 from 2026 is ready."]))
+
+    let prompt = entry(2, 6, layer: 8, frame), behind = entry(3, 7, frame)
+    #expect(Shade.black([(prompt, .prompt)], fields: [:]) == [prompt.frame])
+    #expect(Shade.black([(prompt, .prompt)], fields: [2: []]) == [])
+    let black = Shade.black([(prompt, .prompt), (behind, .black)], fields: [2: []])
+    #expect(black.allSatisfy { !$0.intersects(prompt.frame.insetBy(dx: Shade.corner, dy: Shade.corner)) })
   }
 
   @Test func aPrivateFieldIsBlackWithItsMargin() {

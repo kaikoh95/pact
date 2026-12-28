@@ -15,8 +15,34 @@ struct Private {
 
   func hides(_ control: Named) -> Bool {
     if control.control.secret == true { return true }
-    let words = [control.control.name, control.control.near].compactMap(\.self).joined(separator: " ").precomposedStringWithCompatibilityMapping
+    return says([control.control.name, control.control.near].compactMap(\.self).joined(separator: " "))
+  }
+
+  private func says(_ text: String) -> Bool {
+    let words = text.precomposedStringWithCompatibilityMapping
     return patterns.contains { $0.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)) != nil }
+  }
+
+  /// Six digits are a one-time code wherever they stand.
+  private static let sixDigits = #"(?<!\d[ .,-]?)\d(?:[ -]?\d){5}(?![ .,-]?\d)"#
+  /// Four or more beside the word are one too: "Your code is 4821".
+  private static let shortCode = #"\bcode\b[^\d]{0,40}\d{4,}|\d{4,}[^\d]{0,40}\bcode\b"#
+  /// So is a text that is nothing but four to eight of them.
+  private static let onlyDigits = #"^\s*\d(?:[ -]?\d){3,7}\s*$"#
+
+  /// Whether a prompt of the Mac itself may be shown: its words and buttons were read, and nothing in it is private.
+  func clears(_ nodes: [Node], in frame: CGRect) -> Bool {
+    let (controls, words, _) = Naming.read(nodes, in: frame, all: true)
+    guard !words.isEmpty, controls.contains(where: { $0.control.role == .button }), !controls.contains(where: hides) else { return false }
+    let named = controls.flatMap { [$0.control.name, $0.control.near, $0.control.value].compactMap(\.self) }
+    // A text that long has been cut without saying so, and nobody is asked about half of one.
+    guard !(words + named).contains(where: { $0.count >= Naming.longest }) else { return false }
+    let titles = nodes.filter { $0.role == "AXWindow" || $0.role == "AXSheet" }.compactMap(\.title)
+    // Joined, so that a phrase split over two texts is still one.
+    let texts = titles + words + named, together = texts.joined(separator: " ").precomposedStringWithCompatibilityMapping
+    if together.range(of: Self.shortCode, options: [.regularExpression, .caseInsensitive]) != nil { return false }
+    return !says(together) && together.range(of: Self.sixDigits, options: .regularExpression) == nil
+      && !texts.contains { $0.range(of: Self.onlyDigits, options: .regularExpression) != nil }
   }
 }
 

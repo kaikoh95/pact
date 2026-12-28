@@ -51,7 +51,8 @@ function header({ title, app, url }: Sight["window"]): string {
 function above(over: NonNullable<Sight["over"]>[number]): string {
   const title = over.title.trim() ? ` ${quoted(over.title)}` : ""
   const says = over.words.length ? ` It says: ${over.words.slice(0, 12).map(words => quoted(words, 120)).join(", ")}.` : ""
-  if (over.system) return `A prompt of the Mac itself${title} lies over this window. Only they can answer it, and nothing reaches it from here. Use hand_over, and say what it asks for.`
+  if (over.system && over.window === undefined) return `A prompt of the Mac itself lies over this window. Only they can answer it, and nothing reaches it from here. Use hand_over, and say that a prompt of their Mac is waiting.`
+  if (over.system) return `A prompt of the Mac itself${title} lies over this window.${says} Its buttons have no number: get a picture with look, and point to the one you need. Pact asks them first, every time.`
   if (onlyTheirs(over)) return `A prompt of ${flat(over.app, 100)}${title} lies over this window.${says} It asks for something that is theirs alone, so use hand_over.`
   return `A smaller window of ${flat(over.app, 100)}${title} lies over this window.${says} Nothing in it has a number: get a picture with look, and point to what you need in it.`
 }

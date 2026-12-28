@@ -4,7 +4,7 @@ Pact lets an AI do things for you on your Mac, such as buying a lamp or booking 
 The AI chooses each step. Pact's own code, not the AI, decides whether that step may happen, asks you when it should,
 and does it. Everything that was asked, allowed and done is written into a signed record on your Mac.
 
-- It asks before it pays, books, sends, deletes or shares. You set the limits.
+- It asks before it pays, books, sends, deletes or shares. You set the limits. It also asks each time before it answers a prompt of the Mac itself.
 - You type passwords, card numbers and codes yourself. While you do, Pact doesn't look.
 - You can watch, say something halfway, take over or stop at any time.
 - Afterwards you can see what happened and why, play it back, and save a proof that others can check.

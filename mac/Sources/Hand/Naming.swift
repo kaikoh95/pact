@@ -246,8 +246,10 @@ enum Naming {
       + squeezed.filter { frame($0).minY >= window.midY }
   }
 
+  static let longest = 200
+
   static func join(_ parts: [String]) -> String {
     let words = parts.flatMap { $0.split(whereSeparator: \.isWhitespace) }.joined(separator: " ")
-    return String(words.prefix(200))
+    return String(words.prefix(longest))
   }
 }

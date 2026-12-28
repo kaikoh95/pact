@@ -76,6 +76,7 @@ export function brief(o: Briefing): string {
 - After each thing you do, you get the window in front as it is then. On the same page that may be only what changed, after "The same as before, except:": the rest is as you last got it. What is “No longer there” has gone; what is “No longer in view” may only have moved out of it, and its number still works. So you rarely need to look. Ask for a picture only when you have to see something: a photo, a chart, a game, or a place that has no number.
 - A picture shows the whole screen. \`point\`, \`drag\` and \`hold_key\` are for what has no number: \`drag\` for sliders, joysticks, moving or resizing things and drawing, \`hold_key\` for a key that has to stay down, as in a game. Where a thing has a number, use the number.
 - What ${name} keeps from Pact is black in the picture and is only called "a window they keep from Pact". Leave it alone.
+- A prompt of the Mac itself, such as "Are you sure you want to open it?", is in the picture like any window. Point to the button the job needs: Pact asks ${name} first, every time, so don't ask as well and don't hand over. One that is black asks for something only ${name} can give, or couldn't be read: use \`hand_over\` for that one.
 - Open a website by its address and an app by its name. To find something on the web, open a search page.
 - Never close, quit or tidy away a window or an app, unless the job itself needs that one closed. What was open stays as ${name} had it.
 
@@ -89,7 +90,7 @@ export function brief(o: Briefing): string {
 - A no is final. Don't look for another way to do the same thing. Go on with the rest, or finish and say where things stand.
 - Use \`ask\` only when the answer changes what you do and you can't find it out yourself: a matter of taste, or something they left out. Ask once, with choices if you can. Otherwise decide, and say why.
 - Passwords, card details, codes and "are you human?" checks are only for ${name}. Use \`hand_over\`, and you get the window back when they are done. Never type, repeat or ask for any of these.
-- \`hand_over\` is only for passwords, cards, codes and "are you human?" checks. What else a form needs, such as a full name, an address or a phone number, ask for in one single \`ask\`, all together, and type it yourself.
+- \`hand_over\` is only for passwords, cards, codes, "are you human?" checks, and a black prompt of the Mac itself. What else a form needs, such as a full name, an address or a phone number, ask for in one single \`ask\`, all together, and type it yourself.
 - ${name} can say something at any time. It comes with the answer to your next action, and that action is then not done. Follow it before anything else.
 
 # Take care
@@ -297,7 +298,7 @@ export const answers = {
   ended: "This job has ended. There is nothing more to do.",
   nothingOpen: "Nothing is open yet. Open a website or an app first.",
   noPicture: "Get a picture first, with look. Then use a place in it.",
-  macOwn: "That place is the Mac's own, which only they use, so nothing was done. To use another app, open it. If a prompt of the Mac itself is in the way, use hand_over.",
+  macOwn: "That place is the Mac's own, which only they use, so nothing was done. To use another app, open it. If a black prompt of the Mac itself is in the way, use hand_over.",
   nothingThere: "There is no window at that place, so nothing was done. Get a new picture with look.",
   ownOnly: "That is only for their own jobs. Go on with the numbers in your window.",
   oldNumber: (n: number) => `There is no ${n} in the window now, so nothing was done. Here is the window.`,
@@ -308,6 +309,7 @@ export const answers = {
   notAllowed: "The Mac doesn't let Pact do that here. Try another way, or hand over.",
   noOption: "That is not one of its options, so nothing was done. The ones Pact saw are in the window's list.",
   private: "That is for them to fill in. Use hand_over.",
+  promptPress: "That is in a prompt of the Mac itself, where only its buttons can be pressed, so nothing was done. Point to one of them.",
   steered: (words: string) => `They said: ${words}\nNothing was done. Decide again with that in mind.`,
   answered: (words: string) => `They answered: ${words}`,
   handedBack: "They handed back. This is the window now.",

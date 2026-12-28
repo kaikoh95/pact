@@ -90,6 +90,8 @@ type Reading = {
   least?: Money
   to?: string
   message?: string
+  /** What a prompt of the Mac itself says, where this answers one. */
+  prompt?: string
   field?: string
   recipients?: string[]
   chat?: { id: string; name: string }
@@ -266,6 +268,17 @@ function whereOf(sight: Sight): { where: Where; place: string } {
   const site = hostOf(sight.window.url)
   return { where: { app: sight.window.bundle, ...(site && { site }) }, place: site ?? sight.window.app }
 }
+
+/** The answer to a prompt of the Mac itself. Its words are part of what is agreed to, so another prompt with the same button asks anew.
+ *  No role or name is kept: a recipe would look for that button in another window. */
+function answering(sight: Sight, control: Control): Reading {
+  const { where } = whereOf(sight)
+  const prompt = [...hideText(sight.words.join(" ")).replace(/\s+/g, " ").trim()].slice(0, MOST_MESSAGE).join("")
+  const identity = identify({ act: "point", app: where.app, drawn: control.name, message: prompt })
+  return { act: "point", meaning: "unsure", where, place: "A prompt from your Mac", identity, same: identity, window: sight.window.id, control, at: control.at, prompt }
+}
+
+const macSays = (words: string) => `Your Mac says: “${words.replace(/[“”„‟«»"]/g, "'")}”`
 
 /** A place in the picture of the whole screen, as a point of the screen and then of one window on it. */
 export const screenPoint = ([x, y]: [number, number], scale: number): [number, number] => [x / scale, y / scale]
@@ -524,7 +537,7 @@ export function openAct(floor: Floor) {
   const members = new WeakSet<Going>()
   const lentAway = (job: Going) => job.lent === true && !members.has(job)
   /** A point or a drag of their own job may reach into a window behind, which the hands bring forward. */
-  const moved = (job: Going, reading: Reading) => reading.window !== undefined && floor.at(job) !== reading.window && !(reading.spot && wide(job))
+  const moved = (job: Going, reading: Reading) => reading.window !== undefined && floor.at(job) !== reading.window && !(reading.spot && wide(job)) && reading.prompt === undefined
 
   async function interrupted(job: Going, taken: number, signal: AbortSignal): Promise<Acted> {
     if (members.has(job) && job.said.length && !job.end && !theirs(job)) return notDone("said", "")
@@ -568,6 +581,7 @@ export function openAct(floor: Floor) {
   }
 
   async function judge(job: Going, wanted: Wanted, sight: Sight, control: Control | undefined, signal: AbortSignal): Promise<Reading> {
+    if (sight.prompt && control) return answering(sight, control)
     const { where, place } = whereOf(sight)
     const key = wanted.act === "keys" || wanted.act === "hold" ? wanted.keys : undefined
     const act = oneAct(wanted, control)
@@ -676,14 +690,15 @@ export function openAct(floor: Floor) {
     const point = screenPoint(at, job.pictured!.scale)
     const found = await floor.hands.ask("under", { at: point }, { signal })
     if (found.own) return { stop: notDone("refused", answers.ownPages) }
-    if (found.system || found.window === null) return o.far ? "outside" : { stop: notDone("refused", found.system ? answers.macOwn : answers.nothingThere) }
+    if (found.window === null) return o.far ? "outside" : { stop: notDone("refused", found.system ? answers.macOwn : answers.nothingThere) }
     const known = !o.all && job.sight?.window.id === found.window ? job.sight : undefined
     const sight = known ?? await look(job, signal, { window: found.window, ...(o.all && { all: true }) })
     if (!sight) return { stop: notDone("gone", answers.gone) }
+    if (sight.prompt === "shut") return { stop: notDone("refused", answers.private) }
     const why = closed(whereOf(sight).where, sight.window.url)
     if (why) return { stop: notDone("refused", why) }
     const spot = windowPoint(point, sight.window.frame)
-    // a prompt for a passkey, a password or the Mac's own is never answered by an AI
+    // a prompt for a passkey or a password is never answered by an AI
     if (sight.over?.some(one => contains(one.at, spot) && onlyTheirs(one))) return { stop: notDone("refused", answers.private, sight) }
     const control = pointed(sight, spot)
     const secret = control && privateField(control)
@@ -695,7 +710,9 @@ export function openAct(floor: Floor) {
     if (from === "outside") return { stop: notDone("refused", answers.nothingThere) }
     if ("stop" in from || "hand" in from) return from
     const to = await under(job, wanted.to, signal, { far: true, all })
-    return to !== "outside" && ("stop" in to || "hand" in to) ? to : { from, to }
+    if (to !== "outside" && ("stop" in to || "hand" in to)) return to
+    if (from.sight.prompt || to !== "outside" && to.sight.prompt) return { stop: notDone("refused", answers.promptPress) }
+    return { from, to }
   }
 
   /** Both ends of a drag, each read as a press there would be. */
@@ -757,7 +774,7 @@ export function openAct(floor: Floor) {
     const to = inPromise(job, reading)
     const sends = to?.allowed && said.messages !== "never" && said.messages !== "draft" && floor.now() >= (to.until ?? 0)
     const limits = sends ? { ...said, messages: "people" as const } : said, people = sends ? [...known, to.name] : known
-    const told = (plain: boolean | undefined) => decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain }, floor.now())
+    const told = (plain: boolean | undefined) => decide(floor.record.state(job.id), id, { limits: { ...limits, people }, spentCents: floor.spent(), plain, always: reading.prompt !== undefined }, floor.now())
     const eased = reading.easy && (reading.vouched || job.eased?.has(siteOf(reading)) || (floor.store.get("known", yesId(reading))?.times ?? 0) >= ENOUGH)
     let { outcome, reason, also } = told(reading.plain || eased)
     // asked of the gate itself, so that it is never offered where the gate would ask all the same
@@ -819,6 +836,10 @@ export function openAct(floor: Floor) {
     const { meaning, control, money, least, place } = reading
     const limits = floor.limits()
     const name = hideText(("option" in wanted ? wanted.option : control?.name || control?.near) ?? "").replace(/\s+/g, " ").slice(0, 60)
+    if (reading.prompt !== undefined) return {
+      kind: "yes", title: `Should I press “${name}”?`, yes: `Press “${name}”`, no: "Not now",
+      ...laidOut([[itsOwn(wanted.say, wanted.why), "own"], [macSays(reading.prompt)], [reading.place, "place"]]), ...(job.spot && !job.used && wide(job) && { spot: job.spot }),
+    }
     const titles: Partial<Record<Meaning, [title: string, yes: string]>> = {
       pay: [money ? `Pay ${written(money, limits.currency)}?` : least ? `Pay ${written(least, limits.currency)} or more?` : "Pay?", "Pay"],
       book: [money ? `Book for ${written(money, limits.currency)}?` : "Book this?", "Book"],
@@ -973,8 +994,8 @@ export function openAct(floor: Floor) {
       job: job.id, group: floor.group(job.kept.room!), questions: floor.questions, signal,
       wish: {
         id: action.action.step!, meaning: reading.meaning as "pay", where: reading.where, ...(reading.money && { money: reading.money }), own: action.hash,
-        title: card.title, yes: `Ask the group, then ${verbs[reading.meaning] ?? "go ahead"}`, place: reading.where.site ?? reading.where.app,
-        lines: [...(button ? [button] : []), itsOwn(wanted.say, wanted.why) ?? "Nothing more was said."],
+        title: card.title, yes: `Ask the group, then ${verbs[reading.meaning] ?? "go ahead"}`, place: reading.prompt !== undefined ? reading.place : reading.where.site ?? reading.where.app,
+        lines: [...(reading.prompt !== undefined ? [macSays(reading.prompt)] : button ? [button] : []), itsOwn(wanted.say, wanted.why) ?? "Nothing more was said."],
       },
       answered: yes => {
         floor.record.write(job.id, "person", { kind: "action.answered", action: deed.id, yes })
@@ -1011,7 +1032,7 @@ export function openAct(floor: Floor) {
                   : wanted.act === "drag" ? hands.ask("drag", { window, from: deed.reading.spot!, to: deed.reading.drop!, ...(wanted.hold && { hold: wanted.hold }) }, { ms: ANSWER + (wanted.hold ?? 0) })
                     : hands.ask("scroll", { window, ...(mark !== undefined && { mark }), by: by(wanted as Extract<Wanted, { act: "scroll" }>) })
     deed.sent = true
-    floor.worked(job, window)
+    if (deed.reading.prompt === undefined) floor.worked(job, window)
     if (wanted.act === "type") job.typed = mark
     const chose = wanted.act === "type" || wanted.act === "choose" || TICKED.has(deed.reading.control?.role!)
     step(job, deed.id, { state: "doing" })
@@ -1116,7 +1137,7 @@ export function openAct(floor: Floor) {
     let reading = first
     const anew = async (): Promise<Reading | "unread" | undefined> => {
       try {
-        return await readAgain(job, taken, signal, () => closer(job, wanted, reading.control?.mark, signal, (reading.spot && wide(job)) || wanted.touch ? reading.window : undefined))
+        return await readAgain(job, taken, signal, () => closer(job, wanted, reading.control?.mark, signal, (reading.spot && wide(job)) || wanted.touch || reading.prompt !== undefined ? reading.window : undefined))
       } catch (error) {
         if (!(error instanceof Sorry) && !signal.aborted) throw error
         return "unread"
@@ -1151,7 +1172,7 @@ export function openAct(floor: Floor) {
       if (reading.closed) return notDone("refused", reading.closed, await look(job, signal))
       if (job.declined.has(reading.same)) return notDone("no", refused.declined)
       let deed = ask(job, wanted, reading)
-      newStep(job, wanted, deed, wanted.say ?? "Working on it")
+      newStep(job, wanted, deed, reading.prompt === undefined ? wanted.say ?? "Working on it" : `Pressing “${hideText(reading.control!.name)}” in a prompt from your Mac`)
       if (deed.outcome === "allow") return then(deed)
       if (deed.outcome === "refuse") {
         step(job, deed.id, { state: "refused", reason: plainly[deed.reason] })
@@ -1386,14 +1407,26 @@ export function openAct(floor: Floor) {
       } else if (wanted.act === "point") {
         if (!wanted.touch && job.pictured?.window !== window) return notDone("gone", answers.noPicture)
         const spot = spotIn(job, wanted.at, from)
-        // a prompt for a passkey, a password or the Mac's own is never answered by an AI
-        if (from.over?.some(one => contains(one.at, spot) && onlyTheirs(one))) return notDone("refused", answers.private, from)
-        control = pointed(from, spot)
-        place = spot
+        // a prompt for a passkey or a password is never answered by an AI
+        const over = from.over?.find(one => contains(one.at, spot))
+        if (over && (onlyTheirs(over) || over.system && wanted.touch)) return notDone("refused", answers.private, from)
+        if (over?.window !== undefined) {
+          const prompt = await look(job, signal, { window: over.window })
+          if (!prompt) return notDone("gone", answers.gone)
+          if (prompt.prompt !== "open") return notDone("refused", answers.private)
+          place = windowPoint([spot[0] + from.window.frame[0], spot[1] + from.window.frame[1]], prompt.window.frame)
+          control = at(prompt.controls, place)
+          from = prompt
+        } else {
+          control = pointed(from, spot)
+          place = spot
+        }
       }
     }
+    // no sight comes with it: that would make the prompt the job's own window
+    if (from.prompt && (wanted.act !== "point" || !control || control.role === "field" || wanted.times === 2 || wanted.right)) return notDone("refused", answers.promptPress)
     if (wanted.act === "keys" || wanted.act === "type" || wanted.act === "hold") control ??= from.controls.find(one => one.focused)
-    const reach = pointing || wanted.touch ? from.window.id : undefined
+    const reach = pointing || wanted.touch || from.prompt ? from.window.id : undefined
 
     const secret = control && privateField(control)
     if (wanted.act === "type" && hide([wanted.words])[0] !== wanted.words) return notDone("refused", answers.private)
@@ -1406,7 +1439,7 @@ export function openAct(floor: Floor) {
       if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))
     }
 
-    Object.assign(job, follow(job, from, { control: control?.at, place }, wide(job)))
+    if (wide(job) || !from.prompt) Object.assign(job, follow(job, from, { control: control?.at, place }, wide(job)))
     floor.moved(job, wanted)
     const scrolls = (from.more.up || from.more.down) && (wanted.act === "press" || wanted.act === "choose" || wanted.act === "type")
     const mark = control?.mark

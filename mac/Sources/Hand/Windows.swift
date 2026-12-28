@@ -120,11 +120,32 @@ public enum Windows {
     listed(entries, apps: apps, own: own, bundle: nil).first?.id
   }
 
-  static let prompts: Set<String> = [
-    "com.apple.LocalAuthentication.UIAgent", "com.apple.LocalAuthenticationRemoteService", "com.apple.SecurityAgent",
-    "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "com.apple.UserNotificationCenter", "com.apple.coreservices.uiagent",
+  enum Prompt { case secret, plain }
+  /// The secret ones ask for a password, a finger or a passkey, and may show no field for it, so they are never read.
+  private static let prompts: [String: Prompt] = [
+    "com.apple.LocalAuthentication.UIAgent": .secret, "com.apple.LocalAuthenticationRemoteService": .secret, "com.apple.SecurityAgent": .secret,
+    "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent": .secret,
+    "com.apple.UserNotificationCenter": .plain, "com.apple.coreservices.uiagent": .plain,
   ]
-  static let promptNames: Set<String> = ["coreautha", "SecurityAgent", "AuthenticationServicesAgent", "UserNotificationCenter", "CoreServicesUIAgent"]
+  private static let promptNames: [String: Prompt] = [
+    "coreautha": .secret, "SecurityAgent": .secret, "AuthenticationServicesAgent": .secret, "UserNotificationCenter": .plain, "CoreServicesUIAgent": .plain,
+  ]
+
+  static func prompt(_ bundle: String?, owner: String) -> Prompt? {
+    guard let bundle, !bundle.isEmpty else { return promptNames[owner] }
+    return prompts[bundle]
+  }
+
+  static func prompt(_ seen: Seen) -> Prompt? { prompt(seen.bundle, owner: entry(seen.id)?.owner ?? "") }
+
+  /// What a prompt of the Mac itself holds. Nil: it asks for something private, or could not be read in time.
+  static func cleared(_ seen: Seen, hidden: Private, within limit: Duration) async -> [Node]? {
+    let got = await within(limit) { () -> [Node]? in
+      guard let nodes = try? await Tree.read(seen, all: true, whole: true), hidden.clears(nodes, in: seen.frame) else { return nil }
+      return nodes
+    }
+    return got ?? nil
+  }
 
   /// Another ordinary window of the same app is never one: that may be the person's own, or another job's.
   static func over(_ id: CGWindowID, in entries: [Entry], apps: [pid_t: App], own: pid_t, without layers: Set<CGWindowID>,
@@ -141,7 +162,7 @@ public enum Windows {
         return (entry, false)
       }
       let app = apps[entry.pid]
-      guard app?.regular != true, prompts.contains(app?.bundle ?? "") || app == nil && promptNames.contains(entry.owner) else { return nil }
+      guard app?.regular != true, prompt(app?.bundle, owner: entry.owner) != nil else { return nil }
       return (entry, true)
     }
   }
@@ -190,7 +211,7 @@ public enum Windows {
     return id
   }
 
-  static func describe(_ over: (entry: Entry, system: Bool), in seen: Seen) -> Over {
+  static func describe(_ over: (entry: Entry, system: Bool), in seen: Seen, prompt nodes: [Node]? = nil) -> Over {
     let entry = over.entry
     let name = app(entry.pid)?.name ?? entry.owner
     var words: [String] = [], title = entry.title
@@ -218,7 +239,16 @@ public enum Windows {
       }
     }
     var one = Over(app: name, title: title, at: Frame(x: entry.frame.minX - seen.frame.minX, y: entry.frame.minY - seen.frame.minY, w: entry.frame.width, h: entry.frame.height), words: words)
-    if over.system { one.system = true }
+    if over.system {
+      one.system = true
+      if let nodes {
+        let read = Naming.read(nodes, in: entry.frame)
+        one.window = Int(entry.id)
+        one.words = read.words + read.controls.map(\.control.name).filter { !$0.isEmpty }
+      } else {
+        one.title = ""
+      }
+    }
     return one
   }
 

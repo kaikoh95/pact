@@ -4,8 +4,9 @@ import { spokenCovers } from "./spoken.ts"
 import { controller, overJob, own, paused, standing, type Deed, type State } from "./state.ts"
 import type { Action, Grant, Limits, Outcome, Reason, Where } from "./types.ts"
 
-/** plain: what only its Pact can see of an unsure press: that it is an ordinary one, in full view, on a page that asks for no money. */
-export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null; plain?: boolean }, now: number): { outcome: Outcome; reason: Reason; also?: "month_unknown" } {
+/** plain: what only its Pact can see of an unsure press: that it is an ordinary one, in full view, on a page that asks for no money.
+ *  always: an answer to a prompt of the Mac itself, which is asked about each time. */
+export function decide(state: State, action: string, mine: { limits: Limits; spentCents: number | null; plain?: boolean; always?: boolean }, now: number): { outcome: Outcome; reason: Reason; also?: "month_unknown" } {
   const allow = (reason: Reason) => ({ outcome: "allow" as const, reason })
   const ask = (reason: Reason) => ({ outcome: "ask" as const, reason })
   const refuse = (reason: Reason) => ({ outcome: "refuse" as const, reason })
@@ -64,8 +65,8 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   const friend = own(state.guests, grant.to) !== undefined
   // a person's own job asks only for what matters. A room, a promise and a part keep to asking
   const ordinary = meaning === "unsure" && mine.plain === true && deed.action.step === undefined && !state.promise && !grant.part
-  if (!friend && !second && (pays ? owes === undefined && price! <= limits.freeCents && limits.freeCents > 0 : ordinary || ahead())) return proven("allowed_ahead")
-  return ask(meaning === "unsure" ? "unsure" : "needs_yes")
+  if (!mine.always && !friend && !second && (pays ? owes === undefined && price! <= limits.freeCents && limits.freeCents > 0 : ordinary || ahead())) return proven("allowed_ahead")
+  return ask(meaning === "unsure" && !mine.always ? "unsure" : "needs_yes")
 
   function ahead(): boolean {
     if (meaning === "send" && limits.messages === "people" && to !== undefined && limits.people.some(p => same(p, to))) return true

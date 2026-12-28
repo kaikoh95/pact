@@ -24,8 +24,12 @@ extension Acts {
       throw Refused.no(.not(why))
     }
     try Mine.pass()
-    guard window > 0, let id = CGWindowID(exactly: window), let there = Windows.there(id), !Front.isPact(there.pid),
-          let seen = try await Front.shown(there) else { throw Refused.no(.not(.gone)) }
+    guard window > 0, let id = CGWindowID(exactly: window), let there = Windows.there(id), !Front.isPact(there.pid) else { throw Refused.no(.not(.gone)) }
+    let prompt = Windows.prompt(there)
+    if prompt == .secret { throw Refused.no(.not(.secret)) }
+    // A prompt is pressed through accessibility, so its agent isn't brought forward.
+    let shown: Seen? = if prompt == nil { try await Front.shown(there) } else { try? Windows.find(window) }
+    guard let seen = shown else { throw Refused.no(.not(.gone)) }
     return seen
   }
 

@@ -59,6 +59,7 @@ public struct Over: Codable, Equatable, Sendable {
   public var system: Bool?
   public var at: Frame
   public var words: [String]
+  public var window: Int?
   public init(app: String, title: String, at: Frame, words: [String]) { (self.app, self.title, self.at, self.words) = (app, title, at, words) }
 }
 
@@ -91,6 +92,8 @@ public struct Sight: Codable, Sendable {
   public var figures: [Figure]?
   public var over: [Over]?
   public var screen: [Double]?
+  public var prompt: Shown?
+  public enum Shown: String, Codable, Sendable { case open, shut }
   public init(window: Window, picture: String? = nil, scale: Double, controls: [Control], words: [String], more: More) {
     self.window = window; self.picture = picture; self.scale = scale; self.controls = controls; self.words = words; self.more = more
   }

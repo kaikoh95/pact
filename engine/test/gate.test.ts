@@ -190,6 +190,11 @@ test("nothing is free to begin with, not even a price of nothing", () => is(pay(
 test("allowed ahead needs its checkpoint too", () => {
   is(asked("pay", { money: usd(100) }, false), "refuse", "unproven", { limits: { freeCents: 500 } })
 })
+test("an answer to a prompt of the Mac is asked about each time, whatever else would allow it", () => {
+  const always = (log: Log, more: object) => decide(read(log.entries), "a1", { ...mine({ limits: { free: [{ what: "book", until: 999 }] } }), ...more, always: true }, 10)
+  assert.deepEqual(always(asked("unsure"), { plain: true }), { outcome: "ask", reason: "needs_yes" })
+  assert.deepEqual(always(asked("book"), {}), { outcome: "ask", reason: "needs_yes" })
+})
 const free = (more: Partial<Limits["free"][number]> = {}) => ({ limits: { free: [{ what: "book" as const, until: 100, ...more }] } })
 test("limits.free covers its kind of thing until it ends", () => {
   is(asked("book"), "allow", "allowed_ahead", free())

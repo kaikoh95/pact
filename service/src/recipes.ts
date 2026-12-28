@@ -38,6 +38,8 @@ export function didOf(o: { record: Ledger; private: Private }, job: Id): Did[] |
       const kept = o.private.get("print", action.what)?.text
       if (kept === undefined) return
       const what = readWhat(kept)
+      // an answer to a prompt of the Mac itself is never replayed
+      if (action.act === "point" && action.meaning === "unsure" && what.message !== undefined) continue
       const typed = action.act === "choose" ? what.option : what.words
       const control = what.role === undefined ? undefined : {
         role: what.role as NonNullable<Did["control"]>["role"], name: String(what.name ?? ""),

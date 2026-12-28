@@ -12,7 +12,7 @@ const patterns: Record<Private, string[]> = {
     "不是机器人", "不是機器人", "ロボットではありません", "로봇이 아닙니다",
   ],
   code: [
-    ...latin("verification code", "one[- ]time (?:code|password|passcode)", "otp", "2fa", "authenticat(?:ion|or) code", "sms code", "\\d[- ]digit code",
+    ...latin("verification code", "one[- ]time (?:code|password|passcode)", "otp", "2fa", "authenticat(?:ion|or) code", "sms code", "\\d[- ]digit code", "(?:sign|log)[- ]?in code", "pairing code",
       "c[oó]digo de verificaci[oó]n", "code de v[eé]rification", "best[aä]tigungscode", "verifizierungscode", "codice di verifica", "c[oó]digo de verifica[cç][aã]o",
       "verificatiecode", "kode verifikasi", "kod pengesahan"),
     "验证码", "驗證碼", "認証コード", "確認コード", "인증번호", "인증 ?코드",
@@ -43,8 +43,9 @@ export function asksPrivate(words: string): boolean {
 const PROMPT = new RegExp(latin("passkeys?", "pass key", "touch id", "face id", "security key", "sign[- ]?in", "log[- ]?in", "authenticat\\p{L}*").join("|"), "iu")
 
 export function onlyTheirs(over: Over): boolean {
+  if (over.system) return over.window === undefined
   const said = [over.title, ...over.words].join("\n").normalize("NFKC")
-  return over.system === true || asksPrivate(said) || PROMPT.test(said)
+  return asksPrivate(said) || PROMPT.test(said)
 }
 
 export function privateField(control: Control): Private | undefined {
