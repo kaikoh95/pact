@@ -14,6 +14,8 @@ export async function bring(to: { paired: Omit<Paired, "sign">; as: string; name
   socket: ReturnType<typeof socketFrom>
   later(ms: number, done: () => void): () => void
   code(): Promise<string>
+  /** It said itself that it has no second Macs, so one that is listed there is the Mac that was its main or its second before. */
+  alone: boolean
 }): Promise<void> {
   const away = () => new Sorry(`Pact can't reach ${to.name} right now. Check that it is on and Pact is open there, then try again.`)
   let window: ReturnType<typeof windowOn> | undefined, off = () => {}, dialled: ReturnType<typeof open> | undefined
@@ -29,7 +31,7 @@ export async function bring(to: { paired: Omit<Paired, "sign">; as: string; name
         const list = await theirs
         left = list.filter(one => one.by === "account" && one.name === to.as).map(one => one.id)
         try {
-          if (list.some(one => one.mac)) throw new Sorry(`${to.name} has second Macs of its own. Join from there, or take them off it first.`)
+          if (!o.alone && list.some(one => one.mac)) throw new Sorry(`${to.name} has second Macs of its own. Join from there, or take them off it first.`)
           await window!.ask("mac", { join: await o.code() })
           joined = true
         } catch (error) {

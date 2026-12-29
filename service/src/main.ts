@@ -254,6 +254,10 @@ export async function start(o: {
       alone: () => till.alone(),
       was: { get: () => store.get("wasMain", "wasMain"), put: value => store.put("wasMain", "wasMain", value), remove: () => store.remove("wasMain", "wasMain") },
       both: { get: () => store.get("both", "both"), put: value => store.put("both", "both", value), remove: () => store.remove("both", "both") },
+      settled: as => {
+        const { off: _, chosen: _c, ...rest } = store.get("together", "together") ?? { id: "together" as const }
+        store.put("together", "together", { ...rest, ...as === "off" ? { off: true as const } : as === "main" && { chosen: now() } })
+      },
     })
     closing.push(() => macs.close())
     const till = openTill({
@@ -352,6 +356,10 @@ export async function start(o: {
       friends,
       known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member), invites: { list: () => store.list("invited"), put: one => store.put("invited", one.id, one), remove: id => store.remove("invited", id) } },
       home, at: o.portal, now, later, views, hands,
+      together: {
+        get: () => store.get("together", "together") ?? { id: "together" }, put: value => store.put("together", "together", value),
+        setUp: () => record.entries(record.own)[0]?.at ?? now(), whole: macs.whole,
+      },
       openDoor: () => void execFile("/usr/bin/open", [`${address}/#code=${door.code()}`], () => {}),
       mine: {
         person: keys.person.id,

@@ -10,6 +10,7 @@ import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openAccount } from "./account.ts"
 import { bring } from "./bring.ts"
+import { joinsNow, type Together } from "./together.ts"
 import { socketFrom } from "./mesh.ts"
 import { newSigning } from "../../sealed/src/sign.ts"
 import { portalPages } from "./portal-address.ts"
@@ -65,12 +66,16 @@ export type Circling = {
   since(): number | undefined
 }
 const OPEN = limits.room.mailedOpen
+const JOIN_AFTER = 3000
+const JOIN_AGAIN = 60_000
 const MAIL_WAIT = 30_000 // the place that keeps invitations waits this long between two of one account's
 
 export function openBrowsers(o: {
   home: string; at?: string; now(): number; views: Views; hands: Hands
   later?(ms: number, done: () => void): () => void
   openDoor?(): void
+  /** setUp: when this Pact was first set up. whole: every Mac that was missing is joined again. */
+  together?: { get(): Together; put(value: Together): void; setUp(): number; whole(): void }
   mine: {
     person: string
     name(): string
@@ -157,6 +162,7 @@ export function openBrowsers(o: {
     o.views.changed("limits")
     o.views.changed("second")
     tellChanged()
+    soon()
   })
 
   function who() {
@@ -191,12 +197,67 @@ export function openBrowsers(o: {
 
   const mailChanged = () => { o.views.changed("invites"); o.views.changed("limits") }
   const later = o.later ?? ((ms: number, done: () => void) => { const timer = setTimeout(done, ms); return () => clearTimeout(timer) })
+  const isSecond = () => (o.views.value("macs") as Seen["macs"] | undefined)?.role === "other"
+  // One that took a Mac off it stays a main Mac: the Mac it took off may be the first on the account, and must not lead it.
+  const stateNow = () => isSecond() ? "second" as const : o.together?.get().skip?.length || portal.list().some(one => one.what === "mine" && one.mac) ? "main" as const : o.together?.get().off ? "off" as const : "alone" as const
+  let bringing = false, settling: (() => void) | undefined, due = Infinity, notBefore = 0
+  // Not at once, so that every Mac on the account is heard first.
+  const soon = (ms = JOIN_AFTER) => {
+    if (closed || !o.together || o.now() + ms >= due) return
+    settling?.()
+    due = o.now() + ms
+    settling = later(ms, () => {
+      due = Infinity
+      void together().catch(() => {
+        notBefore = o.now() + JOIN_AGAIN
+        soon(JOIN_AGAIN)
+      })
+    })
+  }
+  async function together() {
+    const kept = o.together!.get(), meets = { ...kept.meets }
+    // The id a Mac was joined under tells nothing of it once it is taken off or away.
+    for (const one of (o.views.value("myMacs") as Seen["myMacs"] | undefined)?.macs ?? []) if (one.meet !== undefined && portal.list().some(paired => paired.id === one.id)) meets[one.id] = one.meet
+    if (JSON.stringify(meets) !== JSON.stringify(kept.meets ?? {})) o.together!.put({ ...kept, meets })
+    account.tell()
+    if (bringing || o.now() < notBefore) return
+    const others = account.others(), self = { meet: portal.own().meet, about: { since: account.since() ?? o.together!.setUp(), as: stateNow(), ...kept.chosen !== undefined && { chosen: kept.chosen } } }
+    for (const meet of joinsNow(self, others, kept.skip)) await take(meet)
+  }
+  async function take(meet: string) {
+    if (bringing) throw new Sorry("Another Mac is joining now. Try again in a moment.")
+    bringing = true
+    try {
+      const me = newKeys(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), as = `${(o.mine.macName?.() ?? "Mac").slice(0, 60)}, joining`
+      const alone = account.others().find(one => one.meet === meet)?.about?.as === "alone"
+      const mac = await account.enter(meet, { print: printOf(pass), key: b64(me.public), sign: newSigning().key, name: as })
+      if (!mac) throw new Sorry("Pact can't reach that Mac right now. Check that it is on and Pact is open there, then try again.")
+      await bring({ paired: { at, meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) } }, as, name: mac.name },
+        { socket: socketFrom(at), later, alone, code: async () => (await code({ what: "mine", home: true })).code })
+      const kept = o.together?.get(), earlier = Object.entries(kept?.meets ?? {}).filter(([, one]) => one === meet).map(([id]) => id)
+      if (earlier.length) o.together!.put({ ...kept!, meets: Object.fromEntries(Object.entries(kept!.meets!).filter(([, one]) => one !== meet)) })
+      for (const id of earlier) if (portal.list().some(one => one.id === id && one.mac && !one.here)) portal.end(id)
+      o.together?.whole()
+    } finally {
+      bringing = false
+    }
+  }
+  /** Taken off by its person: it doesn't come back by itself. */
+  function skip(browser: string) {
+    const kept = o.together?.get(), meet = kept?.meets?.[browser] ?? (o.views.value("myMacs") as Seen["myMacs"] | undefined)?.macs.find(one => one.id === browser)?.meet
+    if (meet !== undefined && !kept!.skip?.includes(meet)) o.together!.put({ ...kept!, skip: [...kept!.skip ?? [], meet] })
+  }
   const account = openAccount({
     home: o.home, at, now: o.now, later, portal, mac: () => o.mine.macName?.() ?? "Mac",
-    changed: () => { o.views.changed("account"); mailChanged(); arm() },
+    changed: () => { o.views.changed("account"); mailChanged(); arm(); soon() },
     added: id => o.mine.wider?.("signIn", id),
+    about: since => ({ since: since ?? o.together?.setUp() ?? o.now(), as: stateNow(), ...o.together?.get().chosen !== undefined && { chosen: o.together.get().chosen! } }),
   })
-  o.views.provide("account", account.seen)
+  o.views.provide("account", () => {
+    const seen = account.seen(), skipped = o.together?.get().skip ?? []
+    return seen?.macs ? { ...seen, macs: seen.macs.map(one => skipped.includes(one.meet) ? { ...one, off: true as const } : one) } : seen
+  })
+  const offMacs = ["macs", "myMacs"].map(name => o.views.watch(name, 0, () => soon()))
   const notices = openNotices({ subscribers: portal.subscribers, forget: id => portal.notices(id, null), contact: at, now: o.now, later })
   const theirs = openNotices({ subscribers: () => portal.subscribers("second"), forget: id => portal.notices(id, null), contact: at, now: o.now, later })
   let forThem: NonNullable<Seen["second"]>["asks"] = []
@@ -296,6 +357,8 @@ export function openBrowsers(o: {
       if (mac) own.mac = async details => {
         const got = await mac(details)
         if ("join" in details) o.mine.wider?.("mac", who.id)
+        // The person made the asking Mac the main one: the Macs of this one are free to join it, and so is this one.
+        if ("both" in details && details.picked && who.mac && o.together && !isSecond()) later(1000, () => { for (const one of portal.list()) if (one.what === "mine" && one.mac) portal.end(one.id) })
         return got
       }
       own.bringMac = async details => {
@@ -473,24 +536,15 @@ export function openBrowsers(o: {
     void account.invite("cancel", { code: kept.token }).catch(() => {}) // without it, it ends by itself in a week
     if (kept.state === "asks" && kept.them !== undefined && !o.known!.list().some(one => one.them === kept.them)) void account.invite("untie", { them: kept.them }).catch(() => {})
   }
-  let bringing = false
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),
     async bringMac(details) {
       const meet = Object(details).meet as unknown
       if (typeof meet !== "string") throw new Sorry(NOT_UNDERSTOOD)
       if ((o.views.value("macs") as Seen["macs"] | undefined)?.role === "other") throw new Sorry("This Mac is a second one. Do that on your main Mac.")
-      if (bringing) throw new Sorry("Another Mac is joining now. Try again in a moment.")
-      bringing = true
-      try {
-        const me = newKeys(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), as = `${(o.mine.macName?.() ?? "Mac").slice(0, 60)}, joining`
-        const mac = await account.enter(meet, { print: printOf(pass), key: b64(me.public), sign: newSigning().key, name: as })
-        if (!mac) throw new Sorry("Pact can't reach that Mac right now. Check that it is on and Pact is open there, then try again.")
-        await bring({ paired: { at, meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) } }, as, name: mac.name },
-          { socket: socketFrom(at), later, code: async () => (await code({ what: "mine", home: true })).code })
-      } finally {
-        bringing = false
-      }
+      const kept = o.together?.get()
+      if (kept?.skip?.includes(meet)) o.together!.put({ ...kept, skip: kept.skip.filter(one => one !== meet) })
+      await take(meet)
     },
     async invitePeople(details) {
       const said = Object(details) as { to?: unknown; circle?: unknown; second?: unknown }
@@ -582,6 +636,7 @@ export function openBrowsers(o: {
       if (!id(details.id) || details.end !== true) throw new Sorry(NOT_UNDERSTOOD)
       const now = o.second.now()?.from, theirs = portal.accountOf(details.id)
       const second = details.id === now || (theirs !== undefined && now !== undefined && portal.accountOf(now) === theirs)
+      if (!second) skip(details.id)
       if (second) endSecond(details.id)
       else portal.end(details.id)
       if (second) o.second.set(undefined)
@@ -639,6 +694,8 @@ export function openBrowsers(o: {
       off()
       unwatch()
       unwatchClosing()
+      settling?.()
+      for (const off of offMacs) off()
       offSecond()
       notices.close()
       theirs.close()

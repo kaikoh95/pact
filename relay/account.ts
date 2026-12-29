@@ -15,7 +15,8 @@ export type AccountEnv = {
   ACCOUNT: DurableObjectNamespace
   MEETING: DurableObjectNamespace
 }
-type Mac = { meet: string; line: string; name: string }
+type About = { since: number; as: string; chosen?: number }
+type Mac = { meet: string; line: string; name: string; about?: About }
 
 const MEET = /^[\w-]{22}$/, KEY = /^[\w-]{43}$/
 const INVITED = ["see", "confirm", "decline", "ties", "register", "forget", "claim"]
@@ -110,12 +111,16 @@ export class Account extends DurableObject<AccountEnv> {
     return refuse(yes ? 204 : 403)
   }
 
-  webSocketMessage(_: WebSocket, data: ArrayBuffer | string) {
+  webSocketMessage(ws: WebSocket, data: ArrayBuffer | string) {
     if (typeof data !== "string") return
-    let said: { entered?: unknown; refused?: unknown }
+    let said: { entered?: unknown; refused?: unknown; about?: unknown }
     try { said = Object(JSON.parse(data)) } catch { return }
     if (typeof said.entered === "number") this.#asked.get(said.entered)?.(true)
     if (typeof said.refused === "number") this.#asked.get(said.refused)?.(false)
+    const mac = ws.deserializeAttachment() as Partial<Mac> | null, { since, as, chosen } = Object(said.about) as Record<keyof About, unknown>
+    if (mac?.meet === undefined || !Number.isSafeInteger(since) || !short(as, 10)) return
+    ws.serializeAttachment({ ...mac, about: { since, as, ...Number.isSafeInteger(chosen) && { chosen } } })
+    this.#tell()
   }
 
   webSocketError(ws: WebSocket) { this.webSocketClose(ws) }

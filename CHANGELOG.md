@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.32
+
+- Sign in on a Mac, and it joins the Macs already on your account by itself: one Pact, with jobs, questions and history in one place. There is nothing to press. Each Mac needs this version.
+- The first Mac on your account is the main one and keeps your limits. The others take them from it. You can make another Mac the main one in Settings, Pairings, and the rest follow it.
+- A Mac you take off, or use by itself, stays off until you press Join again.
+
 ## 0.1.31
 
 - Macs signed in to your account show in Pact on each of them, and in the portal, without pairing them first.

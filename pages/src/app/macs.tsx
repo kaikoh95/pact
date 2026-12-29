@@ -56,7 +56,7 @@ export function YourMacs() {
               Use this Mac by itself
             </Button>
           </div>
-          <p className="note">As the main Mac it keeps your limits, and this month’s total starts from what this Mac has paid. Add your other Macs to it again with a code.</p>
+          <p className="note">As the main Mac it keeps your limits, and this month’s total starts from what this Mac has paid. {signedIn ? "Your other Macs on the account join it by themselves." : "Add your other Macs to it again with a code."}</p>
         </>
       )}
       <Problem why={why} />

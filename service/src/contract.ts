@@ -374,7 +374,7 @@ export type Views = {
   forMac: ForMac | null
   promises: { open: PromiseLine[]; done: number; news: number }
   eyes: EyesOfPromises
-  account: { name?: string; asked?: true; why?: string; with?: string; macs?: { meet: string; name: string }[] } | null // macs: the other Macs on the account that are there now
+  account: { name?: string; asked?: true; why?: string; with?: string; macs?: { meet: string; name: string; older?: true; off?: true }[] } | null // macs: the other Macs on the account that are there now. older: its Pact doesn't join by itself yet. off: it stays by itself until its person joins it
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [like: `like/${string}`]: Like | null } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } }
   & { [promise: `promise/${string}`]: PromiseWhole }
   & { [room: `roomPromises/${string}`]: RoomPromises }

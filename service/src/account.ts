@@ -8,9 +8,10 @@ import { accountOf, begin, end, exchange, mailsAt, random, renew, signsAs, usabl
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
 import { writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
+import { readAbout, type About } from "./together.ts"
 
-type Kept = Account & { tokens: Tokens }
-export type OnAccount = { meet: string; line: string; name: string }
+type Kept = Account & { tokens: Tokens; since?: number }
+export type OnAccount = { meet: string; line: string; name: string; about?: About }
 type Portal = {
   proof(): { meet: string; line: string; authorization: string }
   admit(said: { print: string; key: string; sign: string; name: string }): Promise<string | undefined>
@@ -37,7 +38,13 @@ export function openAccount(o: {
   portal: Portal
   changed(): void
   added(browser: string): void
+  /** since: when this Mac signed in. Not known from before that was kept. */
+  about(since: number | undefined): About
 }): {
+  others(): OnAccount[]
+  since(): number | undefined
+  /** Tells the other Macs on the account what this one is now. */
+  tell(): void
   seen(): Seen["account"]
   ask(details: Commands["account"][0], here: boolean): Promise<Commands["account"][1]>
   linked(said: { state?: unknown; code?: unknown }): void
@@ -85,10 +92,19 @@ export function openAccount(o: {
 
   function hear(macs: unknown[]) {
     const own = o.portal.proof().meet, text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 100
-    const next = macs.map(one => Object(one) as Partial<OnAccount>).flatMap(({ meet, line, name }) => text(meet) && text(line) && text(name) && meet !== own ? [{ meet, line, name }] : [])
+    const next = macs.map(one => Object(one) as Partial<OnAccount>).flatMap(({ meet, line, name, about }) => text(meet) && text(line) && text(name) && meet !== own ? [{ meet, line, name, ...readAbout(about) && { about: readAbout(about)! } }] : [])
     if (JSON.stringify(next) === JSON.stringify(others)) return
     others = next
     o.changed()
+  }
+
+  let toldAbout = ""
+  function tell() {
+    if (!kept || ws?.readyState !== WebSocket.OPEN) return
+    const about = JSON.stringify({ about: o.about(kept.since) })
+    if (about === toldAbout) return
+    toldAbout = about
+    ws.send(about)
   }
 
   function out() {
@@ -144,7 +160,7 @@ export function openAccount(o: {
         look()
       })
     }
-    socket.on("open", () => { if (socket === ws) { tries = 0; look() } })
+    socket.on("open", () => { if (socket === ws) { tries = 0; toldAbout = ""; tell(); look() } })
     socket.on("pong", () => { answered = true })
     socket.on("message", (data: Buffer, binary) => {
       if (socket !== ws || binary) return
@@ -227,7 +243,7 @@ export function openAccount(o: {
         return o.changed()
       }
       if (kept && kept.id !== who.id) out()
-      save({ ...who, tokens })
+      save({ ...who, tokens, since: kept?.since ?? o.now() })
       keepFresh()
       ws?.terminate()
       ws = undefined
@@ -243,9 +259,12 @@ export function openAccount(o: {
   connect()
 
   return {
+    others: () => others,
+    since: () => kept?.since,
+    tell,
     seen() {
       const called = typeof project?.name === "string" && { with: project.name.slice(0, 40) }
-      if (kept) return { name: kept.name || "Your account", ...called, ...others.length > 0 && { macs: others.map(({ meet, name }) => ({ meet, name })) } }
+      if (kept) return { name: kept.name || "Your account", ...called, ...others.length > 0 && { macs: others.map(({ meet, name, about }) => ({ meet, name, ...!about ? { older: true as const } : (about.as === "off" || about.as === "main") && { off: true as const } })) } }
       if (!project) {
         if (o.now() - tried > 60_000) void config()
         return null

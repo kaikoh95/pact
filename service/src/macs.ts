@@ -97,6 +97,8 @@ export function openMacs(o: {
   gone?(): void
   was?: { get(): WasMain | undefined; put(value: WasMain): void; remove(): void }
   both?: { get(): Both | undefined; put(value: Both): void; remove(): void }
+  /** The person used this Mac by itself, made it the main one, or made it a second one. */
+  settled?(as: "off" | "main" | "second"): void
 }) {
   let joining: { words?: string[]; note?: string } | undefined
   let dialled: { close(): void; check(): void } | undefined
@@ -183,6 +185,7 @@ export function openMacs(o: {
           return {}
         }
         if ("main" in details) {
+          o.settled?.("main")
           const main = o.kept.get(), was = o.was?.get()
           const other = window ?? found
           const told = !!other && await Promise.race([other.ask("mac", { both: o.name(), picked: true }).then(() => true, () => false), new Promise<boolean>(done => o.later(2000, () => done(false)))])
@@ -211,7 +214,10 @@ export function openMacs(o: {
           here = false
           joining = undefined
           if ("main" in details) { o.alone?.(); dial() }
-          else o.both?.remove()
+          else {
+            o.both?.remove()
+            o.settled?.("off")
+          }
           o.changed()
           return {}
         }
@@ -223,6 +229,7 @@ export function openMacs(o: {
         const three = new Promise<string[]>((shown, fail) => {
           pair(o.at!, code, { name: o.name(), mac: true }, { words: places => shown(places.map(place => wordList[place]!)), ...o.socket && { socket: o.socket } }).then(({ sign: _, ...paired }) => {
             o.kept.put({ id: "main", paired, since: o.now() })
+            o.settled?.("second")
             o.was?.remove()
             o.both?.remove()
             joining = undefined
@@ -260,6 +267,14 @@ export function openMacs(o: {
       }
     },
     here: (): boolean => here,
+    /** The Mac that was the main one is a second Mac of this one now, so nothing is missing or in doubt. */
+    whole(): void {
+      if (o.kept.get() || (!o.was?.get() && !o.both?.get())) return
+      o.was?.remove()
+      o.both?.remove()
+      dial()
+      o.changed()
+    },
     askMain<T>(what: string, details: unknown): Promise<T> | undefined {
       if (!o.kept.get()) return
       return window ? window.ask<T>(what, details) : Promise.reject(new Error("away"))
