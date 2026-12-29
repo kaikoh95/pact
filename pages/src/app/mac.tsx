@@ -17,6 +17,7 @@ import { Ask } from "./pair.tsx"
 import { useDisplayOn } from "./your-mac.tsx"
 import { Link } from "./router.tsx"
 import { Tabs } from "./tabs.tsx"
+import { direct } from "../wire.ts"
 import { UPDATE, updateOf, useOtherMacs, useVersionNews } from "./version.tsx"
 
 type Kept = Machine["kept"][number]
@@ -157,10 +158,16 @@ function AnotherMac({ browser, mac }: { browser?: Browser | undefined; mac?: Oth
       Update
     </Link>
   )
-  if (browser) return <Paired browser={browser} more={note} act={update || undefined} />
+  const hop = mac && mac.reach !== "away" && mac.meet !== undefined ? direct(mac.meet) : undefined
+  const act = update || (hop && (
+    <Button aria-label={`Switch to ${mac!.name}`} onClick={() => hop("/")}>
+      Switch
+    </Button>
+  ))
+  if (browser) return <Paired browser={browser} more={note} act={act || undefined} />
   if (!mac) return null
   return (
-    <Card className={update ? "kept" : "kept browser"}>
+    <Card className={act ? "kept" : "kept browser"}>
       <Icon name="laptop" size={22} />
       <span>
         <b>{mac.name}</b>
@@ -169,7 +176,7 @@ function AnotherMac({ browser, mac }: { browser?: Browser | undefined; mac?: Oth
         {note && <span className="note">{note}</span>}
         {!mac.pact && mac.reach === "away" && <span className="note">Can’t reach {mac.name} right now</span>}
       </span>
-      {update}
+      {act}
     </Card>
   )
 }

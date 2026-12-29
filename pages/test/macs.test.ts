@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { MacLine } from "../../service/src/contract.ts"
-import { macChips, onMac, otherMacs, pactNote } from "../src/look/macs.ts"
+import { everyMac, macChips, onMac, otherMacs, pactNote } from "../src/look/macs.ts"
 import { nextOwn } from "../src/portal/which.ts"
 
 const mac = (id: string, name: string, reach: MacLine["reach"] = "here"): MacLine => ({ id, name, reach, running: 0, has: { recipes: [], apps: [], sites: [] }, jobs: [], asks: [] })
@@ -50,4 +50,15 @@ test("each other Mac of the person says its Pact, and when it can be updated", (
   }
   assert.deepEqual(otherMacs({ macs: [book, mini("here")], self: "b7" }, []).map((one) => [one.id, one.main]), [["main", true]], "seen from the second Mac, the main one is the other")
   assert.deepEqual([otherMacs(undefined, []), otherMacs(null, []), otherMacs({ macs: [book], self: "main" }, [])], [[], [], []])
+})
+
+test("a browser shows every Mac it is paired with, also one the Mac it talks to doesn't know, and none twice", () => {
+  const book: MacLine = { ...mac("main", "MacBook"), meet: "m1" }, seen = (macs: MacLine[], own: Parameters<typeof everyMac>[1]) =>
+    everyMac({ macs, self: "main" }, own).macs.map((one) => [one.id, one.name, one.reach, one.meet])
+  const self = ["main", "MacBook", "here", "m1"]
+  assert.deepEqual(seen([book], [{ meet: "m2", name: "Mac mini", reach: "here" }]), [self, ["m2", "Mac mini", "here", "m2"]], "not added to each other")
+  assert.deepEqual(seen([book, { ...mac("b7", "Mac mini"), meet: "m2" }], [{ meet: "m2", name: "Mac mini", reach: "here" }]), [self, ["b7", "Mac mini", "here", "m2"]], "added to each other")
+  assert.deepEqual(seen([book, mac("b7", "Mac mini", "away")], [{ meet: "m2", name: "Mac mini", reach: "here" }]), [self, ["b7", "Mac mini", "here", "m2"]], "lost to the other Mac, but this browser reaches it")
+  assert.deepEqual(seen([book], [{ meet: "m2", reach: "away" }]), [self, ["m2", "Another Mac", "away", "m2"]], "it never said its name")
+  assert.deepEqual(seen([book, mac("b7", "Mac mini", "away")], []), [self, ["b7", "Mac mini", "away", undefined]], "this browser isn't paired with it")
 })

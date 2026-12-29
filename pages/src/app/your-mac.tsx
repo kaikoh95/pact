@@ -9,8 +9,9 @@ import { keepLastTime, lastTime } from "../look/last-time.ts"
 import { machines, type Machine } from "../look/macs.ts"
 import { useCounted } from "../look/resumes.ts"
 import { Block, Line, Skeleton } from "../look/skeleton.tsx"
-import { away, direct } from "../wire.ts"
+import { away, browserAccount, direct } from "../wire.ts"
 import { Dialog } from "./dialog.tsx"
+import { useEveryMac } from "./every-mac.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -117,6 +118,14 @@ function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
             )}
           </div>
         )}
+        {hop && (
+          <div className="display-on">
+            <span className="note">Its own jobs, promises and settings.</span>
+            <Button aria-label={`Switch to ${mac.name}`} onClick={() => hop("/")}>
+              Switch
+            </Button>
+          </div>
+        )}
         {reached && (
           <div className="display-on">
             <span className="note">See and use its whole screen from here.</span>
@@ -179,9 +188,27 @@ function MachinesSkeleton() {
   )
 }
 
+/** Pairing with a code brings one Mac. Only signing in brings every Mac on the account. */
+function SignInHere() {
+  const account = useView("account"), { signIn } = browserAccount()
+  const { busy, why, run } = useAction()
+  if (!account || !signIn) return null
+  return (
+    <>
+      <p className="machines-more note">
+        <span>Sign in here to see every Mac on your account.</span>
+        <Button busy={busy} onClick={() => void run(signIn)}>
+          Sign in
+        </Button>
+      </p>
+      <Problem why={why} />
+    </>
+  )
+}
+
 export function Machines() {
   const me = useView("me")
-  const view = useView("myMacs")
+  const view = useEveryMac()
   const [asked] = useState(() => new URLSearchParams(location.search).has(UNLOCK))
   useEffect(() => {
     if (asked) go("/", true)
@@ -212,6 +239,7 @@ export function Machines() {
           {lockedMore && <Locked />}
         </Link>
       )}
+      <SignInHere />
     </section>
   )
 }

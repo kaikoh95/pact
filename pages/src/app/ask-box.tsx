@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -109,7 +109,7 @@ const keepCaret = (event: { preventDefault(): void }) => event.preventDefault()
 
 /** The box a task is written in, with what is suggested for it. Now and a call have the same one. */
 export function TaskField({ task, label, side, onEnter }: { task: TaskBox; label: string; side?: ReactNode; onEnter: () => void }) {
-  const root = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null), words = useRef<HTMLTextAreaElement>(null)
   const box = task.state()
   const ask = current(box)
   const after = ghost(box)
@@ -119,6 +119,16 @@ export function TaskField({ task, label, side, onEnter }: { task: TaskBox; label
   useEffect(() => {
     if (box.place && root.current!.contains(document.activeElement)) place.current?.scrollIntoView({ block: "nearest" })
   }, [box.place])
+
+  // The box is larger than its field. A press that keeps the field's focus, then a click that gives it: a phone shows its keyboard only on a click.
+  const beside = (event: MouseEvent) => !(event.target as Element).closest("textarea, button, a, input, select")
+  const keepField = (event: MouseEvent) => beside(event) && event.preventDefault()
+  function toField(event: MouseEvent) {
+    const field = words.current!
+    if (!beside(event) || document.activeElement === field) return
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
+  }
 
   function key(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
@@ -136,14 +146,14 @@ export function TaskField({ task, label, side, onEnter }: { task: TaskBox; label
 
   return (
     <div ref={root} className="task">
-      <div ref={written} className="task-box gel" data-side={side ? true : undefined}>
+      <div ref={written} className="task-box gel" data-side={side ? true : undefined} onMouseDown={keepField} onClick={toField}>
         <div className="task-words">
           <div className="task-mirror" aria-hidden="true">
             <span>{box.words}</span>
             {box.tags.length === 0 && after !== undefined && <span className="task-ghost"> {after}</span>}
             {"\u200b"}
           </div>
-          <textarea data-field="wish" rows={1} aria-label={label} aria-describedby={after === undefined ? undefined : "task-hint"} placeholder={label} value={box.words} onChange={(event) => task.type(event.target.value)} onKeyDown={key} enterKeyHint="send" />
+          <textarea ref={words} data-field="wish" rows={1} aria-label={label} aria-describedby={after === undefined ? undefined : "task-hint"} placeholder={label} value={box.words} onChange={(event) => task.type(event.target.value)} onKeyDown={key} enterKeyHint="send" />
         </div>
         {box.tags.length > 0 && (
           <div className="task-tags">

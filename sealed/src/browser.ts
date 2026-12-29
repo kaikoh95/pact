@@ -1,7 +1,7 @@
 import { newSigning, type Signing } from "./sign.ts"
 import { b64, newKeys, passOf, printOf, readCode, say, seal, unb64, type Keys, type Sealed } from "./seal.ts"
 
-export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second" | "friend"; of?: string; account?: true; known?: true; tie?: string; claimed?: true } // account: it came in by signing in, with no code. known: a friend's, who confirmed an invitation. tie: it came by this browser's account, under that link with the Mac's person. claimed: made before there were such links, and its account has been told: these are the keys it is let into a job with, and outside a visit that Mac turns it away
+export type Paired = { at: string; meet: string; mac: string; me: { secret: string; public: string }; pass: string; sign: Signing; as?: "second" | "friend"; of?: string; account?: true; known?: true; tie?: string; claimed?: true; name?: string } // name: what that Mac calls itself. account: it came in by signing in, with no code. known: a friend's, who confirmed an invitation. tie: it came by this browser's account, under that link with the Mac's person. claimed: made before there were such links, and its account has been told: these are the keys it is let into a job with, and outside a visit that Mac turns it away
 
 export type Socket = {
   readonly readyState: number

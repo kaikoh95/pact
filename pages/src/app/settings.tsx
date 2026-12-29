@@ -318,6 +318,8 @@ export function Settings({ section, update }: { section?: Section | undefined; u
   const account = useView("account")
   if (section) return <One section={section} />
   const cards: (CardLine | false | null | undefined)[] = [
+    { to: "/settings/mac", icon: "laptop", name: "Pairings", about: "Your machines and browsers" },
+    account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
     { to: "/settings/passport", icon: "id-card", name: "Passport", about: "Pause everything at once, your name and your key" },
     { to: "/settings/limits", icon: "sliders-horizontal", name: "Limits", about: "What Pact may spend and send without asking" },
     { to: "/settings/ai", icon: "bot", name: "AI", about: "Which AI does the work" },
@@ -327,8 +329,6 @@ export function Settings({ section, update }: { section?: Section | undefined; u
     notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
     voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
     { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },
-    { to: "/settings/mac", icon: "laptop", name: "Pairings", about: "Your machines and browsers" },
-    account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
     { to: "/settings/data", icon: "download", name: "Your data", about: "Save a copy of everything" },
   ]
   return (

@@ -1,7 +1,27 @@
 import type { MacLine, On, Views } from "../../../service/src/contract.ts"
+import type { OwnMac } from "../wire.ts"
 import { macVersion, type MacVersion } from "../../../service/src/newer.ts"
 
 export const onMac = (on: On): string => (on.away ? `Can’t reach ${on.name} right now` : `on ${on.name}`)
+
+/**
+ * The person's Macs as the Mac that shows the page knows them, and with them those only this browser is paired with.
+ * A Mac that is off says no meeting point, so its name is all there is to know it by.
+ */
+export function everyMac(view: Views["myMacs"], own: OwnMac[]): Views["myMacs"] {
+  const known = new Set(view.macs.map((mac) => mac.meet))
+  const unmatched = own.filter((one) => !known.has(one.meet))
+  const macs = view.macs.map((mac): MacLine => {
+    if (mac.id === view.self) return mac
+    const at = mac.meet === undefined ? unmatched.findIndex((one) => one.name === mac.name) : -1
+    const one = at < 0 ? own.find((one) => one.meet === mac.meet) : unmatched.splice(at, 1)[0]
+    if (!one) return mac
+    // What it said of its lock and its Pact is from before it was lost, and can't be asked for over that line now.
+    const { locked: _, pact: _pact, ...rest } = mac
+    return mac.reach === "away" && one.reach === "here" ? { ...rest, meet: one.meet, reach: "here" } : { ...mac, meet: one.meet }
+  })
+  return { ...view, macs: [...macs, ...unmatched.map(({ meet, name, reach }): MacLine => ({ id: meet, name: name || "Another Mac", reach, meet, running: 0, has: { recipes: [], apps: [], sites: [] }, jobs: [], asks: [] }))] }
+}
 
 export type MacChip = { id: string; name: string; off?: "asleep" | "out of reach" }
 

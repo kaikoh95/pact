@@ -18,6 +18,8 @@ export type Wire = {
   sound(packet: Uint8Array): void
   onsound: ((packet: Uint8Array) => void) | null
 }
+/** Another Mac of the person this browser is paired with, and whether it can be reached now. */
+export type OwnMac = { meet: string; name?: string | undefined; reach: "here" | "away" }
 export type Over = "line" | "direct"
 
 export class NoFilm extends Error {
@@ -67,6 +69,9 @@ export type Way = {
   direct?(meet: string): ((path: string) => void) | undefined
   /** In a browser that came in by signing in: sign this browser out, and add a Mac to the account. */
   signOut?: (() => void) | undefined
+  /** In a browser that isn't signed in. */
+  signIn?: (() => Promise<void>) | undefined
+  own?: { list(): OwnMac[]; watch(changed: () => void): () => void }
 }
 
 function marked(packet: Uint8Array) {
@@ -121,4 +126,7 @@ export const unkeep = (name: string) => void way.unkeep?.(name)
 export const through = <T>(work: () => Promise<T>) => way.through?.(work) ?? work()
 export const notices = () => way.notices
 export const direct = (meet: string) => way.direct?.(meet)
-export const browserAccount = (): Pick<Way, "signOut"> => ({ signOut: way.signOut })
+const NONE: OwnMac[] = []
+export const ownMacs = () => way.own?.list() ?? NONE
+export const watchOwnMacs = (changed: () => void) => way.own?.watch(changed) ?? (() => {})
+export const browserAccount = (): Pick<Way, "signOut" | "signIn"> => ({ signOut: way.signOut, signIn: way.signIn })

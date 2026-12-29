@@ -101,7 +101,7 @@ export async function enterMac(mac: Mac): Promise<Paired | undefined> {
   const me = newKeys(), sign = newSigning(), pass = b64(crypto.getRandomValues(new Uint8Array(32)))
   const response = await ask("enter", { meet: mac.meet, print: printOf(pass), key: b64(me.public), sign: sign.key, name: nameOfThis() })
   if (response?.status !== 204) return
-  const paired: Paired = { at: location.origin, meet: mac.meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign, account: true }
+  const paired: Paired = { at: location.origin, meet: mac.meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) }, sign, account: true, name: mac.name }
   await keep(paired)
   return paired
 }

@@ -5,6 +5,7 @@ import { away, direct } from "../wire.ts"
 import { send, useView } from "../line.ts"
 import { Act, Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
+import { useEveryMac } from "./every-mac.ts"
 import { otherMacs, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
 import { cut, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
@@ -28,7 +29,7 @@ export const updateOf = (mac: string) => `${UPDATE}/${encodeURIComponent(mac)}`
 export function useOtherMacs(): OtherMac[] {
   const me = useView("me")
   const mine = me?.you === "mine" ? me.mac : undefined
-  return otherMacs(useView("myMacs"), [mine?.version, mine?.newer])
+  return otherMacs(useEveryMac(), [mine?.version, mine?.newer])
 }
 
 export const VersionLine = () => <p className="note small version">Pact {VERSION}</p>

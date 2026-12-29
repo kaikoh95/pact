@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.30
+
+- In a browser signed in to your account, Your Machines and Pairings show every Mac on the account, also those that aren't added to each other. Switch goes to that Mac's own Pact. Before, only Macs known to the one you were on were shown.
+- A browser that isn't signed in says so under Your Machines, and offers it. Pairing with a code brings only that one Mac.
+- A Mac that joins your account no longer takes the place of the one your browser was on.
+- Pairings and Account are at the top of Settings.
+- Press anywhere in the box for a task to type in it, not only on its first line.
+
 ## 0.1.29
 
 - After your Mac is unlocked, the live picture of a job on your phone goes on by itself. Before, it could stay on the locked screen until you refreshed the page.
