@@ -6,12 +6,13 @@ import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem, Switch } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { keepLastTime, lastTime } from "../look/last-time.ts"
-import { machines, type Machine } from "../look/macs.ts"
+import { apart, machines, type Machine } from "../look/macs.ts"
 import { useCounted } from "../look/resumes.ts"
 import { Block, Line, Skeleton } from "../look/skeleton.tsx"
 import { away, browserAccount, direct } from "../wire.ts"
 import { Dialog } from "./dialog.tsx"
 import { useEveryMac } from "./every-mac.ts"
+import { JoinMac } from "./join-mac.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 
@@ -118,14 +119,7 @@ function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
             )}
           </div>
         )}
-        {hop && (
-          <div className="display-on">
-            <span className="note">Its own jobs, promises and settings.</span>
-            <Button aria-label={`Switch to ${mac.name}`} onClick={() => hop("/")}>
-              Switch
-            </Button>
-          </div>
-        )}
+        {apart(mac) && mac.reach !== "away" && <JoinMac mac={mac} />}
         {reached && (
           <div className="display-on">
             <span className="note">See and use its whole screen from here.</span>
@@ -140,7 +134,15 @@ function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
             )}
           </div>
         )}
-        {!mac.self && !hop && (
+        {hop && (
+          <div className="display-on">
+            <span className="note">Its own settings, such as its AI and what Pact may see there.</span>
+            <Button aria-label={`${mac.name}’s settings`} onClick={() => hop("/settings")}>
+              Settings
+            </Button>
+          </div>
+        )}
+        {!mac.self && !hop && !(apart(mac) && mac.reach !== "away") && (
           <p className="display-on note">
             {mac.reach === "away" ? `Pact can’t reach ${mac.name} right now. It shows here again when it is on and Pact is open there.` : far ? `This browser isn’t paired with ${mac.name}. Pair it there, under Settings, Pairings, to unlock it and see its screen from here.` : `To unlock it or see its screen, use your phone or another browser paired with it.`}
           </p>

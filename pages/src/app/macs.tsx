@@ -5,7 +5,7 @@ import { Act, Button, Problem } from "../look/button.tsx"
 import { bothMain, missingMac } from "./room-words.ts"
 
 export function YourMacs() {
-  const macs = useView("macs")
+  const macs = useView("macs"), signedIn = useView("account")?.name !== undefined
   const [code, setCode] = useState("")
   const { busy, why, run } = useAction()
   if (!macs) return null
@@ -22,7 +22,7 @@ export function YourMacs() {
             <p role="status">
               Check that your main Mac shows the same words: <b>{macs.joining.words.join(" · ")}</b>
             </p>
-          ) : (
+          ) : signedIn ? null : (
             <form className="inline second-mac" onSubmit={join}>
               <p className="note">Or make this Mac a second one: on your main Mac press “Pair a Machine”, copy the link, and paste it here.</p>
               <label className="labelled">

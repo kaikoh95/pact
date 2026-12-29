@@ -5,7 +5,8 @@ import { macVersion, type MacVersion } from "../../../service/src/newer.ts"
 export const onMac = (on: On): string => (on.away ? `Can’t reach ${on.name} right now` : `on ${on.name}`)
 
 /**
- * The person's Macs as the Mac that shows the page knows them, and with them those only this browser is paired with.
+ * The person's Macs as the Mac that shows the page knows them, and with them those that are only on the account or paired
+ * with this browser: they are apart, and have their meeting point for an id.
  * A Mac that is off says no meeting point, so its name is all there is to know it by.
  */
 export function everyMac(view: Views["myMacs"], own: OwnMac[]): Views["myMacs"] {
@@ -50,6 +51,8 @@ export function pactNote({ name, pact }: OtherMac): string | undefined {
 }
 
 const FEW = 3
+
+export const apart = (mac: Pick<MacLine, "id" | "meet">): boolean => mac.id === mac.meet
 
 export type Machine = Pick<MacLine, "id" | "name" | "reach" | "meet"> & { self?: true; locked?: true }
 

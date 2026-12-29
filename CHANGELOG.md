@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.31
+
+- Macs signed in to your account show in Pact on each of them, and in the portal, without pairing them first.
+- Press Join once, on the Mac that is to be your main one, and both work as one Pact: jobs, questions and history in one place. The other Mac then follows the main one's limits. There is no code to copy.
+- Switch is gone. In the portal, each other Mac has a button for its own settings.
+- Quitting Pact on a second Mac no longer ends with an error.
+
 ## 0.1.30
 
 - In a browser signed in to your account, Your Machines and Pairings show every Mac on the account, also those that aren't added to each other. Switch goes to that Mac's own Pact. Before, only Macs known to the one you were on were shown.

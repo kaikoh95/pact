@@ -240,8 +240,10 @@ export async function start(o: {
     const stirMacs = () => {
       if (stirring) return
       stirring = true
-      later(0, () => { stirring = false; allMacs?.stir() })
+      later(0, () => { stirring = false; if (!ended) allMacs?.stir() })
     }
+    let ended = false
+    closing.push(() => { ended = true }) // a line that closes with the rest stirs once more, when nothing can be read
     const macs = openMacs({
       at: o.portal, name: macName, now, later, socket: o.portal ? socketFrom(o.portal) : undefined,
       kept: { get: () => store.get("main", "main"), put: value => store.put("main", "main", value), remove: () => store.remove("main", "main") },

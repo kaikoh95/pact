@@ -10,6 +10,7 @@ import { writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
 
 type Kept = Account & { tokens: Tokens }
+export type OnAccount = { meet: string; line: string; name: string }
 type Portal = {
   proof(): { meet: string; line: string; authorization: string }
   admit(said: { print: string; key: string; sign: string; name: string }): Promise<string | undefined>
@@ -41,6 +42,8 @@ export function openAccount(o: {
   ask(details: Commands["account"][0], here: boolean): Promise<Commands["account"][1]>
   linked(said: { state?: unknown; code?: unknown }): void
   mails(): boolean
+  /** Comes to another Mac on this account the way a browser that signed in does. */
+  enter(meet: string, as: { print: string; key: string; sign: string; name: string }): Promise<OnAccount | undefined>
   id(): string | undefined
   signs(): string | undefined
   invite(action: "invite" | "look" | "cancel" | "untie" | "way" | "adopt", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
@@ -53,6 +56,7 @@ export function openAccount(o: {
   let asked: { state: string; verifier: string; until: number; account?: string } | undefined
   let why: string | undefined
   let tried = 0
+  let others: OnAccount[] = []
   let ws: WebSocket | undefined, closed = false, tries = 0
   let again: (() => void) | undefined, fresh: (() => void) | undefined, ping: (() => void) | undefined
 
@@ -79,8 +83,17 @@ export function openAccount(o: {
     o.changed()
   }
 
+  function hear(macs: unknown[]) {
+    const own = o.portal.proof().meet, text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 100
+    const next = macs.map(one => Object(one) as Partial<OnAccount>).flatMap(({ meet, line, name }) => text(meet) && text(line) && text(name) && meet !== own ? [{ meet, line, name }] : [])
+    if (JSON.stringify(next) === JSON.stringify(others)) return
+    others = next
+    o.changed()
+  }
+
   function out() {
     const was = kept
+    others = []
     kept = asked = undefined
     fresh?.()
     again?.()
@@ -135,15 +148,17 @@ export function openAccount(o: {
     socket.on("pong", () => { answered = true })
     socket.on("message", (data: Buffer, binary) => {
       if (socket !== ws || binary) return
-      let said: { enter?: unknown }
+      let said: { enter?: unknown; macs?: unknown }
       try { said = Object(JSON.parse(String(data))) } catch { return }
       if (said.enter) void enter(socket, Object(said.enter))
+      if (Array.isArray(said.macs)) hear(said.macs)
     })
     socket.on("error", () => {}) // "close" follows
     socket.on("close", code => {
       if (socket !== ws) return
       ws = undefined
       ping?.()
+      if (!closed) hear([])
       if (closed || !kept || code === 4409) return // another service with the same keys has taken its place
       again = o.later(AGAIN[Math.min(tries++, AGAIN.length - 1)]!, connect)
     })
@@ -230,7 +245,7 @@ export function openAccount(o: {
   return {
     seen() {
       const called = typeof project?.name === "string" && { with: project.name.slice(0, 40) }
-      if (kept) return { name: kept.name || "Your account", ...called }
+      if (kept) return { name: kept.name || "Your account", ...called, ...others.length > 0 && { macs: others.map(({ meet, name }) => ({ meet, name })) } }
       if (!project) {
         if (o.now() - tried > 60_000) void config()
         return null
@@ -254,6 +269,15 @@ export function openAccount(o: {
       if (!mine || said.state !== mine.state || o.now() > mine.until || typeof said.code !== "string") return
       asked = undefined
       void finish(said.code, mine.verifier, mine.account)
+    },
+    async enter(meet, as) {
+      const mac = others.find(one => one.meet === meet)
+      if (!mac || !kept) return
+      const response = await fetch(`${o.at}/account/enter`, {
+        method: "POST", signal: AbortSignal.timeout(15_000), body: JSON.stringify({ meet, ...as }),
+        headers: { origin: o.at, authorization: `Bearer ${kept.tokens.access}`, "content-type": "application/json" },
+      }).catch(() => undefined)
+      return response?.status === 204 ? mac : undefined
     },
     mails: () => !!kept && !!mailsAt(project),
     id: () => kept?.id,

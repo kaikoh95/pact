@@ -49,6 +49,12 @@ export class Account extends DurableObject<AccountEnv> {
 
   #macs() { return this.ctx.getWebSockets().filter(ws => ws.readyState === OPEN) }
 
+  /** Each Mac hears which Macs are on its account now. */
+  #tell(gone?: WebSocket) {
+    const here = this.#macs().filter(ws => ws !== gone), macs = here.map(ws => ws.deserializeAttachment() as Mac)
+    for (const ws of here) try { ws.send(JSON.stringify({ macs })) } catch { /* it closed just now, and is told of when it does */ }
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url), what = url.pathname.slice(1)
     if (what === "mac") {
@@ -57,6 +63,7 @@ export class Account extends DurableObject<AccountEnv> {
       const pair = new WebSocketPair()
       this.ctx.acceptWebSocket(pair[1], [mac.meet])
       pair[1].serializeAttachment(mac)
+      this.#tell()
       return new Response(null, { status: 101, webSocket: pair[0] })
     }
     if (what === "macs") return answer({ macs: this.#macs().map(ws => ws.deserializeAttachment() as Mac) })
@@ -111,8 +118,11 @@ export class Account extends DurableObject<AccountEnv> {
     if (typeof said.refused === "number") this.#asked.get(said.refused)?.(false)
   }
 
+  webSocketError(ws: WebSocket) { this.webSocketClose(ws) }
+
   webSocketClose(ws: WebSocket) {
     try { ws.close(1000) } catch { /* answered already */ }
+    if ((ws.deserializeAttachment() as Partial<Mac> | null)?.meet !== undefined) this.#tell(ws) // a page that waits with a code has none
   }
 }
 

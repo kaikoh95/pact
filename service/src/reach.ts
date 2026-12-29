@@ -39,7 +39,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
   code: true, pair: true, invitePeople: true, invitation: true, friend: true, letFriendIn: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, comeIn: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true, keepShowing: true, showScreen: true,
-  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, till: true, ownMac: true, onMac: true, macTells: true,
+  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, bringMac: true, till: true, ownMac: true, onMac: true, macTells: true,
   work: true,
   account: true,
   chat: true,

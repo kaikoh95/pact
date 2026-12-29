@@ -374,7 +374,7 @@ export type Views = {
   forMac: ForMac | null
   promises: { open: PromiseLine[]; done: number; news: number }
   eyes: EyesOfPromises
-  account: { name?: string; asked?: true; why?: string; with?: string } | null
+  account: { name?: string; asked?: true; why?: string; with?: string; macs?: { meet: string; name: string }[] } | null // macs: the other Macs on the account that are there now
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [like: `like/${string}`]: Like | null } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } }
   & { [promise: `promise/${string}`]: PromiseWhole }
   & { [room: `roomPromises/${string}`]: RoomPromises }
@@ -484,6 +484,7 @@ export type Commands = {
   sendRecipe: [{ recipe: string; circle: string; see?: true }, { shown: Draft & { name: string } }]
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }]
   mac: [{ join: string } | { leave: true } | { main: true } | { both: string; picked?: true }, { words?: string[]; main?: true }]
+  bringMac: [{ meet: string }, void] // makes a Mac on the same account a second Mac of this one
   ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
   onMac: [{ mac: string; do: string; with: unknown }, unknown]
   macTells: [{ card: MacCard } | { did: { id: number; ok: boolean; got?: unknown; why?: string } } | { shows: { name: string; all: unknown } }, void]

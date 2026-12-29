@@ -650,6 +650,8 @@ label.choice { cursor: pointer }
 .kept.browser { grid-template-columns: auto minmax(0, 1fr) auto }
 .page .quit { align-items: flex-start }
 @media (max-width: 40em) { .kept.browser .btn { grid-column: 2 / -1; justify-self: start } }
+.kept > .display-on, .kept > .display-on ~ .problem { grid-column: 1 / -1 }
+.kept .display-on .btn { flex: none; grid-column: auto }
 .pair-ask { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; text-align: center }
 .qr { display: block; width: min(100%, 16rem); height: auto; margin: 0 auto; border-radius: 12px }
 

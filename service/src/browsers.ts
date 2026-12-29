@@ -9,6 +9,9 @@ import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openAccount } from "./account.ts"
+import { bring } from "./bring.ts"
+import { socketFrom } from "./mesh.ts"
+import { newSigning } from "../../sealed/src/sign.ts"
 import { portalPages } from "./portal-address.ts"
 import { chatPush, promisePush, openNotices, pushAllowed, sealable, topicOf, wake } from "./push.ts"
 import { reachOf, type Reach } from "./reach.ts"
@@ -17,7 +20,7 @@ import { hkdf } from "@noble/hashes/hkdf.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { x25519 } from "@noble/curves/ed25519.js"
 import { addresses, addressTrouble, hashOf, linkOf, newToken, sealCard, sealTo, wayAbout, type Card } from "../../sealed/src/invite.ts"
-import { b64, unb64 } from "../../sealed/src/seal.ts"
+import { b64, newKeys, printOf, unb64 } from "../../sealed/src/seal.ts"
 import { became, leftFor, lookIn, notSent, readLook, type InviteKept, type Look } from "./invites.ts"
 import { befriend as withFriend, keysOf, shownAs, type Came, type FriendKept } from "./known.ts"
 import type { Views } from "./views.ts"
@@ -295,6 +298,10 @@ export function openBrowsers(o: {
         if ("join" in details) o.mine.wider?.("mac", who.id)
         return got
       }
+      own.bringMac = async details => {
+        await handlers.bringMac!(details)
+        o.mine.wider?.("mac", who.id)
+      }
       const { ownMac } = o.mine
       if (ownMac) own.ownMac = details => ownMac(details, who)
       const { onMac, macTells, ask, promise } = o.mine
@@ -466,8 +473,25 @@ export function openBrowsers(o: {
     void account.invite("cancel", { code: kept.token }).catch(() => {}) // without it, it ends by itself in a week
     if (kept.state === "asks" && kept.them !== undefined && !o.known!.list().some(one => one.them === kept.them)) void account.invite("untie", { them: kept.them }).catch(() => {})
   }
+  let bringing = false
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),
+    async bringMac(details) {
+      const meet = Object(details).meet as unknown
+      if (typeof meet !== "string") throw new Sorry(NOT_UNDERSTOOD)
+      if ((o.views.value("macs") as Seen["macs"] | undefined)?.role === "other") throw new Sorry("This Mac is a second one. Do that on your main Mac.")
+      if (bringing) throw new Sorry("Another Mac is joining now. Try again in a moment.")
+      bringing = true
+      try {
+        const me = newKeys(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), as = `${(o.mine.macName?.() ?? "Mac").slice(0, 60)}, joining`
+        const mac = await account.enter(meet, { print: printOf(pass), key: b64(me.public), sign: newSigning().key, name: as })
+        if (!mac) throw new Sorry("Pact can't reach that Mac right now. Check that it is on and Pact is open there, then try again.")
+        await bring({ paired: { at, meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) } }, as, name: mac.name },
+          { socket: socketFrom(at), later, code: async () => (await code({ what: "mine", home: true })).code })
+      } finally {
+        bringing = false
+      }
+    },
     async invitePeople(details) {
       const said = Object(details) as { to?: unknown; circle?: unknown; second?: unknown }
       try {
