@@ -1,22 +1,23 @@
-import { useState, type FormEvent } from "react"
+import { useId, useState, type FormEvent } from "react"
 import type { Browser, Machine } from "../../../service/src/contract.ts"
-import { send, useView } from "../line.ts"
+import { send, useNoMac, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Card, Problem, Switch } from "../look/button.tsx"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
-import { apart, pactNote, type OtherMac } from "../look/macs.ts"
+import { apart, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
 import { Rows, useShown } from "../look/rows.tsx"
 import { day, percent, size } from "../look/words.ts"
-import { Browsers, PairButton, Paired } from "./browsers.tsx"
-import { Quit } from "./closing.tsx"
-import { YourMacs } from "./macs.tsx"
+import { Browsers, PairButton, Remove } from "./browsers.tsx"
+import { AmongMacs } from "./macs.tsx"
 import { JoinMac } from "./join-mac.tsx"
 import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
 import { useDisplayOn } from "./your-mac.tsx"
+import { onMacDo } from "./on-mac.ts"
 import { Link } from "./router.tsx"
+import { away } from "../wire.ts"
 import { Tabs } from "./tabs.tsx"
 import { UPDATE, updateOf, useOtherMacs, useVersionNews } from "./version.tsx"
 
@@ -52,7 +53,7 @@ function Tile({ id, name, big, all, pact, rows }: { id: string; name: string; bi
   )
 }
 
-function CleanUp({ kept, onClose, onDone }: { kept: Kept; onClose: () => void; onDone: (words: string) => void }) {
+function CleanUp({ kept, tidy: clean, onClose, onDone }: { kept: Kept; tidy: (ids: string[]) => Promise<{ bytes: number }>; onClose: () => void; onDone: (words: string) => void }) {
   const [ticked, setTicked] = useState<string[]>([])
   const { busy, why, run } = useAction()
   const bytes = kept.items.filter((item) => ticked.includes(item.id)).reduce((sum, item) => sum + item.bytes, 0)
@@ -60,7 +61,7 @@ function CleanUp({ kept, onClose, onDone }: { kept: Kept; onClose: () => void; o
     event.preventDefault()
     if (!ticked.length) return
     void run(async () => {
-      const gone = await send("tidy", { what: kept.what, ids: ticked })
+      const gone = await clean(ticked)
       onDone(`${size(gone.bytes)} moved to the Trash.`)
       onClose()
     })
@@ -149,114 +150,112 @@ function MacSkeleton() {
   )
 }
 
-type MachineRow = { id: string; browser?: Browser; mac?: OtherMac }
+type MachineRow = { id: string; browser?: Browser; mac: OtherMac & { self?: true } }
 
-function AnotherMac({ browser, mac }: { browser?: Browser | undefined; mac?: OtherMac | undefined }) {
-  const note = mac && pactNote(mac)
-  const update = mac?.pact?.to !== undefined && (
-    <Link className="btn go" to={updateOf(mac.id)} aria-label={`Update ${mac.name}`}>
-      Update
-    </Link>
-  )
-  if (browser) return <Paired browser={browser} more={note} act={update || undefined} />
-  if (!mac) return null
-  return (
-    <Card className={update ? "kept" : "kept browser"}>
-      <Icon name="laptop" size={22} />
-      <span>
-        <b>{mac.name}</b>
-        <span className="note">{mac.main ? "Your main Mac" : "Another Mac of yours"}</span>
-        {mac.reach !== "away" && <span className="note">{mac.reach === "asleep" ? "Asleep" : "Here now"}</span>}
-        {note && <span className="note">{note}</span>}
-        {!mac.pact && mac.reach === "away" && <span className="note">Can’t reach {mac.name} right now</span>}
-      </span>
-      {update}
-      {apart(mac) && mac.reach !== "away" && <JoinMac mac={mac} />}
-    </Card>
-  )
-}
+const REACH = { away: "Offline", asleep: "Asleep or locked", here: "On and awake" } as const
+const KEEPS = "Keeps your limits and this month’s total for all your Macs"
 
-function ThisMac({ name, state }: { name: string; state: string | undefined }) {
-  const machine = useView("machine")
-  const settings = useView("settings")
-  const display = useDisplayOn()
+/** One card for every Mac of the person, the one that shows the page and the others alike. */
+function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: true }; browser?: Browser | undefined; state: string; joined: boolean }) {
+  const { self, name } = mac
+  const id = useId()
+  const listed = useView("account")?.macs?.find((one) => one.meet === mac.meet)
+  const macs = useView("macs")
   const version = useVersionNews()
   const me = useView("me")
-  const pact = me?.mac.version
+  const ownDisplay = useDisplayOn()
   const { why, run } = useAction()
-  const [open, setOpen] = useState(false)
+  const [chosen, setOpen] = useState<boolean>()
   const [cleaning, setCleaning] = useState<Kept["what"] | null>(null)
+  const [removing, setRemoving] = useState(false)
   const [done, setDone] = useState("")
+  const joins = !self && apart(mac) && mac.reach !== "away"
+  const to = self ? version.to : mac.pact?.to
+  const at = self ? undefined : mac.pact?.at
+  // It opens by itself while its person has something to see or do there.
+  const open = chosen ?? (self ? !!(macs?.joining || macs?.missing || macs?.both || (macs?.role === "other" && !macs.here)) : to !== undefined || (joins && !!(listed?.older || listed?.off)))
+  const reached = mac.reach !== "away" && (self || !!mac.display)
+  const own = useView(open && self && reached ? "machine" : undefined), far = useView(open && !self && reached ? `macMachine/${mac.id}` : undefined)
+  const machine = self ? own : far
+  const display = self ? ownDisplay : mac.display, login = self ? me?.login : mac.login
   const kept = machine?.kept.find((kept) => kept.what === cleaning)
   const { memory, storage } = machine ?? {}
+  const pact = self ? me?.mac.version : mac.pact?.version
+  const main = joined && mac.main
   return (
     <Card className="machine">
       <button type="button" className="machine-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="laptop" size={22} />
         <span>
           <b>{name}</b>
-          <span className="note">
-            This Mac{state ? `. ${state}` : ""}
-            {pact ? ` · Pact ${pact}` : ""}
-            {version.to ? " · Update ready" : ""}
-          </span>
+          <span className="note">{[main && "Main Mac", state, pact ? `Pact ${pact}` : joins && listed?.older && "Older Pact", to && (at ? UPDATE_STEPS[at](to) : "Update ready")].filter(Boolean).join(" · ")}</span>
+          {main && <span className="note">{KEEPS}</span>}
         </span>
         <Icon name={open ? "chevron-down" : "chevron-right"} size={20} />
       </button>
       {open && (
         <div className="machine-more">
-          {version.to && (
-            <section aria-labelledby="newer">
-              <div className="row">
-                <h2 id="newer">{version.news === "newer" ? `A newer Pact is out: ${version.newer}` : `This Mac has an older Pact: ${version.mac}`}</h2>
-                <Link className="btn go" to={UPDATE}>
-                  Update
-                </Link>
-              </div>
-            </section>
+          {to && (
+            <div className="display-on">
+              <span className="note">A newer Pact is out: {to}</span>
+              <Link className="btn go" to={self ? UPDATE : updateOf(mac.id)} aria-label={`Update ${name}`}>
+                Update
+              </Link>
+            </div>
           )}
-          {!machine && (
+          {joins && <JoinMac mac={mac} />}
+          {self && <AmongMacs />}
+          {mac.reach === "away" && <p className="display-on note">{name} is offline. Turn it on and open Pact there.</p>}
+          {joined && !main && reached && !apart(mac) && (
+            <div className="display-on">
+              <span className="note">Make it the main Mac, and it keeps your limits for all.</span>
+              <Button aria-label={`Make ${name} the main Mac`} onClick={() => void run(() => onMacDo(mac, "mac", { main: true }))}>
+                Make main
+              </Button>
+            </div>
+          )}
+          {reached && machine === undefined && (
             <Skeleton>
               <MacSkeleton />
             </Skeleton>
           )}
           {machine && memory && storage && (
-            <>
               <div className="tiles">
-                <Tile id="cpu" name="Processor" big={percent(machine.cpu.all)} all={machine.cpu.all} pact={machine.cpu.pact} rows={[["This Mac", percent(machine.cpu.all)], ["Pact’s share", percent(machine.cpu.pact)]]} />
+                <Tile id={`cpu-${id}`} name="Processor" big={percent(machine.cpu.all)} all={machine.cpu.all} pact={machine.cpu.pact} rows={[["Whole Mac", percent(machine.cpu.all)], ["Pact’s share", percent(machine.cpu.pact)]]} />
                 {machine.gpu ? (
-                  <Tile id="gpu" name="Graphics" big={percent(machine.gpu.all)} all={machine.gpu.all} pact={machine.gpu.pact} rows={[["This Mac", percent(machine.gpu.all)], ["Pact’s share", percent(machine.gpu.pact)]]} />
+                  <Tile id={`gpu-${id}`} name="Graphics" big={percent(machine.gpu.all)} all={machine.gpu.all} pact={machine.gpu.pact} rows={[["Whole Mac", percent(machine.gpu.all)], ["Pact’s share", percent(machine.gpu.pact)]]} />
                 ) : (
-                  <section className="panel gel tile" aria-labelledby="gpu">
-                    <h2 id="gpu">Graphics</h2>
-                    <p className="note">This Mac doesn’t say.</p>
+                  <section className="panel gel tile" aria-labelledby={`gpu-${id}`}>
+                    <h2 id={`gpu-${id}`}>Graphics</h2>
+                    <p className="note">It doesn’t say.</p>
                   </section>
                 )}
-                <Tile id="memory" name="Memory" big={size(memory.all, 1024)} all={memory.all / memory.total} pact={memory.pact / memory.total} rows={[[`Of ${size(memory.total, 1024)}`, size(memory.all, 1024)], ["Pact’s share", size(memory.pact, 1024)]]} />
-                <Tile id="storage" name="Storage" big={`${size(storage.free)} free`} all={storage.all / storage.total} pact={storage.pact / storage.total} rows={[[`Used of ${size(storage.total)}`, size(storage.all)], ["Pact’s share", size(storage.pact)]]} />
+                <Tile id={`memory-${id}`} name="Memory" big={size(memory.all, 1024)} all={memory.all / memory.total} pact={memory.pact / memory.total} rows={[[`Of ${size(memory.total, 1024)}`, size(memory.all, 1024)], ["Pact’s share", size(memory.pact, 1024)]]} />
+                <Tile id={`storage-${id}`} name="Storage" big={`${size(storage.free)} free`} all={storage.all / storage.total} pact={storage.pact / storage.total} rows={[[`Used of ${size(storage.total)}`, size(storage.all)], ["Pact’s share", size(storage.pact)]]} />
               </div>
-              {settings && (
-                <section aria-labelledby="display-on">
-                  <div className="row">
-                    <h2 id="display-on">Keep the display on</h2>
-                    <Switch label="Keep the display on" on={display.on} onChange={() => void run(() => send("settings", { displayOn: !display.on }))} />
-                  </div>
-                  <p className="note">{display.promises ? "A promise is open, so your Mac doesn’t lock by itself while it’s plugged in." : "The display doesn’t go to sleep while Pact is open."} Closing the lid still wins.</p>
-                  <Problem why={why} />
-                </section>
-              )}
-              {me?.login !== undefined && (
-                <section aria-labelledby="at-login">
-                  <div className="row">
-                    <h2 id="at-login">Open Pact when you log in</h2>
-                    <Switch label="Open Pact when you log in" on={me.login} onChange={() => void run(() => send("login", { on: !me.login }))} />
-                  </div>
-                  <p className="note">So your phone can reach this Mac after a restart.</p>
-                </section>
-              )}
-              <section aria-labelledby="keeps">
+          )}
+          {reached && display && (
+            <section aria-labelledby={`display-${id}`}>
+              <div className="row">
+                <h2 id={`display-${id}`}>Keep the display on</h2>
+                <Switch label={`Keep the display of ${name} on`} on={display.on} onChange={() => void run(() => onMacDo(mac, "settings", { displayOn: !display.on }))} />
+              </div>
+              <p className="note">{display.promises ? `A promise is open, so ${name} doesn’t lock by itself while it’s plugged in.` : "The display doesn’t go to sleep while Pact is open."} Closing the lid still wins.</p>
+            </section>
+          )}
+          {reached && login !== undefined && (
+            <section aria-labelledby={`login-${id}`}>
+              <div className="row">
+                <h2 id={`login-${id}`}>Open Pact when you log in</h2>
+                <Switch label={`Open Pact when you log in to ${name}`} on={login} onChange={() => void run(() => onMacDo(mac, "login", { on: !login }))} />
+              </div>
+              <p className="note">So your phone can reach {name} after a restart.</p>
+            </section>
+          )}
+          {machine && (
+              <section aria-labelledby={`keeps-${id}`}>
                 <div className="row">
-                  <h2 id="keeps">What Pact keeps here</h2>
+                  <h2 id={`keeps-${id}`}>What Pact keeps there</h2>
                   <p className="note">{size(machine.kept.reduce((sum, kept) => sum + kept.bytes, 0))} in all</p>
                 </div>
                 <p role="status" className={done ? "done" : "hidden"}>
@@ -280,17 +279,30 @@ function ThisMac({ name, state }: { name: string; state: string | undefined }) {
                 </ul>
                 <p className="note centre">Cleaning up moves things to the Mac’s Trash first. The space comes back when you empty it.</p>
               </section>
-            </>
           )}
-          <Quit mac={name} />
+          <Problem why={why} />
+          <div className="buttons">
+            {self && macs?.role === "other" && (
+              <Button look="danger" onClick={() => void run(() => send("mac", { leave: true }))}>
+                Use {name} by itself
+              </Button>
+            )}
+            {browser && (
+              <Button look="danger" aria-label={`Remove ${name}`} onClick={() => setRemoving(true)}>
+                Remove
+              </Button>
+            )}
+          </div>
         </div>
       )}
-      {kept && <CleanUp kept={kept} onClose={() => setCleaning(null)} onDone={setDone} />}
+      {kept && <CleanUp kept={kept} tidy={(ids) => onMacDo(mac, "tidy", { what: kept.what, ids })} onClose={() => setCleaning(null)} onDone={setDone} />}
+      {removing && browser && <Remove browser={browser} onClose={() => setRemoving(false)} />}
     </Card>
   )
 }
 
 function Machines() {
+  const none = useNoMac()
   const me = useView("me")
   const machine = useView("machine")
   const macs = useView("macs")
@@ -300,9 +312,10 @@ function Machines() {
   const state = me && (!me.mac.awake ? "Asleep or locked" : me.mac.hands ? "On and awake" : "On. The Pact app isn’t open")
   const others = useOtherMacs()
   const paired = (browsers?.list ?? []).filter((one) => one.mac)
+  const joined = others.some((mac) => !apart(mac))
   const list: MachineRow[] = [
-    { id: "this" },
-    ...paired.map((browser) => ({ id: browser.id, browser, mac: others.find((one) => one.id === browser.id) })),
+    { id: "this", mac: { id: "this", self: true, name, reach: none ? "away" : "here", ...(macs?.role === "main" && { main: true as const }) } },
+    ...paired.map((browser) => ({ id: browser.id, browser, mac: others.find((one) => one.id === browser.id) ?? { id: browser.id, name: browser.name, reach: "away" as const } })),
     ...others.filter((mac) => !paired.some((one) => one.id === mac.id)).map((mac) => ({ id: mac.id, mac })),
   ]
   return (
@@ -318,10 +331,9 @@ function Machines() {
           <Ask key={ask.id} ask={ask} />
         ))}
         <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Machines" className="rows" tall={84}>
-          {(row) => (row.browser || row.mac ? <AnotherMac browser={row.browser} mac={row.mac} /> : <ThisMac name={name} state={state || undefined} />)}
+          {({ mac, browser }) => <MacCard mac={mac} browser={browser} joined={joined} state={mac.self && !none ? [!away() && "This Mac", state].filter(Boolean).join(" · ") : REACH[mac.reach]} />}
         </Rows>
       </section>
-      <YourMacs />
     </>
   )
 }

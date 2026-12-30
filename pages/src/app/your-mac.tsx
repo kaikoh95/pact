@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { YOUR_MAC } from "../../../service/src/reach.ts"
-import { send, useView } from "../line.ts"
+import { send, useNoMac, useView } from "../line.ts"
 import { Live } from "../live/live.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem, Switch } from "../look/button.tsx"
@@ -9,7 +9,8 @@ import { keepLastTime, lastTime } from "../look/last-time.ts"
 import { apart, machines, type Machine } from "../look/macs.ts"
 import { useCounted } from "../look/resumes.ts"
 import { Block, Line, Skeleton } from "../look/skeleton.tsx"
-import { away, browserAccount, direct } from "../wire.ts"
+import { away, backFromMac, browserAccount, direct } from "../wire.ts"
+import { onMacDo } from "./on-mac.ts"
 import { Dialog } from "./dialog.tsx"
 import { useEveryMac } from "./every-mac.ts"
 import { JoinMac } from "./join-mac.tsx"
@@ -59,10 +60,10 @@ export function Unlock({ name, onClose, onOpen }: { name: string; onClose: () =>
 }
 
 /** Never chosen, it is on while a promise is open. */
-export function useDisplayOn(): { on: boolean; promises: boolean } {
-  const chosen = useView("settings")?.displayOn
+export function useDisplayOn(): { on: boolean; promises?: boolean } | undefined {
+  const settings = useView("settings"), chosen = settings?.displayOn
   const promises = useView("promises")?.open.some((one) => one.state !== "paused") ?? false
-  return { on: chosen ?? promises, promises: chosen === undefined && promises }
+  return settings ? { on: chosen ?? promises, promises: chosen === undefined && promises } : undefined
 }
 
 export function useThisMac(): Machine | undefined {
@@ -76,18 +77,22 @@ const Locked = () => (
   </span>
 )
 
-function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
+const hopTo = (mac: Pick<Machine, "self" | "reach" | "meet">) => (mac.self || mac.reach === "away" || mac.meet === undefined ? undefined : direct(mac.meet))
+
+/** back: the way to the Mac this browser came from, only to unlock this one. */
+function MachineCard({ mac, asked, back }: { mac: Machine; asked: boolean; back?: (() => void) | undefined }) {
   const [open, setOpen] = useState(asked)
   const [unlocking, setUnlocking] = useState(asked)
   const [opened, setOpened] = useState(false)
-  const settings = useView("settings")
-  const display = useDisplayOn()
+  const own = useDisplayOn()
+  const display = mac.self ? (mac.reach === "away" ? undefined : own) : mac.display
   const { why, run } = useAction()
   const id = useId()
   const far = away()
   // A browser goes to the Mac itself: a password never passes through another one.
-  const hop = mac.self || mac.reach === "away" || mac.meet === undefined ? undefined : direct(mac.meet)
-  const reached = mac.self ? far : !!hop
+  const hop = hopTo(mac)
+  const none = useNoMac()
+  const reached = mac.self ? far && !none : !!hop
   const unlocked = opened && !mac.locked
   return (
     <Card as="li" className="job-row your-mac" data-open={open || undefined}>
@@ -97,7 +102,7 @@ function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
         </span>
         <span className="row-words">
           <b>{mac.name}</b>
-          {mac.reach === "away" && <span>{mac.self ? "The Pact app isn’t connected" : "Out of reach"}</span>}
+          {mac.reach === "away" && <span>{mac.self && !none ? "The Pact app isn’t connected" : "Offline"}</span>}
         </span>
         {mac.locked && <Locked />}
         <Icon name="chevron-down" size={18} />
@@ -134,26 +139,19 @@ function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
             )}
           </div>
         )}
-        {hop && (
-          <div className="display-on">
-            <span className="note">Its own settings, such as its AI and what Pact may see there.</span>
-            <Button aria-label={`${mac.name}’s settings`} onClick={() => hop("/settings")}>
-              Settings
-            </Button>
-          </div>
-        )}
+        {mac.self && none && <p className="display-on note">{mac.name} is offline. Turn it on and open Pact there.</p>}
         {!mac.self && !hop && !(apart(mac) && mac.reach !== "away") && (
           <p className="display-on note">
-            {mac.reach === "away" ? `Pact can’t reach ${mac.name} right now. It shows here again when it is on and Pact is open there.` : far ? `This browser isn’t paired with ${mac.name}. Pair it there, under Settings, Pairings, to unlock it and see its screen from here.` : `To unlock it or see its screen, use your phone or another browser paired with it.`}
+            {mac.reach === "away" ? `${mac.name} is offline. Turn it on and open Pact there.` : far ? `This browser isn’t paired with ${mac.name}. Pair it there, under Settings, Pairings, to unlock it and see its screen from here.` : `To unlock it or see its screen, use your phone or another browser paired with it.`}
           </p>
         )}
-        {mac.self && settings && (
+        {display && (
           <div className="display-on">
             <span className="note">
               Keep the display on
-              {display.promises && <span className="note">A promise is open, so your Mac doesn’t lock by itself while it’s plugged in.</span>}
+              {display.promises && <span className="note">A promise is open, so {mac.name} doesn’t lock by itself while it’s plugged in.</span>}
             </span>
-            <Switch label="Keep the display on" on={display.on} onChange={() => void run(() => send("settings", { displayOn: !display.on }))} />
+            <Switch label={`Keep the display of ${mac.name} on`} on={display.on} onChange={() => void run(() => onMacDo(mac, "settings", { displayOn: !display.on }))} />
           </div>
         )}
         <Problem why={why} />
@@ -166,7 +164,7 @@ function MachineCard({ mac, asked }: { mac: Machine; asked: boolean }) {
           </>
         )}
       </p>
-      {unlocking && mac.locked && <Unlock name={mac.name} onClose={() => setUnlocking(false)} onOpen={() => (setUnlocking(false), setOpened(true))} />}
+      {unlocking && mac.locked && <Unlock name={mac.name} onClose={() => (back?.(), setUnlocking(false))} onOpen={() => (back?.(), setUnlocking(false), setOpened(true))} />}
     </Card>
   )
 }
@@ -213,7 +211,7 @@ export function Machines() {
   const view = useEveryMac()
   const [asked] = useState(() => new URLSearchParams(location.search).has(UNLOCK))
   useEffect(() => {
-    if (asked) go("/", true)
+    if (asked && !backFromMac()) go("/", true)
   }, [])
   const count = view?.macs.length
   useEffect(() => {
@@ -231,7 +229,7 @@ export function Machines() {
       ) : (
         <ul className="rows">
           {first.map((mac) => (
-            <MachineCard key={mac.id} mac={mac} asked={asked && mac.self === true} />
+            <MachineCard key={mac.id} mac={mac} asked={asked && mac.self === true} back={asked ? backFromMac() : undefined} />
           ))}
         </ul>
       )}
@@ -260,12 +258,14 @@ function JobNow() {
 }
 
 // The picture itself stops as the page is left. A Mac with an older Pact knows no End, and goes on by itself after the quiet.
-const end = () => send("back", { job: YOUR_MAC }).catch(() => {}).then(() => go("/"))
+const end = () => send("back", { job: YOUR_MAC }).catch(() => {}).then(() => (backFromMac() ?? (() => go("/")))())
 
 const picture = <Block shape="16 / 10" round={20} />
 
 export function YourMac() {
   const me = useView("me")
+  // Left by any way, the browser is again at the Mac it came from.
+  useEffect(() => () => backFromMac()?.(), [])
   const [why, setWhy] = useState<string>()
   if (!away()) {
     return (

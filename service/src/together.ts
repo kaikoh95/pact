@@ -14,8 +14,18 @@ export function readAbout(value: unknown): About | undefined {
 }
 
 /** The Mac the person made the main one leads, the latest choice first. Without a choice it is the first Mac on the account. */
-const before = (a: { meet: string; about: About }, b: { meet: string; about: About }) =>
+type One = { meet: string; about: About }
+const before = (a: One, b: One) =>
   (b.about.chosen ?? 0) - (a.about.chosen ?? 0) || a.about.since - b.about.since || (a.meet < b.meet ? -1 : 1)
+
+/**
+ * Asked of the Mac that is to join: what the other one heard of it can be old by then. A Mac only ever joins one that
+ * comes before it, so no two Macs can each be the main one of the other.
+ */
+export function mayTake(by: unknown, self: One): boolean {
+  const { meet, about } = Object(by) as { meet?: unknown; about?: unknown }, read = readAbout(about)
+  return typeof meet === "string" && !!read && before({ meet, about: read }, self) < 0
+}
 
 /** The Macs this one now makes its second Macs. skip: those its person took off it. */
 export function joinsNow(self: { meet: string; about: About }, others: { meet: string; about?: About | undefined }[], skip: string[] = []): string[] {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.33
+
+- Your other Mac has an Update button on its own card, on Now and in Pairings, when its Pact is older. Press it, and Pact updates there and joins by itself.
+- Every Mac has the same card, whichever Mac you look from. On Now: unlock it, open its screen, keep its display on. In Pairings: how busy it is, what Pact keeps there with Clean up, and opening Pact at login.
+- Make main, on the card of any Mac in Pairings, makes that one your main Mac. The main Mac's own card says that it keeps your limits, and the separate card for that is gone.
+- At the end of Settings each version has its own line: the portal and every Mac, with Update on one that is behind. Updates from before are only in Past updates.
+- The portal opens even when a Mac is off. With one Mac on, it goes on with that one by itself. With none, it shows what this browser saw last and each Mac as Offline, and says why nothing can start. That copy stays in this browser, holds no questions, chats or screens, and goes when you sign out.
+- Quit Pact is gone from the app's pages and the portal. It is still in the Mac's own menu.
+- With three or more Macs, switching the main Mac twice could leave two Macs each following the other. A Mac now only joins one that comes before it.
+- The Settings button on another Mac's card is gone: it moved your browser to that Mac without saying so. Opening another Mac's screen, or unlocking it, now brings you back to where you were.
+
 ## 0.1.32
 
 - Sign in on a Mac, and it joins the Macs already on your account by itself: one Pact, with jobs, questions and history in one place. There is nothing to press. Each Mac needs this version.

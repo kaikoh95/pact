@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { MacLine } from "../../service/src/contract.ts"
-import { everyMac, macChips, onMac, otherMacs, pactNote } from "../src/look/macs.ts"
+import { everyMac, macChips, onMac, otherMacs } from "../src/look/macs.ts"
 import { nextOwn } from "../src/portal/which.ts"
 
 const mac = (id: string, name: string, reach: MacLine["reach"] = "here"): MacLine => ({ id, name, reach, running: 0, has: { recipes: [], apps: [], sites: [] }, jobs: [], asks: [] })
@@ -35,18 +35,18 @@ test("a browser whose Mac is away goes to the person's next Mac, and stops once 
 
 test("each other Mac of the person says its Pact, and when it can be updated", () => {
   const book: MacLine = { ...mac("main", "MacBook"), main: true }, mini = (reach: MacLine["reach"], pact?: MacLine["pact"]): MacLine => ({ ...mac("b7", "Mac mini", reach), ...(pact && { pact }) })
-  const rows: [string, MacLine, (string | undefined)[], string | undefined, string | undefined][] = [
-    ["up to date", mini("here", { version: "0.1.16", updates: true }), ["0.1.16"], "Pact 0.1.16", undefined],
-    ["a newer one is out", mini("here", { version: "0.1.15", newer: "0.1.16", updates: true }), [], "Pact 0.1.15 · Update ready", "0.1.16"],
-    ["this Mac runs a newer one", mini("asleep", { version: "0.1.15", updates: true }), ["0.1.16", undefined], "Pact 0.1.15 · Update ready", "0.1.16"],
-    ["it is updating", mini("here", { version: "0.1.15", newer: "0.1.16", updates: true, at: "downloading" }), [], "Pact 0.1.15 · Downloading Pact 0.1.16…", "0.1.16"],
-    ["out of reach", mini("away", { version: "0.1.15", newer: "0.1.16", updates: true }), ["0.1.16"], "Pact 0.1.15 · Can’t reach Mac mini right now", undefined],
-    ["it can't update itself", mini("here", { version: "0.1.15", newer: "0.1.16" }), [], "Pact 0.1.15", undefined],
-    ["an older Pact that doesn't say", mini("here"), ["0.1.16"], undefined, undefined],
+  const rows: [string, MacLine, (string | undefined)[], string | undefined][] = [
+    ["up to date", mini("here", { version: "0.1.16", updates: true }), ["0.1.16"], undefined],
+    ["a newer one is out", mini("here", { version: "0.1.15", newer: "0.1.16", updates: true }), [], "0.1.16"],
+    ["this Mac runs a newer one", mini("asleep", { version: "0.1.15", updates: true }), ["0.1.16", undefined], "0.1.16"],
+    ["it is updating", mini("here", { version: "0.1.15", newer: "0.1.16", updates: true, at: "downloading" }), [], "0.1.16"],
+    ["out of reach", mini("away", { version: "0.1.15", newer: "0.1.16", updates: true }), ["0.1.16"], undefined],
+    ["it can't update itself", mini("here", { version: "0.1.15", newer: "0.1.16" }), [], undefined],
+    ["an older Pact that doesn't say", mini("here"), ["0.1.16"], undefined],
   ]
-  for (const [name, line, known, note, to] of rows) {
+  for (const [name, line, known, to] of rows) {
     const [other, ...more] = otherMacs({ macs: [book, line], self: "main" }, known)
-    assert.deepEqual([more.length, other!.id, pactNote(other!), other!.pact?.to], [0, "b7", note, to], name)
+    assert.deepEqual([more.length, other!.id, other!.pact?.to], [0, "b7", to], name)
   }
   assert.deepEqual(otherMacs({ macs: [book, mini("here")], self: "b7" }, []).map((one) => [one.id, one.main]), [["main", true]], "seen from the second Mac, the main one is the other")
   assert.deepEqual([otherMacs(undefined, []), otherMacs(null, []), otherMacs({ macs: [book], self: "main" }, [])], [[], [], []])

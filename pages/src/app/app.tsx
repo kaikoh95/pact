@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { hear, inApp, tell } from "../bridge.ts"
-import { send, useLine, useView } from "../line.ts"
+import { send, useLine, useNoMac, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { Logo } from "../look/logo.tsx"
 import { useNarrow } from "../look/narrow.ts"
 import { ThemeButton, useLook } from "../look/theme.tsx"
-import { ended } from "../look/words.ts"
+import { day, ended, time } from "../look/words.ts"
 import { CallKeeper } from "./call.tsx"
 import { Caught } from "./caught.tsx"
 import { Unseen, unseenIn } from "./circle-chat.tsx"
@@ -248,9 +248,10 @@ function Inside({ lost }: { lost: boolean }) {
   }, [])
   useEffect(() => tell({ at: path }), [path])
   const updating = useUpdating()
-  const gone = lost && (
+  const none = useNoMac()
+  const gone = (lost || none) && (
     <p className="away gel" role="status">
-      {updating ? `${UPDATING} This page comes back by itself.` : `${away() ? "Your Mac can’t be reached. What you see is old." : "Pact can’t be reached. What you see is as it was."} Trying again.`}
+      {none ? `Offline${none.at ? ` · ${day(none.at)}, ${time(none.at)}` : ""}` : updating ? `${UPDATING} This page comes back by itself.` : `${away() ? "Your Mac can’t be reached. What you see is old." : "Pact can’t be reached. What you see is as it was."} Trying again.`}
     </p>
   )
   if (me && me.setUp !== "done") {
@@ -266,7 +267,7 @@ function Inside({ lost }: { lost: boolean }) {
       <Home />
       <Rail path={path} />
       <main>
-        {!(lost && updating) && <ClosingAsk />}
+        {!none && !(lost && updating) && <ClosingAsk />}
         <CallKeeper />
         <Caught key={path}>{route(path)}</Caught>
       </main>

@@ -67,6 +67,8 @@ export type Way = {
   through?<T>(work: () => Promise<T>): Promise<T>
   /** In a browser that is paired with another Mac of the person as well: the way to go to that Mac itself. */
   direct?(meet: string): ((path: string) => void) | undefined
+  /** Only while this browser is at another Mac for its screen or its lock: the way back to the Mac it came from. */
+  back?(): (() => void) | undefined
   /** In a browser that came in by signing in: sign this browser out, and add a Mac to the account. */
   signOut?: (() => void) | undefined
   /** In a browser that isn't signed in. */
@@ -126,6 +128,7 @@ export const unkeep = (name: string) => void way.unkeep?.(name)
 export const through = <T>(work: () => Promise<T>) => way.through?.(work) ?? work()
 export const notices = () => way.notices
 export const direct = (meet: string) => way.direct?.(meet)
+export const backFromMac = () => way.back?.()
 const NONE: OwnMac[] = []
 export const ownMacs = () => way.own?.list() ?? NONE
 export const watchOwnMacs = (changed: () => void) => way.own?.watch(changed) ?? (() => {})

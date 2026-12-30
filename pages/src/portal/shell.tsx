@@ -8,7 +8,7 @@ import { App } from "../app/app.tsx"
 import { tellTheirs, type Theirs } from "../app/circle-news.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { RELEASE, VersionLine } from "../app/version.tsx"
-import { useSlow, useView } from "../line.ts"
+import { useSlow, useView, noMac, useNoMac } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Loading, Problem } from "../look/button.tsx"
 import { Logo } from "../look/logo.tsx"
@@ -18,6 +18,7 @@ import { nameOfThis } from "./name.ts"
 import { Second } from "./second.tsx"
 import { Friend } from "./friend.tsx"
 import { named, own, tellOwn } from "./own.ts"
+import { firstViews, forgetLast, keepLast, last } from "./last.ts"
 import { enter } from "./way.ts"
 import { nextOwn } from "./which.ts"
 
@@ -38,6 +39,8 @@ async function bringAll(): Promise<Paired[] | undefined> {
   return let_.filter((mac) => mac !== undefined)
 }
 
+/** Where in Pact this page is, without the portal's own path. */
+const inside = () => `/${location.pathname.slice(HOME.length)}`
 export const choose = (meet: string) => store(CHOSEN, meet)
 const all = async (): Promise<Paired[]> => [...(await kept()), ...(await keptAsFriend().catch(() => []))]
 
@@ -51,6 +54,22 @@ const stored = (key: string) => {
 const store = (key: string, value: string) => {
   try {
     localStorage.setItem(key, value)
+  } catch {
+  }
+}
+// Another Mac this browser is at only for its screen or its lock. The Mac it chose stays chosen.
+const VISIT = "pact.visit"
+const visit = (): { meet: string; from: string } | undefined => {
+  try {
+    return (JSON.parse(sessionStorage.getItem(VISIT) ?? "null") as { meet: string; from: string } | null) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+const setVisit = (to: { meet: string; from: string } | undefined) => {
+  try {
+    if (to) sessionStorage.setItem(VISIT, JSON.stringify(to))
+    else sessionStorage.removeItem(VISIT)
   } catch {
   }
 }
@@ -222,10 +241,15 @@ function Through({ mac, macs, more, removed, out, add }: { mac: Paired; macs: Pa
   account.macs = macs
   session ??= enter(mac, {
     own,
-    direct: (meet) => (account.macs.some((one) => isOwn(one) && one.meet === meet && one.meet !== mac.meet) ? (path) => (choose(meet), location.assign(HOME.replace(/\/$/, "") + path)) : undefined),
+    direct: (meet) => (account.macs.some((one) => isOwn(one) && one.meet === meet && one.meet !== mac.meet) ? (path) => (setVisit({ meet, from: location.pathname }), location.assign(HOME.replace(/\/$/, "") + path)) : undefined),
+    back: () => {
+      const from = visit()?.from
+      return from === undefined ? undefined : () => (setVisit(undefined), location.assign(from))
+    },
     ...(out ? { signOut: () => account.out?.() } : { signIn: start }),
   })
   const there = useSyncExternalStore(session.watch, session.there)
+  const offline = useNoMac()
   const seen = useRef(false)
   seen.current ||= there === "here"
   // Without a choice kept, a Mac that joins later could be the first of the list at the next visit.
@@ -246,21 +270,49 @@ function Through({ mac, macs, more, removed, out, add }: { mac: Paired; macs: Pa
     document.addEventListener("visibilitychange", look)
     return () => document.removeEventListener("visibilitychange", look)
   }, [])
-  // When the one this browser went to is away, it goes to the person's next Mac by itself.
+  // A Mac that is off is no reason to wait: the person's next Mac that is on takes its place by itself, and with none on
+  // the page opens all the same, with what this browser saw last.
   useEffect(() => {
-    if (there === "here") return setTried([])
-    if (seen.current || there !== "away" || mac.as || mac.known) return
-    const next = nextOwn(macs.filter(isOwn).map((one) => one.meet), mac.meet, tried())
-    if (!next) return
-    const timer = setTimeout(() => {
-      setTried([...tried(), mac.meet])
-      choose(next)
-      location.reload()
-    }, 4000)
-    return () => clearTimeout(timer)
+    if (!isOwn(mac)) return
+    if (there === "here") {
+      setTried([])
+      noMac(false)
+      return keepLast(mac.meet)
+    }
+    if (there !== "away" && there !== "gone") return
+    let over = false, timer: ReturnType<typeof setTimeout> | undefined
+    const look = async (): Promise<void> => {
+      const others = macs.filter((one) => isOwn(one) && one.meet !== mac.meet)
+      if (there === "away") {
+        await more().catch(() => {})
+        await tellOwn(others, onAccount).catch(() => {})
+      }
+      if (over) return
+      const on = there === "away" ? own.list().filter((one) => one.reach === "here").map((one) => one.meet) : []
+      const next = nextOwn(on, mac.meet, tried())
+      const hop = () => {
+        if (document.activeElement?.matches("input, textarea")) return void (timer = setTimeout(hop, 5000))
+        setTried([...tried(), mac.meet])
+        setVisit(undefined)
+        choose(next!)
+        location.assign(HOME.replace(/\/$/, "") + inside())
+      }
+      if (next) return seen.current ? void (timer = setTimeout(hop, 5000)) : hop()
+      const saw = last(), known = saw && macs.some((one) => one.meet === saw.meet)
+      const names = [mac, ...others].map((one) => ({ meet: one.meet, name: one.name ?? "Your Mac" }))
+      noMac(true, known ? saw : { at: 0, views: firstViews(names) })
+      // Each was tried by now. One that is back on is gone to at once.
+      setTried([])
+      timer = setTimeout(() => void look(), 5000)
+    }
+    void look()
+    return () => {
+      over = true
+      clearTimeout(timer)
+    }
   }, [there])
   useEffect(() => {
-    if (there === "removed" && !mac.known) void forget(mac.meet).then(removed)
+    if (there === "removed" && !mac.known) void forget(mac.meet).then(() => (forgetLast(), removed()))
   }, [there])
   if (there === "removed" && mac.known) {
     const mine = macs.find((one) => !one.as) ?? macs.find((one) => !one.known)
@@ -295,8 +347,8 @@ function Through({ mac, macs, more, removed, out, add }: { mac: Paired; macs: Pa
   }
   if (there === "removed") return null
   const theirs = mac.as ? `${mac.of}’s Mac` : "Your Mac"
-  if (!seen.current) {
-    if (there === "away") {
+  if (!seen.current && !offline) {
+    if (there === "away" && !isOwn(mac)) {
       return (
         <Alone title={mac.as ? `${mac.of}’s Mac is away` : "Your Mac is away"}>
           <p>Check that it is on and online. This page carries on by itself.</p>
@@ -574,7 +626,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     )
   }
   if (!macs || account === undefined) return <Loading />
-  const out = () => void signOut().finally(() => location.assign(HOME))
+  const out = () => void signOut().finally(() => (forgetLast(), location.assign(HOME)))
   if (account && add) return <AddMac back={() => setAdd(false)} />
   if (account && !looked && (added || !macs.length)) {
     return (
@@ -588,7 +640,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
     return <NoMac why={why} look={() => look()} add={() => setAdd(true)} out={out} />
   }
   // Kept while the page is open: a Mac that joins the list must not take the place of the one it talks to.
-  const mac = macs.find((one) => idOf(one) === (at.current ?? stored(CHOSEN))) ?? macs.find((one) => !one.known) ?? macs[0]!
+  const mac = macs.find((one) => idOf(one) === (at.current ?? visit()?.meet ?? stored(CHOSEN))) ?? macs.find((one) => !one.known) ?? macs[0]!
   at.current = idOf(mac)
   // A browser that came in by signing in and was removed at the Mac is signed out here too, so that it doesn't walk back in by itself.
   const removed = () => void (mac.account ? signOut().catch(() => {}) : Promise.resolve()).then(() => setGone(mac.as === "friend" ? "visit" : "mine"))

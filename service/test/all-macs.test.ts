@@ -110,7 +110,7 @@ test("a command about a job of another Mac goes to that Mac, with the id it has 
 test("only a job and History are shown to another Mac", () => {
   const rows: [string, boolean][] = [
     ["job/j1", true], ["history/20", true], ["history/20/gym", true], ["history/0", false], ["job/mini@j1", false], ["job/a/b", false],
-    ["now", false], ["limits", false], ["browsers", false], ["recipe/r1", false], ["circles", false], ["chat/c", false], ["second", false],
+    ["machine", true], ["machine/x", false], ["now", false], ["limits", false], ["browsers", false], ["recipe/r1", false], ["circles", false], ["chat/c", false], ["second", false],
   ]
   for (const [name, want] of rows) assert.equal(relayed(name), want, name)
 })
@@ -167,14 +167,14 @@ function twoMacs() {
   const state = { line: true, bookJobs: [job("b1", 10)], miniJobs: [job("m1", 20)], miniLocked: false }
   const mainWatches = new Map<string, (value: unknown) => void>()
   const whole = (id: string, name: string): Job => ({ ...job(id, 1), title: name, wish: "w", ai: "", control: "pact", plan: [], steps: [], chat: [], questions: [], recordings: [], why: [], labels: { allowed: "enforced", happened: "claimed" }, proof: { entries: 0, ok: true } })
-  const book = openAllMacs({
+  const book = openAllMacs({ live: () => () => {},
     later, main: () => true, mainName: () => undefined, card: () => card("MacBook", { jobs: state.bookJobs }),
     own: name => (name === "now" ? { jobs: state.bookJobs, asks: [] } : name.startsWith("job/") ? whole(name.slice(4), "on the MacBook") : { jobs: [job("bh", 5, { state: "done" })], total: 1 }),
     run: async (what, details) => { ran.push(["MacBook", what, details]); return what === "ask" ? { job: "b2" } : null },
     toMain: { here: () => false, ask: () => Promise.reject(new Error("no main")), watch: () => () => {} },
     changed: name => { changes.push(name); tell() },
   })
-  const mini = openAllMacs({
+  const mini = openAllMacs({ live: () => () => {},
     later, main: () => false, mainName: () => "MacBook", card: () => card("Mac mini", { jobs: state.miniJobs, locked: state.miniLocked }),
     own: name => (name === "now" ? { jobs: state.miniJobs, asks: [] } : name.startsWith("job/") ? whole(name.slice(4), "on the Mac mini") : { jobs: [job("mh", 7, { state: "done" })], total: 2 }),
     run: async (what, details) => {

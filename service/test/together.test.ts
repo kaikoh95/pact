@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { joinsNow, type About } from "../src/together.ts"
+import { joinsNow, mayTake, type About } from "../src/together.ts"
 
 const mac = (meet: string, since: number, as: About["as"] = "alone", chosen?: number) => ({ meet, about: { since, as, ...(chosen !== undefined && { chosen }) } })
 
@@ -17,4 +17,11 @@ test("the first Mac on the account takes the others in, unless its person chose 
     assert.deepEqual(joinsNow(self, all.filter(one => one !== self), skip), want[self.meet], `${name}: ${self.meet}`)
   }
   assert.deepEqual(joinsNow(mac("new", 2), [{ meet: "older Pact" }]), [], "one that doesn't say is waited for")
+})
+
+test("a Mac only joins one that comes before it, so no two are each other's main one", () => {
+  const one = (meet: string, since: number, chosen?: number) => ({ meet, about: { since, as: "alone" as const, ...(chosen !== undefined && { chosen }) } })
+  const macs = [one("a", 1), one("b", 2), one("c", 2), one("d", 9, 50), one("e", 3, 40)]
+  for (const x of macs) for (const y of macs) if (x !== y) assert.notEqual(mayTake(x, y), mayTake(y, x), `${x.meet} ${y.meet}`)
+  assert.deepEqual([mayTake(macs[0], macs[1]!), mayTake(macs[3], macs[0]!), mayTake(macs[4], macs[3]!), mayTake({ meet: "x" }, macs[1]!), mayTake(undefined, macs[1]!)], [true, true, false, false, false])
 })

@@ -8,7 +8,7 @@ import { dirname, extname, join } from "node:path"
 import { createInterface } from "node:readline"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
-import type { Browser, Commands, MacCard, MacPact, Machine, Views as Seen } from "./contract.ts"
+import type { Browser, Commands, MacCard, MacDisplay, MacPact, Machine, Views as Seen } from "./contract.ts"
 import type { Limits } from "../../engine/src/types.ts"
 import { openAis } from "./ais.ts"
 import { aiName } from "./ai-name.ts"
@@ -76,7 +76,7 @@ import { openMemberHands } from "./member-hands.ts"
 import { clean, privateNames } from "./private-fields.ts"
 import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
-import { farGot, farIn, farOf, hasOf, needsOf, openAllMacs, PASSED, pickMac } from "./all-macs.ts"
+import { farGot, farIn, farOf, hasOf, needsOf, openAllMacs, mayPass, ofCard, PASSED, pickMac } from "./all-macs.ts"
 import { NOT_A_MAC, NOT_YOURS, openOwnMacs, updateAsker } from "./own-macs.ts"
 import { socketFrom } from "./mesh.ts"
 import { openTill } from "./till.ts"
@@ -325,6 +325,7 @@ export async function start(o: {
       if (!update) throw new Sorry("This Mac can't update Pact by itself. Download the newer Pact and open it.")
       return update.handler(details, from)
     }
+    let onOther: (details: Commands["onOther"][0]) => Promise<unknown> = async () => { throw new Sorry("Pact is still starting. Try again.") }
     let updateOn: (details: Commands["update"][0], from?: string) => Promise<void> = async () => { throw new Sorry("Pact is still starting. Try again.") }
     views.provide("update", () => update?.view() ?? { lines: [] })
     if (update) {
@@ -356,6 +357,7 @@ export async function start(o: {
       friends,
       known: { list: () => store.list("friend"), put: one => store.put("friend", one.id, one), remove: id => store.remove("friend", id), newId, circle: (circle, member) => circleOf(circle, member), invites: { list: () => store.list("invited"), put: one => store.put("invited", one.id, one), remove: id => store.remove("invited", id) } },
       home, at: o.portal, now, later, views, hands,
+      newest: async () => (await newer?.ask(), newer?.newer() ?? pack.version),
       together: {
         get: () => store.get("together", "together") ?? { id: "together" }, put: value => store.put("together", "together", value),
         setUp: () => record.entries(record.own)[0]?.at ?? now(), whole: macs.whole,
@@ -455,12 +457,15 @@ export async function start(o: {
     const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => shared.close())
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
+    const displayNow = (): MacDisplay => {
+      const chosen = store.get("settings", "settings")?.displayOn
+      const promises = chosen === undefined && store.list("promise").some(promise => !promise.ended && !promise.paused)
+      return { on: chosen === true || promises, ...(promises && { promises }) }
+    }
     let stays = false, lit = ""
     const stay = (again = false) => {
       const on = shared.list().some(room => room.circle !== PRACTICE) && shared.keepsOne()
-      const chosen = store.get("settings", "settings")?.displayOn
-      const mains = chosen === undefined && store.list("promise").some(promise => !promise.ended && !promise.paused)
-      const display = chosen === true || mains, asked = `${display} ${mains}`
+      const { on: display, promises: mains = false } = displayNow(), asked = `${display} ${mains}`
       if (on === stays && asked === lit && !again) return
       stays = on
       lit = asked
@@ -732,6 +737,7 @@ export async function start(o: {
       async macTells() { throw new Sorry(NOT_A_MAC) },
       async newer() { newer?.opened() },
       update: details => updateOn(details),
+      onOther: details => onOther(details),
       async tryRoom() {
         const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
         if (on) return { circle: PRACTICE, room: on.id }
@@ -792,7 +798,7 @@ export async function start(o: {
       const now = kept.now()
       return {
         name: macName(), awake: jobs.awake(), locked: jobs.locked(), hands: hands.here, has: hasOf(store.list("recipe")),
-        ...(opened.meet() !== undefined && { meet: opened.meet()! }), pact: pactOf(), jobs: now.jobs, asks: now.asks,
+        ...(opened.meet() !== undefined && { meet: opened.meet()! }), pact: pactOf(), display: displayNow(), ...(settings.login() !== undefined && { login: settings.login()! }), jobs: now.jobs, asks: now.asks,
       }
     }
     const pactOf = (): MacPact => {
@@ -801,7 +807,7 @@ export async function start(o: {
     }
     const everywhere = allMacs = openAllMacs({
       later, main: () => !macs.toMain(), mainName: () => store.get("main", "main")?.name, card,
-      own: name => name === "now" ? kept.now() : name.startsWith("job/") ? kept.job(name.slice("job/".length)) : kept.history(name),
+      own: name => name === "machine" ? measured : name === "now" ? kept.now() : name.startsWith("job/") ? kept.job(name.slice("job/".length)) : kept.history(name),
       // What another Mac of the person passes on is done as this Mac's own window would do it, except a yes or no that
       // must be signed: that is signed by the device it was pressed on, and no other Mac can stand in for it.
       async run(what, { mac: _, ...details }) {
@@ -811,19 +817,25 @@ export async function start(o: {
         if (what === "answer" && (store.get("question", String(details.question)) as { kind?: string } | undefined)?.kind === "yes") {
           throw new Sorry(`Answer this on ${macName()}, or in a browser paired with it. A yes or no like this is signed where it is pressed.`)
         }
+        // It ends the line this was asked over, so the answer goes first.
+        if (what === "mac") return void later(200, () => void command(details).catch(() => {}))
         return command(details)
       },
+      live: (name, changed) => name === "machine" ? views.watch("machine", 0, changed) : () => {},
       toMain: { here: macs.here, ask: (what, details) => macs.ask(what, details), watch: macs.watch },
       changed: name => views.changed(name),
     })
     closing.push(macs.watch("myMacs", view => everywhere.heardMacs(view)), macs.watch("forMac", slice => everywhere.heardForMac(slice)))
-    closing.push(store.onChange(kind => { if (kind === "job" || kind === "question" || kind === "recipe" || kind === "step" || kind === "message") stirMacs() }), record.onWrite(stirMacs))
+    closing.push(store.onChange(kind => { if (kind === "job" || kind === "question" || kind === "recipe" || kind === "step" || kind === "message" || kind === "settings" || kind === "promise") stirMacs() }), record.onWrite(stirMacs))
     closing.push(hands.onTold(told => { if (told.told === "awake") stirMacs() }), hands.onHere(stirMacs), jobs.onLocked(stirMacs))
     views.provide("myMacs", everywhere.views.myMacs)
     views.provide("allNow", everywhere.views.allNow)
     views.provide("allHistory/", everywhere.views.allHistory, everywhere.views.liveHistory)
     views.provide("job/", name => farOf(name.slice("job/".length)) ? everywhere.views.job(name) : kept.job(name.slice("job/".length)), everywhere.views.liveJob)
     views.provide("at/", everywhere.views.at, everywhere.views.liveAt)
+    views.provide("macMachine/", everywhere.views.machine, everywhere.views.liveMachine)
+    closing.push(everywhere.close)
+    closing.push(views.watch("me", 0, stirMacs)) // whether Pact opens at login is on this Mac's card
     views.provide("forMac", everywhere.views.forMac)
 
     // Pact picks the Mac for a new ask, unless the person named one for it. What follows another job, or is for a
@@ -842,6 +854,10 @@ export async function start(o: {
       if (mac === undefined || mac === everywhere.self()) return updateHere(details, from)
       if (typeof mac !== "string") throw new Sorry("Pact didn't understand that.")
       return everywhere.pass<void>(mac, "update", details)
+    }
+    onOther = async ({ mac, do: what, with: details }) => {
+      if (typeof mac !== "string" || !ofCard(what) || !mayPass(what, details)) throw new Sorry("Pact didn't understand that.")
+      return everywhere.pass(mac, what, details)
     }
     promiseOn = async ({ mac, ...details }) => {
       if (mac === undefined || mac === everywhere.self() || details.see) return base.promise!(details)

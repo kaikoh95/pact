@@ -573,6 +573,7 @@ html:has(dialog:modal) { overflow: hidden }
 .rail-version { position: absolute; left: calc(50% + 4px); translate: -50%; color: var(--soft); text-decoration: none; white-space: nowrap }
 .rail-version i { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--on-warm); vertical-align: 1px }
 @media (min-width: 62em) { .version.no-rail, .version .no-rail { display: none } }
+ul.version { display: grid; gap: 4px; list-style: none; padding: 0 }
 .past-updates { margin-top: 12px }
 .past-updates ul { display: flex; flex-direction: column; gap: 6px; list-style: none; padding: 0 }
 .past-updates li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px }
@@ -651,7 +652,8 @@ label.choice { cursor: pointer }
 .page .quit { align-items: flex-start }
 @media (max-width: 40em) { .kept.browser .btn { grid-column: 2 / -1; justify-self: start } }
 .kept > .display-on, .kept > .display-on ~ .problem { grid-column: 1 / -1 }
-.kept .display-on .btn { flex: none; grid-column: auto }
+.kept .display-on .btn, .machine-more .display-on .btn { flex: none; grid-column: auto }
+.machine-more > .display-on { flex: none; margin-bottom: -12px }
 .pair-ask { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; text-align: center }
 .qr { display: block; width: min(100%, 16rem); height: auto; margin: 0 auto; border-radius: 12px }
 

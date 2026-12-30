@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
-import { send, useView } from "../line.ts"
+import { send, useNoMac, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem, Switch } from "../look/button.tsx"
 import { Drop } from "../look/menu.tsx"
@@ -234,6 +234,7 @@ export function TaskField({ task, label, side, onEnter }: { task: TaskBox; label
 
 export function AskBox({ task, wish, change, held }: Props) {
   const { busy, why, run, say } = useAction()
+  const none = useNoMac()
   const currency = useView("me")?.currency ?? ""
   const form = useRef<HTMLFormElement>(null)
   const chips = macChips(useView("myMacs")?.macs)
@@ -282,11 +283,12 @@ export function AskBox({ task, wish, change, held }: Props) {
           <Options wish={wish} change={change} say={say} />
         </Drop>
         <CallButton />
-        <Button submit look="go" busy={busy} className="task-go">
+        <Button submit look="go" busy={busy} aria-disabled={!!none} className="task-go">
           {promise ? "Promise" : "Start"}
         </Button>
       </div>
-      {chips.length > 0 && (
+      {none && <p className="note" role="status">No Mac of yours is online, so nothing can start. Turn one on and open Pact there.</p>}
+      {chips.length > 0 && !none && (
         <div className="task-macs" role="radiogroup" aria-label="Which Mac does this">
           <button type="button" role="radio" className="task-chip" aria-checked={mac === undefined} onClick={() => setNamed(undefined)}>
             Pact picks

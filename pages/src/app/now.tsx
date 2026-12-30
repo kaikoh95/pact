@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { asks } from "../../../engine/src/asks.ts"
 import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine, On } from "../../../service/src/contract.ts"
-import { send, useView } from "../line.ts"
+import { send, useNoMac, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { NoticesOffer } from "./notices.tsx"
 import { OPENS_ON_MAC } from "./settings.tsx"
@@ -31,7 +31,8 @@ import { PairPhoneRow } from "./browsers.tsx"
 function Notices() {
   const me = useView("me")
   const ais = useView("ais")
-  if (!me) return null
+  const none = useNoMac()
+  if (!me || none) return null
   const off = (["see", "click"] as const).filter((which) => !me.switches[which])
   return (
     <>

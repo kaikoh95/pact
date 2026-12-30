@@ -9,8 +9,8 @@ import { TOGETHER } from "./sound.ts"
 import { Sorry, type Handlers, type Wire } from "./line.ts"
 import { openPortal, type Visit } from "./portal.ts"
 import { openAccount } from "./account.ts"
-import { bring } from "./bring.ts"
-import { joinsNow, type Together } from "./together.ts"
+import { visit } from "./visit.ts"
+import { joinsNow, mayTake, type Together } from "./together.ts"
 import { socketFrom } from "./mesh.ts"
 import { newSigning } from "../../sealed/src/sign.ts"
 import { portalPages } from "./portal-address.ts"
@@ -75,6 +75,8 @@ export function openBrowsers(o: {
   later?(ms: number, done: () => void): () => void
   openDoor?(): void
   /** setUp: when this Pact was first set up. whole: every Mac that was missing is joined again. */
+  /** The newest release, looked up now. A Mac that is asked to update takes only the newest. */
+  newest?(): Promise<string>
   together?: { get(): Together; put(value: Together): void; setUp(): number; whole(): void }
   mine: {
     person: string
@@ -200,7 +202,7 @@ export function openBrowsers(o: {
   const isSecond = () => (o.views.value("macs") as Seen["macs"] | undefined)?.role === "other"
   // One that took a Mac off it stays a main Mac: the Mac it took off may be the first on the account, and must not lead it.
   const stateNow = () => isSecond() ? "second" as const : o.together?.get().skip?.length || portal.list().some(one => one.what === "mine" && one.mac) ? "main" as const : o.together?.get().off ? "off" as const : "alone" as const
-  let bringing = false, settling: (() => void) | undefined, due = Infinity, notBefore = 0
+  let bringing = false, settling: (() => void) | undefined, due = Infinity, notBefore = 0, failed = 0
   // Not at once, so that every Mac on the account is heard first.
   const soon = (ms = JOIN_AFTER) => {
     if (closed || !o.together || o.now() + ms >= due) return
@@ -209,10 +211,16 @@ export function openBrowsers(o: {
     settling = later(ms, () => {
       due = Infinity
       void together().catch(() => {
-        notBefore = o.now() + JOIN_AGAIN
-        soon(JOIN_AGAIN)
+        // Most often a Mac is between two main Macs and free in a moment. One that stays closed is asked less and less.
+        const wait = Math.min(JOIN_AGAIN, JOIN_AFTER * 2 ** failed++)
+        notBefore = o.now() + wait
+        soon(wait)
       })
     })
+  }
+  const selfNow = () => {
+    const chosen = o.together!.get().chosen
+    return { meet: portal.own().meet, about: { since: account.since() ?? o.together!.setUp(), as: stateNow(), ...chosen !== undefined && { chosen } } }
   }
   async function together() {
     const kept = o.together!.get(), meets = { ...kept.meets }
@@ -220,20 +228,30 @@ export function openBrowsers(o: {
     for (const one of (o.views.value("myMacs") as Seen["myMacs"] | undefined)?.macs ?? []) if (one.meet !== undefined && portal.list().some(paired => paired.id === one.id)) meets[one.id] = one.meet
     if (JSON.stringify(meets) !== JSON.stringify(kept.meets ?? {})) o.together!.put({ ...kept, meets })
     account.tell()
-    if (bringing || o.now() < notBefore) return
-    const others = account.others(), self = { meet: portal.own().meet, about: { since: account.since() ?? o.together!.setUp(), as: stateNow(), ...kept.chosen !== undefined && { chosen: kept.chosen } } }
-    for (const meet of joinsNow(self, others, kept.skip)) await take(meet)
+    if (bringing || o.now() < notBefore) return soon(Math.max(JOIN_AFTER, notBefore - o.now()))
+    const others = account.others(), self = selfNow()
+    let why: unknown
+    for (const meet of joinsNow(self, others, kept.skip)) await take(meet).catch((error: unknown) => { why = error })
+    if (why) throw why
+    failed = 0
+  }
+  async function visitMac(meet: string, asks: (name: string) => Parameters<typeof visit>[1]["asks"]) {
+    const me = newKeys(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), as = `${(o.mine.macName?.() ?? "Mac").slice(0, 60)}, joining`
+    const mac = await account.enter(meet, { print: printOf(pass), key: b64(me.public), sign: newSigning().key, name: as })
+    if (!mac) throw new Sorry("Pact can't reach that Mac right now. Check that it is on and Pact is open there, then try again.")
+    await visit({ paired: { at, meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) } }, as, name: mac.name }, { socket: socketFrom(at), later, asks: asks(mac.name) })
   }
   async function take(meet: string) {
     if (bringing) throw new Sorry("Another Mac is joining now. Try again in a moment.")
     bringing = true
     try {
-      const me = newKeys(), pass = b64(crypto.getRandomValues(new Uint8Array(32))), as = `${(o.mine.macName?.() ?? "Mac").slice(0, 60)}, joining`
+      // It says itself whether it has second Macs. One that is listed there though it has none is the Mac that was its main or its second before.
       const alone = account.others().find(one => one.meet === meet)?.about?.as === "alone"
-      const mac = await account.enter(meet, { print: printOf(pass), key: b64(me.public), sign: newSigning().key, name: as })
-      if (!mac) throw new Sorry("Pact can't reach that Mac right now. Check that it is on and Pact is open there, then try again.")
-      await bring({ paired: { at, meet, mac: mac.line, pass, me: { secret: b64(me.secret), public: b64(me.public) } }, as, name: mac.name },
-        { socket: socketFrom(at), later, alone, code: async () => (await code({ what: "mine", home: true })).code })
+      await visitMac(meet, name => async (ask, list) => {
+        if (!alone && list.some(one => one.mac)) throw new Sorry(`${name} has second Macs of its own. Join from there, or take them off it first.`)
+        // The code carries no words to compare: both Macs are on one account, and each asked the sign-in server that itself.
+        await ask("mac", { join: (await code({ what: "mine", home: true })).code, ...o.together && { by: selfNow() } })
+      })
       const kept = o.together?.get(), earlier = Object.entries(kept?.meets ?? {}).filter(([, one]) => one === meet).map(([id]) => id)
       if (earlier.length) o.together!.put({ ...kept!, meets: Object.fromEntries(Object.entries(kept!.meets!).filter(([, one]) => one !== meet)) })
       for (const id of earlier) if (portal.list().some(one => one.id === id && one.mac && !one.here)) portal.end(id)
@@ -355,7 +373,11 @@ export function openBrowsers(o: {
       }
       const { mac, voice } = o.mine
       if (mac) own.mac = async details => {
+        const by = "join" in details && o.together ? details.by : undefined
+        if (by !== undefined && !mayTake(by, selfNow())) throw new Sorry("This Mac comes before that one on the account.")
         const got = await mac(details)
+        // Its own second Macs are let go, and join the same main Mac by themselves.
+        if (by !== undefined) later(1000, () => { if (isSecond()) for (const one of portal.list()) if (one.what === "mine" && one.mac) portal.end(one.id) })
         if ("join" in details) o.mine.wider?.("mac", who.id)
         // The person made the asking Mac the main one: the Macs of this one are free to join it, and so is this one.
         if ("both" in details && details.picked && who.mac && o.together && !isSecond()) later(1000, () => { for (const one of portal.list()) if (one.what === "mine" && one.mac) portal.end(one.id) })
@@ -538,12 +560,20 @@ export function openBrowsers(o: {
   }
   const handlers: Partial<Handlers> = {
     account: details => account.ask(details, true),
+    async updateMac(details) {
+      const meet = Object(details).meet as unknown
+      if (typeof meet !== "string") throw new Sorry(NOT_UNDERSTOOD)
+      if (!o.newest) throw new Sorry("Pact can't tell the newest version here. Update that Mac in its own Settings.")
+      const to = await o.newest()
+      await visitMac(meet, () => ask => ask("update", { to }))
+    },
     async bringMac(details) {
       const meet = Object(details).meet as unknown
       if (typeof meet !== "string") throw new Sorry(NOT_UNDERSTOOD)
       if ((o.views.value("macs") as Seen["macs"] | undefined)?.role === "other") throw new Sorry("This Mac is a second one. Do that on your main Mac.")
       const kept = o.together?.get()
-      if (kept?.skip?.includes(meet)) o.together!.put({ ...kept, skip: kept.skip.filter(one => one !== meet) })
+      // Its person has this Mac take the other one in, so this one is the main one of the two.
+      if (kept) o.together!.put({ ...kept, chosen: o.now(), ...kept.skip && { skip: kept.skip.filter(one => one !== meet) } })
       await take(meet)
     },
     async invitePeople(details) {

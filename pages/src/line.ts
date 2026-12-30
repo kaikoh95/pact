@@ -7,6 +7,7 @@ export type Line = "open" | "coming back" | "shut out"
 
 const WAITS = [0, 1000, 2000, 5000, 15000]
 const NOT_SENT = "Pact can’t be reached just now, so nothing was sent."
+const OFFLINE = "No Mac of yours is online, so nothing was sent. Turn one on and open Pact there."
 const NOT_ANSWERED = "The line dropped before Pact answered. Check what happened before you try again."
 const KEY = "pact.key"
 const SLOW = 5000
@@ -26,6 +27,36 @@ const pending = new Map<number, { message: string; sent: boolean; late?: boolean
 const listeners = new Set<() => void>()
 const pictures = new Set<(piece: Uint8Array, over: Over) => void>()
 const sounds = new Set<(packet: Uint8Array) => void>()
+
+/** What this browser saw last, for while no Mac of the person can be reached. */
+let before: { at: number; views: Record<string, unknown> } | undefined
+let unreached = false
+const offline = new WeakMap<object, unknown>()
+
+function shown(name: string): unknown {
+  const data = views.has(name) ? views.get(name)!.data : unreached ? before?.views[name] : undefined
+  if (!unreached || typeof data !== "object" || data === null || (name !== "myMacs" && name !== "account")) return data
+  if (!offline.has(data)) {
+    const macs = (data as { macs?: object[] }).macs
+    offline.set(data, { ...data, ...(macs && { macs: name === "account" ? [] : macs.map((mac) => ({ ...mac, reach: "away", locked: undefined })) }) })
+  }
+  return offline.get(data)
+}
+
+/** saw: what to show for what no Mac says now. */
+export function noMac(on: boolean, saw?: typeof before) {
+  if (saw) before = saw
+  if (on === unreached) return
+  unreached = on
+  if (!on) now()
+  changed()
+}
+export const useNoMac = (): { at?: number } | undefined => {
+  const on = useSyncExternalStore(subscribe, () => unreached)
+  return on ? { ...(before && { at: before.at }) } : undefined
+}
+export const seenNow = (keep: (name: string) => boolean): Record<string, unknown> => Object.fromEntries([...views].filter(([name, one]) => keep(name) && one.data != null).map(([name, one]) => [name, one.data]))
+export const onSeen = (listener: () => void) => subscribe(listener)
 
 const changed = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => {
@@ -181,7 +212,7 @@ function want(names: string[]) {
 
 export function useView<K extends keyof Views>(name: K | undefined): Views[K] | null | undefined {
   useEffect(() => (name === undefined ? undefined : want([name as string])), [name])
-  return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : views.get(name as string)?.data)) as Views[K] | null | undefined
+  return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : shown(name as string))) as Views[K] | null | undefined
 }
 
 export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | undefined)[] {
@@ -189,7 +220,7 @@ export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | 
   useEffect(() => (all ? want(all.split("\n")) : undefined), [all])
   const last = useRef<unknown[]>([])
   return useSyncExternalStore(subscribe, () => {
-    const next = names.map((name) => views.get(name as string)?.data)
+    const next = names.map((name) => shown(name as string))
     if (next.length !== last.current.length || next.some((data, i) => data !== last.current[i])) last.current = next
     return last.current
   }) as (Views[K] | null | undefined)[]
@@ -198,6 +229,7 @@ export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | 
 export function send<K extends keyof Commands>(command: K, details: Commands[K][0]): Promise<Commands[K][1]> {
   start()
   return new Promise((resolve, reject) => {
+    if (unreached) return reject(new Error(OFFLINE))
     if (state !== "open") return reject(new Error(NOT_SENT))
     const id = ++last
     const sending = { message: JSON.stringify({ id, do: command, with: details }), sent: welcomed, resolve: resolve as (got: unknown) => void, reject }

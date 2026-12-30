@@ -1,6 +1,8 @@
+import { useNoMac } from "../line.ts"
 import type { ReactNode } from "react"
 
 export function Skeleton({ children }: { children: ReactNode }) {
+  if (useNoMac()) return <p className="note">This shows when a Mac of yours is online.</p>
   return (
     <div className="skeleton" role="status">
       <span className="hidden">Loading</span>

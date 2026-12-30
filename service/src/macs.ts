@@ -73,7 +73,7 @@ export function windowOn(line: Pick<Sealed, "send">, o: { limits?(all: Limits): 
       if (!asked) return
       waiting.delete(told.id!)
       if (told.ok) asked.done(told.got)
-      else asked.fail(new Error(typeof told.why === "string" ? told.why : "The main Mac said no."))
+      else asked.fail(new Sorry(typeof told.why === "string" ? told.why : "The main Mac said no."))
     },
     close() {
       for (const asked of waiting.values()) asked.fail(new Error("The line to the main Mac is gone."))

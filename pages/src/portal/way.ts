@@ -25,7 +25,7 @@ type CircleKeys = Record<string, Signing & { told?: true }>
 type Kept = Paired & { circles?: CircleKeys }
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
 
-export function enter(mac: Paired, browser: Pick<Way, "direct" | "signOut" | "signIn" | "own"> = {}): { there(): There; watch(changed: () => void): () => void } {
+export function enter(mac: Paired, browser: Pick<Way, "direct" | "back" | "signOut" | "signIn" | "own"> = {}): { there(): There; watch(changed: () => void): () => void } {
   let there: There = "looking"
   let line: Sealed | undefined
   let wire: Wire | undefined

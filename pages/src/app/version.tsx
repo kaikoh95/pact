@@ -1,12 +1,12 @@
 // A Mac from before it could update itself doesn't say `updates` in the view "me", which is how the page tells.
 import { useEffect, useState } from "react"
 import { older, versionNews } from "../../../service/src/newer.ts"
-import { away, direct } from "../wire.ts"
+import { away } from "../wire.ts"
 import { send, useView } from "../line.ts"
 import { Act, Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { useEveryMac } from "./every-mac.ts"
-import { otherMacs, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
+import { apart, otherMacs, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
 import { cut, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { go, Link } from "./router.tsx"
@@ -79,13 +79,7 @@ function UpdateCard({ to, onClose }: { to: string; onClose: () => void }) {
 export function MacUpdate({ id, onClose }: { id: string; onClose: () => void }) {
   const macs = useView("myMacs")
   const mac = useOtherMacs().find((one) => one.id === id)
-  // A browser that is paired with that Mac goes to it: there its own key says the yes.
-  const hop = mac && mac.reach !== "away" && mac.meet !== undefined ? direct(mac.meet) : undefined
-  const there = !!hop
-  useEffect(() => {
-    if (there) hop!(UPDATE)
-  }, [there])
-  if (!macs || there) return null
+  if (!macs) return null
   const name = cut(mac?.name ?? "That Mac"), pact = mac?.pact, to = pact?.to
   const later = () => {
     if (pact?.at || pact?.said) void send("update", { later: true, mac: id }).catch(() => {})
@@ -123,54 +117,58 @@ export function MacUpdate({ id, onClose }: { id: string; onClose: () => void }) 
   )
 }
 
+/** One line for the portal and one for each Mac, with Update where one is behind. What was updated before is under Past updates. */
 export function Versions({ open = false }: { open?: boolean }) {
-  const { mac, newer, news, to } = useVersionNews()
+  const me = useView("me")
+  const { newer, news, to } = useVersionNews()
   const update = useView("update")
+  const others = useOtherMacs()
+  const account = useView("account")?.macs
   useEffect(() => void send("newer", {}).catch(() => {}), [])
-  const here = away() ? <>This page {VERSION}{mac && ` · Your Mac ${mac}`}</> : <>Pact {VERSION}</>
-  const last = update?.lines[0]
-  const outcome = update?.said ? <span role="alert">{update.said}</span> : last && !update?.at ? <>{last.words.replace(/\.$/, "")} · {day(last.at)}</> : undefined
-  if (news) {
-    return (
-      <>
-        <p className="note small version" role="status">
-          {news === "newer" ? `A newer Pact is out: ${newer}.` : `Your Mac has an older Pact: ${mac}.${to ? "" : " Update it to match."}`}{" "}
-          {to ? (
-            <Link className="link" to={UPDATE}>
-              {update?.at ? UPDATE_STEPS[update.at](to) : "Update"}
-            </Link>
-          ) : (
-            <a className="link" href={RELEASE} target="_blank" rel="noreferrer">
-              {news === "newer" ? "Download it" : "Download Pact for Mac"}
-            </a>
-          )}
-          {outcome && (
-            <>
-              <br />
-              {outcome}
-            </>
-          )}
-          <br />
-          {news === "newer" ? here : <>This page {VERSION}</>}
-        </p>
-        {open && to && <UpdateCard to={to} onClose={() => go("/settings", true)} />}
-      </>
-    )
-  }
+  const mine = me?.you === "mine" ? me.mac : undefined
+  const version = away() ? mine?.version : VERSION
   return (
-    <p className={(away() && mac) || outcome ? "note small version" : "note small version no-rail"}>
-      {outcome ? (
-        <>
-          <span className={away() && mac ? undefined : "no-rail"}>
-            {here}
-            <br />
-          </span>
-          {outcome}
-        </>
-      ) : (
-        here
-      )}
-    </p>
+    <>
+      <ul className={away() || others.length || news ? "note small version" : "note small version no-rail"} aria-label="Versions">
+        {away() && <li>Portal {VERSION}</li>}
+        {version && (
+          <li>
+            {others.length || away() ? (mine?.name ?? "Your Mac") : "Pact"} {version}
+            {news && " · "}
+            {news &&
+              (to ? (
+                <Link className="link" to={UPDATE}>
+                  {update?.at ? UPDATE_STEPS[update.at](to) : `Update to ${to}`}
+                </Link>
+              ) : (
+                <a className="link" href={RELEASE} target="_blank" rel="noreferrer">
+                  Download {newer ?? VERSION}
+                </a>
+              ))}
+            {update?.said && <span role="alert"> {update.said}</span>}
+          </li>
+        )}
+        {others.map((mac) => {
+          const old = apart(mac) && account?.some((one) => one.meet === mac.meet && one.older)
+          if (!mac.pact && !old) return null
+          return (
+            <li key={mac.id}>
+              {mac.name} {mac.pact?.version ?? "has an older Pact"}
+              {mac.pact?.away && " · Offline"}
+              {(old || mac.pact?.to) && (
+                <>
+                  {" · "}
+                  <Link className="link" to={old ? "/settings/mac" : updateOf(mac.id)} aria-label={`Update ${mac.name}`}>
+                    {mac.pact?.to ? (mac.pact.at ? UPDATE_STEPS[mac.pact.at](mac.pact.to) : `Update to ${mac.pact.to}`) : "Update"}
+                  </Link>
+                </>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {open && to && <UpdateCard to={to} onClose={() => go("/settings", true)} />}
+    </>
   )
 }
 

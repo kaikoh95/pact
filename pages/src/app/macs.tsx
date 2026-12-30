@@ -2,10 +2,14 @@ import { useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem } from "../look/button.tsx"
+import { apart } from "../look/macs.ts"
 import { bothMain, missingMac } from "./room-words.ts"
+import { useOtherMacs } from "./version.tsx"
 
-export function YourMacs() {
+/** What this Mac is among the person’s Macs. It stands in this Mac’s own card. */
+export function AmongMacs() {
   const macs = useView("macs"), signedIn = useView("account")?.name !== undefined
+  const name = useView("me")?.mac.name ?? "This Mac", others = useOtherMacs()
   const [code, setCode] = useState("")
   const { busy, why, run } = useAction()
   if (!macs) return null
@@ -14,10 +18,10 @@ export function YourMacs() {
     if (code.trim()) void run(async () => (await send("mac", { join: code.trim() }), setCode("")))
   }
   return (
-    <section className="panel gel" aria-label="Main and second Macs">
+    <section aria-label="Main and second Macs">
       {macs.role === "main" ? (
         <>
-          <p className="note">This Mac keeps your limits and this month’s total for all your Macs.</p>
+          {others.length > 0 && !others.some((mac) => !apart(mac)) && <p className="note">Each Mac keeps its own limits until they work as one. Then your main Mac keeps them for all: the first one on your account, unless you chose another.</p>}
           {macs.joining?.words ? (
             <p role="status">
               Check that your main Mac shows the same words: <b>{macs.joining.words.join(" · ")}</b>
@@ -40,24 +44,13 @@ export function YourMacs() {
             <>
               <p role="status">{bothMain(macs.both)}</p>
               <div className="buttons">
-                <Act onPress={() => send("mac", { main: true })}>This Mac is the main one</Act>
+                <Act onPress={() => send("mac", { main: true })}>{name} is the main one</Act>
               </div>
             </>
           )}
         </>
       ) : (
-        <>
-          <p className="note">
-            {macs.here ? "Your main Mac is within reach. It keeps your limits and this month’s total." : "Pact can’t reach your main Mac, so it can’t tell this month’s total. It asks before every payment, and limits can’t be changed here now."}
-          </p>
-          <div className="buttons">
-            <Act onPress={() => send("mac", { main: true })}>Make this the main Mac</Act>
-            <Button look="danger" busy={busy} onClick={() => void run(() => send("mac", { leave: true }))}>
-              Use this Mac by itself
-            </Button>
-          </div>
-          <p className="note">As the main Mac it keeps your limits, and this month’s total starts from what this Mac has paid. {signedIn ? "Your other Macs on the account join it by themselves." : "Add your other Macs to it again with a code."}</p>
-        </>
+        !macs.here && <p className="note">Pact can’t reach your main Mac, so it can’t tell this month’s total. It asks before every payment, and limits can’t be changed here now.</p>
       )}
       <Problem why={why} />
     </section>

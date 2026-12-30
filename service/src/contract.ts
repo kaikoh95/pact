@@ -286,9 +286,12 @@ export type MacHas = { recipes: string[]; apps: string[]; sites: string[] }
 /** What a Mac says of itself to the person's other Macs. meet: where a browser that is paired with it finds it. */
 /** The Pact a Mac runs. newer: one it found to be out. updates: it can update itself. at, said: how its update goes. */
 export type MacPact = { version: string; newer?: string; updates?: true; at?: NonNullable<UpdateView["at"]>; said?: string }
-export type MacCard = { name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
+/** on: its display stays on. promises: never chosen there, so a promise that is open keeps it on. */
+export type MacDisplay = { on: boolean; promises?: true }
+export type MacCard = { display?: MacDisplay; login?: boolean; name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
 /** here: the Mac this window is on. asleep: within reach, and its screen is asleep. away: out of reach, or Pact isn't open there. */
-export type MacLine = { id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; paired?: number; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
+export type MacLine = { display?: MacDisplay; login?: boolean; id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; paired?: number; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
+export type OnOther = "settings" | "login" | "tidy" | "mac"
 export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: string[] }
 
 export type Sharing = {
@@ -384,6 +387,7 @@ export type Views = {
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>
   & { [history: `allHistory/${string}`]: { jobs: JobLine[]; total: number; away?: string[] } } // as history/, over all the person's Macs. away: the Macs whose jobs are missing or old
+  & { [mac: `macMachine/${string}`]: Machine | null } // macMachine/<mac>: how another Mac of the person is doing
   & { [at: `at/${string}`]: unknown } // at/<mac>/<view>: one Mac's own job/ or history/, asked for by another Mac of the person
   & { [sharing: `sharing/${string}`]: Sharing }
   & { [calls: `calls/${string}`]: CallFile[] }
@@ -483,7 +487,10 @@ export type Commands = {
   reach: [{ room: string; person: string; point?: Spot; words?: string; key?: "Return"; pass?: true }, void]
   sendRecipe: [{ recipe: string; circle: string; see?: true }, { shown: Draft & { name: string } }]
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }]
-  mac: [{ join: string } | { leave: true } | { main: true } | { both: string; picked?: true }, { words?: string[]; main?: true }]
+  mac: [{ join: string; by?: unknown } | // by: the Mac on the same account that asks for it, and what it says of itself
+    { leave: true } | { main: true } | { both: string; picked?: true }, { words?: string[]; main?: true }]
+  onOther: [{ mac: string; do: OnOther; with: Record<string, unknown> }, unknown] // a switch or a button of one Mac's own card, pressed for another Mac of the person
+  updateMac: [{ meet: string }, void] // brings the Pact of a Mac on the same account, not joined yet, to the newest release
   bringMac: [{ meet: string }, void] // makes a Mac on the same account a second Mac of this one
   ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
   onMac: [{ mac: string; do: string; with: unknown }, unknown]

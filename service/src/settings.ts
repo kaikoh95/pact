@@ -71,6 +71,8 @@ export function openSettings(o: {
   updates?: () => boolean
 }): {
   handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
+  /** Whether Pact opens at login. undefined: not known here. */
+  login(): boolean | undefined
   limits(details: Commands["limits"][0], from?: string): Promise<void>
   second(): Limits["second"]
   setSecond(second: Limits["second"]): void
@@ -315,6 +317,7 @@ export function openSettings(o: {
       return () => void changedSecond.delete(listen)
     },
     handlers,
+    login: () => login,
     limitsPutBack() {
       prove()
       const was = putBack
