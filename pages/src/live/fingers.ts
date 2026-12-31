@@ -8,6 +8,7 @@ const AGAIN = 300 // ms
 const MOST = 6
 /** Every other key goes to the Mac, Tab too, so this one gives the keyboard back to the page. */
 const LEAVES = "ctrl+alt+escape"
+const MAC = /^Mac/.test(navigator.platform)
 const PASTES = 150 // ms: how long a paste may take to follow its keys
 const EDGE = 40 // px: how near the edge the pointer comes before a picture that is zoomed in goes along with it
 const PINCH = 26 // px
@@ -257,7 +258,7 @@ export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number
   const starts = () => (composing = true)
   const ends = () => ((composing = false), look())
   const down = (event: KeyboardEvent) => {
-    const key = shortcut(event)
+    const key = shortcut(event, MAC)
     if (!key || !own) return
     if (key === "cmd+v" || key === "ctrl+v") { // comes as a paste, with this browser's own clipboard
       clearTimeout(pasting)

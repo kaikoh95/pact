@@ -15,7 +15,11 @@ test("a real keyboard's keys and shortcuts go to the Mac, and letters stay with 
     [press("Enter", { shiftKey: true }), "shift+return"], [press("F5"), "f5"], [press("c", { metaKey: true }), "cmd+c"], [press("Z", { metaKey: true, shiftKey: true }), "cmd+shift+z"],
     [press("$", { metaKey: true, shiftKey: true, code: "Digit4" }), "cmd+shift+4"], [press("ˆ", { metaKey: true, altKey: true, code: "KeyI" }), "cmd+alt+i"], [press("?", { metaKey: true, shiftKey: true, code: "Slash" }), "cmd+shift+/"],
     [press(" ", { ctrlKey: true }), "ctrl+space"],
+    [press("Dead", { metaKey: true, altKey: true, code: "KeyI" }), "cmd+alt+i"], [press("Dead", { ctrlKey: true, altKey: true, code: "KeyE" }), undefined], [press("+", { metaKey: true, code: "NumpadAdd" }), "cmd+shift+="],
   ] as const) assert.equal(shortcut(event), is, JSON.stringify(event))
+  assert.equal(shortcut(press("å", { ctrlKey: true, altKey: true, code: "KeyA" }), true), "ctrl+alt+a", "a Mac has no AltGr")
+  assert.equal(shortcut(press("Dead", { ctrlKey: true, altKey: true, code: "KeyE" }), true), "ctrl+alt+e")
+  assert.equal(shortcut(press("Dead", { altKey: true, code: "KeyE" }), true), undefined, "Option and E is an accent on its way")
 })
 
 test("only the newest place is sent once enough are on their way", async () => {
