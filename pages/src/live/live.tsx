@@ -79,6 +79,15 @@ async function toClipboard(text: Promise<string>) {
   }
 }
 
+type Keyboard = { lock(): Promise<void> }
+const locks = (navigator as { keyboard?: Partial<Keyboard> }).keyboard
+const canFill = () => !!locks?.lock && document.fullscreenEnabled && fine()
+const filled = (changed: () => void) => {
+  document.addEventListener("fullscreenchange", changed)
+  return () => document.removeEventListener("fullscreenchange", changed)
+}
+const NO_KEYS = "This browser kept its own shortcuts. Allow Pact to use your keyboard, then open full screen again."
+
 const ARROW = "M1 1v15.5l3.9-3.7 2.5 5.9 2.6-1.1-2.5-5.8h5.4z"
 const PAD = "pact.touchpad"
 const padWas = () => {
@@ -153,6 +162,17 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
   useEffect(() => (field.current ? keyboard(field.current, (keys) => said.current.type(keys), sign ? undefined : { copied: () => said.current.copy(), paste: (text) => tell(send("paste", { job, text }), "Pasted to your Mac") }) : undefined), [job])
   useEffect(() => () => typeHere(undefined), [job])
   const [full, setFull] = useState(false)
+  const filling = useSyncExternalStore(filled, () => !!document.fullscreenElement?.contains(box))
+  useEffect(() => () => { if (document.fullscreenElement?.contains(box)) void document.exitFullscreen().catch(() => {}) }, [box])
+  // Only in full screen does a browser hand over the shortcuts it keeps, such as Cmd+W.
+  const fill = () => {
+    if (filling) return void document.exitFullscreen()
+    tell(box.parentElement!.requestFullscreen().then(async () => {
+      press.current()
+      await locks!.lock!().catch(() => { throw new Error(NO_KEYS) })
+      press.current()
+    }))
+  }
   useEffect(() => { if (what) setFull(false) }, [what])
 
   if (bare) return <Problem why={why} />
@@ -167,6 +187,11 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
         {!sign && (
           <Button icon="keyboard" aria-pressed={full} onClick={() => (full || typeHere(undefined), setFull(!full))}>
             Full keyboard
+          </Button>
+        )}
+        {!sign && canFill() && (
+          <Button icon="keyboard" aria-pressed={filling} onClick={fill}>
+            {filling ? "Leave full screen" : "Full screen, all keys"}
           </Button>
         )}
         {mouse && coarse() && (
@@ -193,6 +218,7 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
           </Button>
         )}
       </div>
+      {filling && <p className="note">Shortcuts go to the other Mac. Hold Escape to leave. Your own Mac may keep Cmd+Tab and Cmd+Space: press those on Full keyboard.</p>}
       {padding && <p className="note">Slide to move the pointer, tap to click. Two fingers scroll, tap with two for the other button, and hold, then slide, to drag.</p>}
       {padding && createPortal(
         <span ref={pointer} className="live-pointer" aria-hidden="true">
