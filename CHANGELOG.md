@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.39
+
+- When you use your Mac from a browser in full screen, Cmd+V pastes what you copied on this side, also when the browser leaves the paste out. It may ask once to let Pact read your clipboard.
+- More shortcuts go to the other Mac: Control and Option with a letter, number or sign, Cmd and Option with E, I, N, U or the backtick, and those on the number pad.
+
 ## 0.1.38
 
 - When you use your Mac from the portal, its own pointer shows again: with Touchpad on a phone it disappeared, and with a mouse it was always a plain arrow.
