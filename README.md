@@ -33,7 +33,7 @@ You need:
 
 - **A Mac** with Apple silicon and macOS 15 or newer.
 - **An AI you already use on that Mac:** Claude Code or Codex, signed in, or a local AI through Ollama or LM Studio. One is enough,
-  or have several.
+  or have several. Use another one? [Let us know](https://github.com/kaikoh95/pact/issues/new) and we can look at adding it.
 
 Pact finds them by itself, and you choose which it may use. **Pact adds no cost of its own.** You only pay your AI provider for what
 you use, as you do now, and a local AI costs nothing to ask.
