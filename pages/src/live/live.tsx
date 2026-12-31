@@ -96,9 +96,14 @@ const padWas = () => {
 const coarse = () => matchMedia("(pointer: coarse)").matches
 const fine = () => matchMedia("(hover: hover) and (pointer: fine)").matches
 
+type Drawn = Cursor & { src: string }
+/** A blob, as the portal's rules for pictures refuse a data: address. */
+const toDraw = (cursor: Cursor): Drawn =>
+  ({ ...cursor, src: URL.createObjectURL(new Blob([Uint8Array.from(atob(cursor.png!), (c) => c.charCodeAt(0))], { type: "image/png" })) })
+
 /** The Mac's own pointer, drawn by this browser at once, while the picture is still on its way. */
-function look(box: HTMLElement, { png, spot: [x, y] }: Cursor) {
-  const at = `${Math.round(x)} ${Math.round(y)}, default`, url = `url("data:image/png;base64,${png}")`
+function look(box: HTMLElement, { src, spot: [x, y] }: Drawn) {
+  const at = `${Math.round(x)} ${Math.round(y)}, default`, url = `url("${src}")`
   box.style.cursor = "default"
   for (const set of ["-webkit-image-set", "image-set"]) box.style.cursor = `${set}(${url} 2x) ${at}`
 }
@@ -130,7 +135,8 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
   const hovers = useRef(true)
   hovers.current = !waits.current && stage?.control !== "pact"
   const spot = useRef<Spot>([0.5, 0.5])
-  const [cursor, setCursor] = useState<Cursor>()
+  const [cursor, setCursor] = useState<Drawn>()
+  useEffect(() => cursor && (() => URL.revokeObjectURL(cursor.src)), [cursor])
   const pointer = useRef<HTMLSpanElement>(null)
   const [typing, setTyping] = useState(false)
   const press = useRef(() => {})
@@ -148,7 +154,11 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
         const sent = send("touch", { job, picture: shown(), finger })
         if ("press" in finger || "lift" in finger) tell(sent)
         return sent
-      }, (now) => (look(box, now), setCursor(now))),
+      }, (now) => {
+        const drawn = toDraw(now)
+        look(box, drawn)
+        setCursor(drawn)
+      }),
     } : undefined
     const off = fingers(box, canvas, shown, (finger, picture) => waits.current ? setWhy(OLD_TAP) : tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) })), live)
     return () => {
@@ -222,7 +232,7 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
       {padding && <p className="note">Slide to move the pointer, tap to click. Two fingers scroll, tap with two for the other button, and hold, then slide, to drag.</p>}
       {padding && createPortal(
         <span ref={pointer} className="live-pointer" aria-hidden="true">
-          {cursor ? <img src={`data:image/png;base64,${cursor.png}`} alt="" style={{ width: cursor.size[0], height: cursor.size[1], margin: `${-cursor.spot[1]}px 0 0 ${-cursor.spot[0]}px` }} />
+          {cursor ? <img src={cursor.src} alt="" style={{ width: cursor.size[0], height: cursor.size[1], margin: `${-cursor.spot[1]}px 0 0 ${-cursor.spot[0]}px` }} />
             : <svg width="16" height="20" viewBox="0 0 16 20"><path d={ARROW} fill="#111" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" /></svg>}
         </span>, box)}
       {full && !what && <FullKeyboard say={type} after={(keys) => (keys.key === "cmd+c" || keys.key === "cmd+x") && copy()} />}
