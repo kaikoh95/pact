@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
 import type { Commands, Tell, Views, Welcome } from "../../service/src/contract.ts"
 import { patch } from "../../service/src/patch.ts"
-import { practiceView } from "./app/practice-data.ts"
+import { practiceView, realOnly } from "./app/practice-data.ts"
 import { away, hello as given, openWire, type Over, type Wire } from "./wire.ts"
 
 export type Line = "open" | "coming back" | "shut out"
@@ -211,10 +211,15 @@ function want(names: string[]) {
   }
 }
 
+const real = (name: string) => {
+  const data = shown(name)
+  return name === "circles" && data ? realOnly(data as Views["circles"]) : data
+}
+
 export function useView<K extends keyof Views>(name: K | undefined): Views[K] | null | undefined {
   const fixed = practiceView(name)
   useEffect(() => (name === undefined || fixed ? undefined : want([name as string])), [name])
-  return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : fixed ?? shown(name as string))) as Views[K] | null | undefined
+  return useSyncExternalStore(subscribe, () => (name === undefined ? undefined : fixed ?? real(name as string))) as Views[K] | null | undefined
 }
 
 export function useViews<K extends keyof Views>(names: K[]): (Views[K] | null | undefined)[] {

@@ -113,3 +113,12 @@ export function lineFor(control: string): string {
   const plain = control.startsWith("Your Mac · ") ? "Your Mac · *" : NAMES.reduce((words, name) => words.replaceAll(name, "*"), control)
   return Object.hasOwn(LINES, plain) ? LINES[plain]! : "In a real room, this would really happen."
 }
+
+const without = new WeakMap<Circle[], Circle[]>()
+/** A Mac up to 0.1.34 still sends a Practice of its own, beside the one in these pages. */
+export function realOnly(circles: Circle[]): Circle[] {
+  if (!circles.some((circle) => madeUp(circle.id))) return circles
+  const kept = without.get(circles) ?? circles.filter((circle) => !madeUp(circle.id))
+  without.set(circles, kept)
+  return kept
+}
