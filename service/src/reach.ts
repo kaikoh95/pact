@@ -37,7 +37,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
   live: true, touch: true, keys: true, enter: true, unlock: true, copy: true, paste: true,
   notices: true, limits: true, second: true,
   code: true, pair: true, invitePeople: true, invitation: true, friend: true, letFriendIn: true,
-  newCircle: true, invite: true, joinCircle: true, stopJoining: true, comeIn: true, tryRoom: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
+  newCircle: true, invite: true, joinCircle: true, stopJoining: true, comeIn: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true, keepShowing: true, showScreen: true,
   share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, bringMac: true, updateMac: true, onOther: true, till: true, ownMac: true, onMac: true, macTells: true,
   work: true,
@@ -86,3 +86,7 @@ export const reachOf = (who: "mine" | Browser): Reach => {
   const id = who === "mine" ? undefined : who.id
   return { ...mine, may: (command, details) => mine.may(command, details) && (command !== "circle" || ownPhone(details, id)) }
 }
+
+export const PRACTICE = "practice"
+/** The pages name everything they make up for Practice with this in front. No real thing is: their ids come from newId. */
+export const madeUp = (id: unknown): boolean => typeof id === "string" && (id === PRACTICE || id.startsWith(`${PRACTICE}-`))

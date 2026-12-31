@@ -8,7 +8,7 @@ import { go } from "./router.tsx"
 import { SharePreview, SharedRecipes } from "./shared-recipes.tsx"
 
 export function ShareRecipe({ recipe }: { recipe: string }) {
-  const circles = useView("circles")?.filter((circle) => circle.people.length > 1 && !circle.people.some((person) => person.practice))
+  const circles = useView("circles")?.filter((circle) => circle.people.length > 1)
   const [shown, setShown] = useState<{ circle: string; what: Draft & { name: string } }>()
   const [sent, setSent] = useState<string>()
   const { why, run } = useAction()

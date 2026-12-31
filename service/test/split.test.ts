@@ -6,7 +6,6 @@ import { form } from "../src/join.ts"
 import { heldCents, shareFinding } from "../src/owe.ts"
 import { mateFree } from "../src/own-list.ts"
 import { atReserve, hourLeft, isWhole, leftOver, wordsOf } from "../src/parts.ts"
-import { practiceResult } from "../src/practice.ts"
 
 test("a share is held in the month of whoever owes it, and its question says what it is over", () => {
   const held = [{ id: "a", cents: 1033, currency: "USD", at: 2000 }, { id: "b", cents: 500, currency: "USD", at: 500 }, { id: "c", cents: 700, currency: "EUR", at: 2000 }]
@@ -76,13 +75,4 @@ test("one's other Mac counts as free only while it asks, says so, and has been g
 
 test("what a part that was cut off left in its folder is taken away at the start, and nothing else", () => {
   assert.deepEqual(leftOver(["p1", "p-2", ".DS_Store", "..", "a b"], new Set(["p-2"])), ["p1"])
-})
-
-test("a practice friend hands in what the pretend shop shows, something made up that the form catches, or nothing", () => {
-  const ask = { title: "The price of Lamp B", words: "practice.shop/lamps", columns: ["Lamp", "Price"], rows: ["Lamp B"] }
-  const good = practiceResult("good", ask)!
-  assert.deepEqual(good.rows!.map(row => row.cells), [["Lamp B", "$24.00"]])
-  assert.equal(form(ask, good), null)
-  assert.equal(form(ask, practiceResult("invents", ask)!), "A row doesn't have a cell for each column.")
-  assert.equal(practiceResult("quiet", ask), null)
 })

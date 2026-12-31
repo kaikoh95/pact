@@ -33,8 +33,8 @@ export const introduced = (names: string[]) =>
 
 export const bringing = (name: string) => `You know that both are ${name}. The others don’t learn it from Pact.`
 export const askedFirst = (starter: string, you: string) => `${starter} is asked first: “${you} would like to bring someone in.”`
-export const bringFrom = <C extends { id: string; people: { you?: true; practice?: true }[] }>(circles: C[], into: string) =>
-  circles.filter((circle) => circle.id !== into && circle.people.some((person) => !person.you && !person.practice))
+export const bringFrom = <C extends { id: string; people: { you?: true }[] }>(circles: C[], into: string) =>
+  circles.filter((circle) => circle.id !== into && circle.people.some((person) => !person.you))
 
 export const starterAsked = (starter: string, name: string) => `${starter} is asked. The invitation goes to ${name} by itself once they say yes.`
 export const waitingToBring = (starter: string) => `Waiting for ${starter} to let you bring someone in.`

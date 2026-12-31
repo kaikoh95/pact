@@ -25,7 +25,8 @@ import { TipsSent } from "./room-eyes.tsx"
 import { RoomPromises } from "./room-promises.tsx"
 import { RoomRule } from "./room-rule.tsx"
 import { go, Link } from "./router.tsx"
-import { TryRoom } from "./practice.tsx"
+import { Pretend } from "./practice.tsx"
+import { CIRCLE, PRACTICE } from "./practice-data.ts"
 import { Tabs } from "./tabs.tsx"
 
 // A room kept by Pact 0.1.12 says it in that version's words.
@@ -89,7 +90,8 @@ function CirclesSkeleton({ wide }: { wide: boolean }) {
 }
 
 export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
-  const circles = useView("circles")
+  const real = useView("circles")
+  const circles = real && [...real, CIRCLE]
   const known = useView("known")
   const invites = useView("invites")
   const [accepted] = useState(takeJoin)
@@ -100,7 +102,7 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
   const at = known === null ? "rooms" : tab
   const joining = useView("joining")
   const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
-  const none = circles?.length === 0 && !joining?.length
+  const none = real?.length === 0 && !joining?.length
   const wide = useWide()
   const [picked, setPicked] = useState<string>()
   const [inviting, setInviting] = useState(false)
@@ -154,10 +156,9 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
           <Icon name="users" size={32} />
           <p>A room is a group of people from your Circle. Start a job together there, and each one’s Pact works on their own Mac.</p>
           {ways}
-          <TryRoom />
         </div>
       )}
-      {circles && circles.length > 0 && (
+      {circles && (
         <div className={chosen ? "circles-beside" : undefined}>
         <div className="circles-list">
         <Rows scroll items={circles.slice(0, many)} total={circles.length} more={more} label="Your rooms" className="circles" tall={150}>
@@ -175,7 +176,7 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
                 <span className="note">
                   {count(circle.people.length)}
                   {open(circle).length > 0 && " · Job open"}
-                  {circle.people.some((person) => person.practice) && " · Practice"}
+                  {circle.id === PRACTICE && " · Practice"}
                   {isOut(circle.note) && " · You’re out"}
                 </span>
               </Link>
@@ -188,7 +189,7 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
             <p>{REMOVED}</p>
             <Link to={`/circles/${chosen.id}`}>People and shared jobs</Link>
           </aside>
-        ) : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />)}
+        ) : chosen.id === PRACTICE ? <Pretend><CircleSide circle={chosen} beside /></Pretend> : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />)}
         </div>
       )}
     </>

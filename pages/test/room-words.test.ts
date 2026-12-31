@@ -52,7 +52,6 @@ test("bringing one person from another circle: from where, and what is said firs
     { id: "friends", people: [{ you: true as const }, {}] },
     { id: "family", people: [{ you: true as const }, {}] },
     { id: "alone", people: [{ you: true as const }] },
-    { id: "practice", people: [{ you: true as const }, { practice: true as const }] },
   ]
   assert.deepEqual(bringFrom(circles, "friends").map((circle) => circle.id), ["family"])
   assert.equal(bringing("Mia"), "You know that both are Mia. The others don’t learn it from Pact.")

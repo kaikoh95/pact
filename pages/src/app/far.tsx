@@ -34,7 +34,7 @@ export function Sharing({ room }: { room: Room }) {
       {others.length > 0 && <Mine room={room} shown={shown} others={others} />}
       <Yours room={room} />
       {theirs.map(([owner, got]) => (
-        <Theirs key={owner} room={room.id} owner={owner} name={name(owner)} may={got.may} practice={room.people.some((one) => one.id === owner && one.practice)} line={shown.signs[owner]?.line ?? ""} />
+        <Theirs key={owner} room={room.id} owner={owner} name={name(owner)} may={got.may} line={shown.signs[owner]?.line ?? ""} />
       ))}
     </>
   )
@@ -122,34 +122,7 @@ function Yours({ room }: { room: Room }) {
   )
 }
 
-function PretendScreen() {
-  return (
-    <figure className="pretend-screen">
-      <div className="pretend-window" aria-hidden="true">
-        <div className="pretend-bar">
-          <i />
-          <i />
-          <i />
-          <span>practice.shop/lamps</span>
-        </div>
-        <div className="pretend-page">
-          <b>The pretend shop</b>
-          <ul>
-            {[["Lamp A", "$18.00"], ["Lamp B", "$24.00"], ["Lamp C", "$31.00"]].map(([lamp, price]) => (
-              <li key={lamp}>
-                <span>{lamp}</span>
-                <span>{price}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-      <figcaption className="note">A pretend screen. Practice people have no Mac, and nothing real is opened.</figcaption>
-    </figure>
-  )
-}
-
-function Theirs({ room, owner, name, may, line, practice }: { room: string; owner: string; name: string; may: "watch" | "control"; line: string; practice?: boolean }) {
+function Theirs({ room, owner, name, may, line }: { room: string; owner: string; name: string; may: "watch" | "control"; line: string }) {
   const [open, setOpen] = useState(false)
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
@@ -169,8 +142,7 @@ function Theirs({ room, owner, name, may, line, practice }: { room: string; owne
       <Button aria-expanded={open} onClick={() => setOpen(!open)}>
         {name}’s Mac · {may === "control" ? "You can control" : "You can watch"}
       </Button>
-      {open && practice && <PretendScreen />}
-      {open && !practice && (
+      {open && (
         <div onClickCapture={press}>
           <Live job={`far/${room}/${owner}`} control="pact" line={line} still={<p className="note">Nothing to see yet.</p>} />
           {may === "control" && (

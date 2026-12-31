@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { Call, Job } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { madeUp } from "./practice-data.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
@@ -188,7 +189,7 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
 
   const quiet = still(settings), kind = me?.avatar ?? "fire", pact = me?.pact ?? "Pact"
   const who = said && (said.who === "you" ? "You" : said.who === "pact" ? pact : said.name)
-  const elsewhere = on && !calling.here
+  const elsewhere = on && !calling.here && !madeUp(call.id)
   return (
     <section className="call-card panel gel" aria-label="Your call">
       <div className="call-head">

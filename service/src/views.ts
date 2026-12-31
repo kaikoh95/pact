@@ -6,7 +6,7 @@ import type { Job, JobLine, Patch, RecipeLine, Step, Tell, Views as Views_ } fro
 import type { openFiles } from "./files.ts"
 import { titleOf } from "./likes.ts"
 import { asRead, smaller } from "./recordings.ts"
-import { PRACTICE } from "./practice.ts"
+import { PRACTICE } from "./reach.ts"
 import { howOf, NO_RUNS, runsOf, type RecipeRuns } from "./recipe-runs.ts"
 import type { JobKept, Private, RecipeKept } from "./private.ts"
 import type { Ledger } from "./record.ts"

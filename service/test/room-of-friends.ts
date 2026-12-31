@@ -2,19 +2,20 @@ import { mkdirSync, existsSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path"
 import { print } from "../../engine/src/crypto.ts"
 import type { Id, Kind, Step } from "../../engine/src/types.ts"
-import type { Between, Card } from "./between.ts"
-import { withoutPhones, withPhone } from "./cards.ts"
-import type { Circles } from "./circles.ts"
-import type { Circle, RoomLine } from "./contract.ts"
-import { newId, openKeys, type Keyring } from "./keys.ts"
-import { Sorry } from "./line.ts"
-import { openLists } from "./lists.ts"
-import type { From, Mesh } from "./mesh.ts"
-import type { CleanWindow, PartAsk, PartResult } from "./parts.ts"
-import { openPrivate } from "./private.ts"
-import { openRooms, type Rooms, type Under } from "./rooms.ts"
+import type { Between, Card } from "../src/between.ts"
+import { withoutPhones, withPhone } from "../src/cards.ts"
+import type { Circles } from "../src/circles.ts"
+import type { Circle, RoomLine } from "../src/contract.ts"
+import { newId, openKeys, type Keyring } from "../src/keys.ts"
+import { Sorry } from "../src/line.ts"
+import { openLists } from "../src/lists.ts"
+import type { From, Mesh } from "../src/mesh.ts"
+import type { CleanWindow, PartAsk, PartResult } from "../src/parts.ts"
+import { openPrivate } from "../src/private.ts"
+import { openRooms, type Rooms, type Under } from "../src/rooms.ts"
 
-export const PRACTICE = "practice"
+import { PRACTICE } from "../src/reach.ts"
+export { PRACTICE }
 
 export type Script = {
   name: string; avatar: Kind

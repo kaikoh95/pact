@@ -634,7 +634,7 @@ export function openRooms(o: {
     const out = lost(r)
     const people = named(r).map(id => ({
       id, name: nameOf(r, id), avatar: c?.cards[id]?.avatar ?? r.kept.who[id]?.avatar ?? "fire" as Kind, pact: c?.cards[id]?.pact.name ?? r.kept.who[id]?.pact ?? "",
-      ...id === mine && { you: true as const }, ...c?.cards[id]?.practice && { practice: true as const }, here: me(r) !== undefined && (id === mine || !!c?.mesh?.here(id)), macs: c?.cards[id]?.macs.length ?? 0,
+      ...id === mine && { you: true as const }, here: me(r) !== undefined && (id === mine || !!c?.mesh?.here(id)), macs: c?.cards[id]?.macs.length ?? 0,
       state: r.state.members[id]!.left ? "left" as const : r.state.members[id]!.joined ? "in" as const : "asked" as const,
     }))
     const steps = Object.entries(r.state.steps).map(([step, asked]) => {

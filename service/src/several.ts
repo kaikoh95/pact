@@ -25,7 +25,6 @@ import { leftOver, type CleanWindow, type FileLine } from "./parts.ts"
 import type { Private, RecipeKept } from "./private.ts"
 import { asRead, day, freeFile } from "./recordings.ts"
 import type { Ledger } from "./record.ts"
-import { PRACTICE } from "./practice.ts"
 import type { Group, Rooms, Under } from "./rooms.ts"
 import { openOwe } from "./share-job.ts"
 import { openSmall } from "./small-job.ts"
@@ -61,7 +60,6 @@ export function openSeveral(o: {
   till?: Pick<Till, "active" | "hold" | "end" | "main">
   month(): number
   toMain?(): (<T>(what: string, details: unknown) => Promise<T>) | undefined
-  pretend?(circle: Id | undefined): CleanWindow | undefined
 }) {
   const store = o.private, { rooms } = o
   let doorway: Promise<Doorway> | undefined
@@ -128,8 +126,6 @@ export function openSeveral(o: {
 
   const small = openSmall({ record: o.record, private: store, keys: o.keys, limits, now: o.now, circleOf: rooms.circleOf, changed: job => { o.views.changed("now"); o.views.changed(`job/${job}`) } })
   for (const left of small.left()) if (!store.list("share").some(share => share.job === left.id)) small.close(left.id, "stopped", "Pact was restarted")
-  // 0.1.6 kept only the room of a small job. One from a practice room that is still here is marked as practice too.
-  for (const job of store.list("job")) if (job.apart && job.room !== undefined && job.circle === undefined && rooms.circleOf(job.room) === PRACTICE) store.put("job", job.id, { ...job, circle: PRACTICE }, job.id)
   const owe = openOwe({
     rooms, circles: o.circles, record: o.record, private: store, small, questions: o.jobs.desk.questions, limits, now: o.now, month: o.month,
     spent: () => o.jobs.desk.paid(), till: () => o.till?.active() ? o.till : undefined,
@@ -157,7 +153,7 @@ export function openSeveral(o: {
   const fetch = openFetch({ mesh: circle => { try { return o.circles.of(circle).mesh as import("./mesh.ts").Mesh | undefined } catch { return undefined } }, later: o.later })
   const lists = openLists({
     rooms, circles: o.circles, private: store, parts, now: o.now,
-    window: room => o.pretend?.(rooms.circleOf(room)) ?? cleanWindow(`check-${newId()}`),
+    window: () => cleanWindow(`check-${newId()}`),
     ai: () => o.ais.pick()?.brain.id ?? "", paused: () => me()?.paused === true,
     jobTitle: job => store.get("job", job)?.title,
     changed({ room, job, helping }) {

@@ -84,7 +84,7 @@ function StopJob({ job }: { job: Job }) {
 
 const WHEN: Record<PlanStep["state"], string> = { done: "done", doing: "now", next: "next" }
 
-function Plan({ plan, goal }: { plan: PlanStep[]; goal?: string }) {
+export function Plan({ plan, goal }: { plan: PlanStep[]; goal?: string }) {
   const me = useView("me")
   return (
     <section className="panel gel" aria-labelledby="plan">

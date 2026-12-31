@@ -789,8 +789,10 @@ button.name { min-height: 24px }
   .part > .menu { grid-column: 2; grid-row: 1 }
   .part > .chip { grid-column: 1 / -1; justify-self: start }
   .did { padding-inline: 10px }
-  .did th:first-child { width: 29% }
-  .did th:nth-child(2) { width: 21% }
+  .did table { font-size: .9375rem }
+  .did th, .did td { overflow-wrap: break-word }
+  .did th:first-child { width: 26% }
+  .did th:nth-child(2) { width: 29% }
   .judge .btn { padding-inline: 8px }
 }
 
@@ -815,17 +817,13 @@ label.tick { display: flex; align-items: center; gap: 8px; min-height: 44px }
 .their-mac { display: grid; gap: 12px; padding: 10px }
 .their-mac > .btn { width: 100% }
 .their-mac > .note, .their-mac > div > .note { margin: 0; padding: 4px 10px 8px }
-.pretend-screen { display: grid; gap: 10px; margin: 0; padding: 0 4px 6px }
-.pretend-window { max-width: 34rem; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: light-dark(#fff, #17131a) }
-.pretend-bar { display: flex; align-items: center; gap: 6px; padding: 10px 12px; background: var(--bubble); font-size: .8125rem }
-.pretend-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line) }
-.pretend-bar span { margin-left: 8px; opacity: .8 }
-.pretend-page { display: grid; gap: 10px; padding: 18px 20px 20px }
-.pretend-page ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none }
-.pretend-page li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line) }
 .their-mac > .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .share-recipe { margin-top: 12px }
-.try-room { margin-top: 12px }
+.pretend { display: contents }
+.practice-bar { position: fixed; z-index: 8; right: 0; bottom: 0; left: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; padding: 8px 16px max(8px, env(safe-area-inset-bottom)); color: var(--on-warm); background: var(--warm); font-size: .9375rem }
+.practice-bar .buttons { align-items: center }
+main:has(.practice-bar) { padding-bottom: 120px }
+@media (min-width: 62em) { .practice-bar { left: var(--rail) } }
 .grow { display: grid; grid-template-columns: minmax(0, 1fr); width: 100% }
 .call-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; text-align: start }
 .call-head { display: flex; align-items: center; gap: 16px; min-height: 64px }

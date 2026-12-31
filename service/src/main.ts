@@ -18,7 +18,6 @@ import { openCallFiles } from "./call-files.ts"
 import type { Question } from "./contract.ts"
 import { openRoomCalls, type RoomSaid } from "./room-call.ts"
 import { covers } from "./spoken.ts"
-import { openPracticeCall } from "./practice-call.ts"
 import { openVoices } from "./voices.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
@@ -28,7 +27,7 @@ import { openChat } from "./circle-chat.ts"
 import { openChatPact } from "./chat-pact.ts"
 import { cleanup } from "./direct.ts"
 import { openRooms } from "./rooms.ts"
-import { openPractice, PRACTICE, SHOP_WINDOW, withPractice } from "./practice.ts"
+import { onlyReal } from "./only-real.ts"
 import type { Brain } from "./brains/brain.ts"
 import { claude } from "./brains/claude.ts"
 import { codex } from "./brains/codex.ts"
@@ -40,7 +39,7 @@ import { openFingers } from "./fingers.ts"
 import { openUnlock } from "./unlock.ts"
 import { openJobs, type Floor } from "./jobs.ts"
 import { placesOff } from "../../engine/src/gate.ts"
-import { YOUR_MAC } from "./reach.ts"
+import { PRACTICE, YOUR_MAC } from "./reach.ts"
 import { macSeen, openViewing, seenBy } from "./viewing.ts"
 import { openDoor, openKeys, ours, resetPact } from "./keys.ts"
 import { openLine, Sorry, type Handlers } from "./line.ts"
@@ -448,14 +447,23 @@ export async function start(o: {
       paired = now
       if (removed.length) {
         circles.unphone(removed)
-        practice.unphone(removed)
       }
     }))
-    const practice = openPractice({ home, now, me: () => store.get("me", "me")!, currency: () => store.get("limits", "limits")!.currency })
-    closing.push(() => practice.close())
-    practice.resume()
-    const shared = rooms = openRooms({ circles: withPractice(circles, practice.under), private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
+    const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => shared.close())
+    // Pact up to 0.1.34 had a real room for Practice, and could start real jobs from it.
+    for (const job of store.list("job")) {
+      if (job.circle !== PRACTICE && (job.room === undefined || shared.circleOf(job.room) !== PRACTICE)) continue
+      store.put("job", job.id, { ...job, circle: PRACTICE }, job.id)
+      const going = () => { const one = store.get("job", job.id); return one && !["done", "stopped", "failed"].includes(one.state) ? one : undefined }
+      if (!going()) continue
+      void jobs.handlers.stop({ job: job.id }).catch(() => {}).then(() => {
+        const left = going() // it couldn't be taken up again, so there was nothing to stop
+        if (left) store.put("job", left.id, { ...left, state: "stopped", line: "Stopped", ended: now() }, left.id)
+      })
+    }
+    shared.forget(PRACTICE)
+    rmSync(join(home, "practice"), { recursive: true, force: true })
     views.provide("room/", name => shared.list().find(room => `room/${room.id}` === name) ?? null)
     const displayNow = (): MacDisplay => {
       const chosen = store.get("settings", "settings")?.displayOn
@@ -464,7 +472,7 @@ export async function start(o: {
     }
     let stays = false, lit = ""
     const stay = (again = false) => {
-      const on = shared.list().some(room => room.circle !== PRACTICE) && shared.keepsOne()
+      const on = shared.keepsOne()
       const { on: display, promises: mains = false } = displayNow(), asked = `${display} ${mains}`
       if (on === stays && asked === lit && !again) return
       stays = on
@@ -482,7 +490,7 @@ export async function start(o: {
       own: () => [store.get("me", "me")?.name ?? "", userInfo().username, homedir(), macName(), hostname()].filter(Boolean),
     })
     const chat = openChat({
-      circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
+      circles: { list: circles.list, of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
       rooms: { list: () => shared.list(), onChange: shared.onChange },
       private: store, now, later,
       changed: id => { views.changed(`chat/${id}`); views.changed("circles"); views.changed(`circle/${id}`) },
@@ -496,7 +504,7 @@ export async function start(o: {
     const promises = openPromises({
       jobs, record, private: store, views, now, later,
       notify: notice => { opened.promiseNotice(notice); macNews.promise(notice) },
-      room: { says: (circle, words) => chat.says(circle, words), here: circle => circle !== PRACTICE && chat.here(circle) },
+      room: { says: (circle, words) => chat.says(circle, words), here: circle => chat.here(circle) },
       onAwake: listen => hands.onTold(told => { if (told.told === "awake" && told.awake) listen() }),
       read: question => (store.get("me", "me")?.paused ? Promise.resolve(undefined) : steerReader.ask(question)),
       shared: {
@@ -515,7 +523,7 @@ export async function start(o: {
       },
     })
     const eyes = eyesOf = openEyes({
-      circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
+      circles: { list: circles.list, of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
       promises: { watching: () => promises.watching(), sooner: (id, why) => promises.sooner(id, why) },
       private: store, now,
       changed: what => {
@@ -530,7 +538,7 @@ export async function start(o: {
     views.provide("eyes", () => eyes.ofPromises())
     views.provide("eyes/", name => eyes.view(name.slice("eyes/".length)))
     const promisesInRooms = roomPromises = openRoomPromises({
-      circles: { list: () => circles.list().filter(circle => circle.id !== PRACTICE), of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
+      circles: { list: circles.list, of: id => circles.of(id), gone: circles.gone, onChange: circles.onChange },
       mine: circle => promises.ofRoom(circle), private: store, now,
       changed: circle => views.changed(`roomPromises/${circle}`),
     })
@@ -543,7 +551,7 @@ export async function start(o: {
     const offerReader = openReader({ pick: () => ais.pick(), later, system: OFFER_SYSTEM })
     const offers = openOffers({
       private: store, views, now,
-      room: circle => { const line = circle === PRACTICE ? undefined : chat.own(circle); return line && { id: line.id, at: line.at, words: line.words, before: line.before, about: line.room } },
+      room: circle => { const line = chat.own(circle); return line && { id: line.id, at: line.at, words: line.words, before: line.before, about: line.room } },
       job(id) {
         const kept = store.get("job", id)
         if (!kept || kept.part || kept.apart || kept.promise) return
@@ -562,8 +570,7 @@ export async function start(o: {
     })
     closing.push(circles.onChange(id => { if (circles.gone(id)) offers.forget(id) }), () => { offers.close(); offerReader.close() })
     const everyCircle = () => {
-      const made = practice.circle()
-      return [...circles.list().filter(circle => circle.id !== PRACTICE).map(circle => { const mark = chat.mark(circle.id); return mark ? { ...circle, chat: mark } : circle }), ...made ? [made] : []]
+      return circles.list().map(circle => { const mark = chat.mark(circle.id); return mark ? { ...circle, chat: mark } : circle })
     }
     views.provide("circles", everyCircle)
     views.provide("joining", () => circles.joining())
@@ -575,24 +582,13 @@ export async function start(o: {
     circles.onChange(sayAi)
     closing.push(store.onChange(kind => { if (kind === "ai") sayAi() }))
     sayAi()
-    practice.under.onChange(circleChanged)
     closing.push(hands.onTold(told => { if (told.told === "awake" && told.awake) circles.check() }))
     const several = openSeveral({
-      home, rooms: shared, circles: withPractice(circles, practice.under), jobs, hands, ais, views, shown: kept, private: store, record, keys, macName, now, later,
-      saveRecipe: recipes.handlers.saveRecipe!, saveProof: proof.handlers.saveProof, proofs: folder, till, month, pretend: circle => circle === PRACTICE ? SHOP_WINDOW : undefined,
+      home, rooms: shared, circles, jobs, hands, ais, views, shown: kept, private: store, record, keys, macName, now, later,
+      saveRecipe: recipes.handlers.saveRecipe!, saveProof: proof.handlers.saveProof, proofs: folder, till, month,
       toMain: () => macs.toMain() && (<T>(what: string, details: unknown) => macs.askMain<T>(what, details)!),
     })
     held = () => several.owe.held()
-    const endPractice = () => {
-      if (shared.list().some(room => room.circle === PRACTICE && room.state !== "over")) return
-      for (const job of store.list("job")) {
-        if (job.circle !== PRACTICE || job.state === "done" || job.state === "stopped" || job.state === "failed") continue
-        if (job.apart) jobs.desk.questions.withdraw(job.id, "moot")
-        else void jobs.handlers.stop({ job: job.id }).catch(() => {})
-      }
-    }
-    closing.push(shared.onChange(room => { if ((shared.circleOf(room) ?? PRACTICE) === PRACTICE) endPractice() }))
-    endPractice()
     closing.push(store.onChange(kind => { if (kind === "limits") several.owe.limitsChanged() }))
     closing.push(() => several.close())
     const voices = openVoices({
@@ -608,11 +604,10 @@ export async function start(o: {
     callsOf = job => callFiles.forgotten(job)
     const meshOf = (room: string) => {
       const circle = shared.circleOf(room)
-      if (circle === undefined || circle === PRACTICE) return
+      if (circle === undefined) return
       try { return circles.of(circle).mesh as ReturnType<typeof circles.of>["mesh"] | undefined } catch { return }
     }
     const listened = new WeakSet<object>()
-    let practiceCall: ReturnType<typeof openPracticeCall> | undefined
     const inRoom: Parameters<typeof openRoomCalls>[0]["net"]["room"] = id => {
       const room = shared.list().find(one => one.id === id)
       const me = room?.people.find(person => person.you)
@@ -623,7 +618,7 @@ export async function start(o: {
       now, changed: room => views.changed(`roomCall/${room}`),
       net: {
         room: inRoom,
-        tell: (room, to, said) => shared.circleOf(room) === PRACTICE ? practiceCall?.told(room, said) : meshOf(room)?.send(to, said),
+        tell: (room, to, said) => meshOf(room)?.send(to, said),
         sound: (room, to, message) => meshOf(room)?.sound?.(to, message),
         cut: (room, member) => {
           const mesh = meshOf(room), circle = shared.circleOf(room)
@@ -632,11 +627,6 @@ export async function start(o: {
         },
       },
     })
-    practiceCall = openPracticeCall({
-      voice: listener => openVoice({ program: voiceProgram(), ...listener }), room: inRoom, now, later,
-      heard: (from, said) => roomCalls.heard(from, said), sounded: (from, message) => roomCalls.sounded(from, message),
-    })
-    closing.push(() => practiceCall?.close())
     const listenTo = (room: string) => {
       const mesh = meshOf(room)
       roomCalls.looked(room)
@@ -693,7 +683,7 @@ export async function start(o: {
         const name = shared.list().find(one => one.id === room)?.people.find(person => person.id === owner)?.name ?? "Someone"
         for (const line of kept.jobsIn(room)) jobFloor.job(line.id)?.notices.push(`${name} gave you control of the window on their Mac. Use their_window to look at it and to use it.`)
       },
-      now, later, circles: withPractice(circles, practice.under), rooms: shared,
+      now, later, circles, rooms: shared,
       words: circle => everyCircle().find(one => one.id === circle)?.shows === "words",
       window: jobs.window, holds: jobs.holds, recording: job => films.on(job),
       live: watch => openLive({ hands, ...watch, moved() {} }),
@@ -710,7 +700,7 @@ export async function start(o: {
     views.provide("sharing/", name => sharing.view(name.slice("sharing/".length)))
 
     const theirs = openSharedRecipes({
-      circles: { list: () => circles.list().filter(c => c.id !== PRACTICE), of: id => circles.of(id), onChange: listen => circles.onChange(listen) },
+      circles: { list: circles.list, of: id => circles.of(id), onChange: listen => circles.onChange(listen) },
       mine: id => recipes.own(id),
       adopt: recipe => recipes.adopt(recipe),
       names: () => [store.get("me", "me")!.name, firstName(), ...circles.list().flatMap(c => c.people.map(p => p.name))],
@@ -724,7 +714,8 @@ export async function start(o: {
     views.provide("theirs", () => theirs.list())
     jobs.onEnded((job, outcome) => { if (outcome !== "stopped") theirs.ended(store.get("job", job)?.recipe, outcome === "done") })
 
-    const base: Partial<Handlers> = {
+    const keep = (commands: Partial<Handlers>) => onlyReal(commands, id => store.get("job", id)?.circle === PRACTICE)
+    const base = keep({
       ...browsers.handlers,
       ...circles.handlers,
       ...shared.handlers,
@@ -738,30 +729,12 @@ export async function start(o: {
       async newer() { newer?.opened() },
       update: details => updateOn(details),
       onOther: details => onOther(details),
-      async tryRoom() {
-        const on = shared.list().find(room => room.circle === PRACTICE && room.state !== "over")
-        if (on) return { circle: PRACTICE, room: on.id }
-        const people = practice.start()
-        const { room } = await shared.handlers.openRoom({ circle: PRACTICE, words: "Try an example", people, rule: { by: "all" }, minutes: 120 })
-        return { circle: PRACTICE, room }
-      },
-      async invite(details) {
-        if (details.circle === PRACTICE) throw new Sorry("Practice takes no real people.")
-        return circles.handlers.invite!(details)
-      },
       async circle(details) {
-        if (details.id !== PRACTICE) {
-          if (details.lostMac !== undefined && macs.toMain()) {
-            try { return void await macs.askMain("circle", { id: details.id, lostMac: details.lostMac }) } catch {}
-          }
-          await circles.handlers.circle!(details)
-          if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
-          return
+        if (details.lostMac !== undefined && macs.toMain()) {
+          try { return void await macs.askMain("circle", { id: details.id, lostMac: details.lostMac }) } catch {}
         }
-        if (details.phone !== undefined && !details.leave) return practice.phone(details.phone)
-        if (!details.leave) throw new Sorry("Practice can only be removed.")
-        shared.forget(PRACTICE)
-        practice.remove()
+        await circles.handlers.circle!(details)
+        if (details.lostMac !== undefined) ownMacs?.lost(details.lostMac)
       },
       ...settings.handlers,
       ...jobs.handlers,
@@ -792,7 +765,7 @@ export async function start(o: {
       ...friends.handlers, // after the jobs' own
       ...several.handlers, // after the others
       closing: closingAsk.handler,
-    }
+    })
 
     const card = (): MacCard => {
       const now = kept.now()
@@ -874,7 +847,7 @@ export async function start(o: {
 
     let address = ""
     const line = openLine({
-      calls,
+      calls, keep,
       server, door, views, files,
       viewing: openViewing({ hands, jobs, off: { places: () => placesOff(store.get("limits", "limits")!), changed: listen => store.onChange(kind => { if (kind === "limits") listen() }) }, direct: { stun: [], bind: "127.0.0.1" }, far: sharing.watch }),
       seen: browsers.seen,

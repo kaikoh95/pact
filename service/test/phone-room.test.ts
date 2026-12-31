@@ -9,7 +9,7 @@ import { write } from "../../engine/src/record.ts"
 import { checkStep } from "../../engine/src/room.ts"
 import type { RoomBody } from "../../engine/src/types.ts"
 import { Sorry } from "../src/line.ts"
-import { openPractice, PRACTICE, withPractice } from "../src/practice.ts"
+import { openPractice, PRACTICE, withPractice } from "./room-of-friends.ts"
 import { openPrivate } from "../src/private.ts"
 import { openRooms, type Under } from "../src/rooms.ts"
 

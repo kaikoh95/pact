@@ -22,6 +22,8 @@ import { Page } from "./page.tsx"
 import { Passport, PASSPORT, PassportDialog } from "./passport.tsx"
 import { Promises } from "./promises.tsx"
 import { Records } from "./records.tsx"
+import { Practice } from "./practice.tsx"
+import { CIRCLE, madeUp } from "./practice-data.ts"
 import { Replay } from "./replay.tsx"
 import { RoomPage } from "./room.tsx"
 import { go, Link, usePath } from "./router.tsx"
@@ -40,10 +42,9 @@ const PLACES: [string, string, IconName][] = [
 
 function Under({ path }: { path: string }) {
   const circles = useView("circles")
-  if (!circles?.length) return null
   return (
     <ul className="rail-circles">
-      {circles.map((circle) => (
+      {[...(circles ?? []), CIRCLE].map((circle) => (
         <li key={circle.id}>
           <Link to={`/circles/${circle.id}`} aria-current={path === `/circles/${circle.id}` ? "page" : undefined}>
             <span>{circle.name}</span>
@@ -176,6 +177,7 @@ function route(path: string) {
   if (!first) return <Now />
   if (first === "job" && second) return third === "replay" ? <Replay key={second} id={second} /> : <JobPage key={second} id={second} />
   if (first === "promises") return <Promises picked={second} />
+  if (second && madeUp(second) && (first === "circles" || first === "room")) return <Practice key={second} at={second}>{first === "circles" ? <CirclePage id={second} /> : <RoomPage id={second} />}</Practice>
   if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles tab="pacts" />
   if (first === "rooms") return <Circles tab="rooms" />
   if (first === "room" && second) return <RoomPage key={second} id={second} />

@@ -242,7 +242,7 @@ export type Stage = {
   call?: "listening" | "speaking"
 } | null
 
-export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; practice?: true; macs: number; beside?: string }
+export type Person = { id: string; name: string; avatar: Kind; pact: string; you?: true; here: boolean; macs: number; beside?: string }
 export type RoomLine = { id: string; circle: string; title: string; people: number; state: "asked" | "in" | "over" }
 export type ChatLine = { id: string; at: number; who?: string; words?: string; pact?: true; job?: { room: string; title: string; is: "started" | "ended" } }
 export type CircleChat = { circle: string; lines: ChatLine[]; more: boolean; unseen: number; mute: boolean; pact: boolean; pactName: string; answering?: true }
@@ -460,7 +460,6 @@ export type Commands = {
   joinCircle: [{ code: string; me: { name: string; avatar: Kind } }, { id: string; words?: string[] }]
   stopJoining: [{ id: string }, void]
   comeIn: [{ id: string }, void]
-  tryRoom: [Record<string, never>, { circle: string; room: string }]
   openRoom: [{ circle: string; words: string; people: string[]; rule?: Rule; minutes: number; after?: string; mostCents?: number }, { room: string }]
   room: [{ id: string } & ({ join: boolean } | { leave: true } | { close: true } | { remove: string } | { say: string }), void]
   vote: [{ room: string; step: string; yes: boolean; signed?: Event<RoomBody> }, void]

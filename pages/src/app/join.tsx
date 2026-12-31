@@ -167,7 +167,7 @@ export function Bring({ circle, onClose }: { circle: Circle; onClose: () => void
   const [asked, setAsked] = useState<string>()
   const { busy, why, run, say } = useAction()
   const other = from.find((one) => one.id === picked) ?? from[0]
-  const people = other?.people.filter((person) => !person.you && !person.practice) ?? []
+  const people = other?.people.filter((person) => !person.you) ?? []
   const person = people.find((one) => one.id === who) ?? people[0]
   const me = circle.people.find((one) => one.you)
   const starter = circle.people.find((one) => one.id === circle.starter)

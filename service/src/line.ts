@@ -69,6 +69,8 @@ export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
   viewing?: Viewing
   calls?: Pick<Calls, "window" | "gone">
+  /** Goes around what one window or browser brings of its own. */
+  keep?(own: Partial<Handlers>): Partial<Handlers>
   seen?(window: object, showing: boolean, mac: boolean): void
   came?(): void
 }): { close(): void; idle(): Promise<void>; serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void } {
@@ -77,7 +79,8 @@ export function openLine(o: {
 
   function talk(wire: Wire, reach: Reach, more: Partial<Handlers> = {}, mac = false, who?: string) {
     const viewer = o.viewing?.(wire, reach)
-    const own: Partial<Handlers> = { ...more, ...(viewer && who !== undefined && o.calls?.window(who, viewer)) }
+    const its: Partial<Handlers> = { ...more, ...(viewer && who !== undefined && o.calls?.window(who, viewer)) }
+    const own = o.keep?.(its) ?? its
     const watching = new Map<string, () => void>()
     const stale = new Set<string>()
     const shown = new Set<string>()
