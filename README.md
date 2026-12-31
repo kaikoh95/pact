@@ -29,11 +29,17 @@ watch, say something halfway, take over or stop at any time.
 
 The quickest way is **[pact.kaikoh.io](https://pact.kaikoh.io/)**.
 
-You need a Mac with Apple silicon and macOS 15 or newer, and Claude Code or Codex signed in, or a local AI through Ollama or LM
-Studio.
+You need:
+
+- **A Mac** with Apple silicon and macOS 15 or newer.
+- **An AI you already use on that Mac:** Claude Code or Codex, signed in, or a local AI through Ollama or LM Studio. One is enough,
+  or have several.
+
+Pact finds them by itself, and you choose which it may use. **Pact adds no cost of its own.** You only pay your AI provider for what
+you use, as you do now, and a local AI costs nothing to ask.
 
 1. Download the newest [release](https://github.com/kaikoh95/pact/releases/latest) and move Pact to Applications.
-2. Open it, and turn on the two switches it asks for: to see the screen, and to click and type.
+2. Open it, choose your AI, and turn on the two switches it asks for: to see the screen, and to click and type.
 3. Ask for something.
 
 Releases aren't notarised by Apple yet, so macOS may ask you to confirm the first time. You can also
