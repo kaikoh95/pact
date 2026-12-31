@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.36
+
+- In the portal, "Open" in Practice left it for a page that isn't there. It now tells you what it would do, like every other button, and you stay in Practice.
+- Practice shows once in your list, also when a Mac has an older Pact than the portal.
+
 ## 0.1.35
 
 - Practice is a tutorial and nothing in it is real. It looks like a real room, with one short story to click through: friends compare lamps, and you say yes or not now. Every other button tells you what it would do in a real room.
