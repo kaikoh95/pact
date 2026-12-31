@@ -88,6 +88,7 @@ const LINES: Record<string, string> = {
   "Let * look after it": "In a real room, they would then add, rename and remove people, and you no longer could.",
   "Remove": "In a real room, they would be out and could no longer see or send anything in it.",
   "Change": "In a real room, this changes your name there and what the others see of your Pact.",
+  "You, with your Pact": "In a real room, this changes your name there and what the others see of your Pact.",
   "Add someone to this room": "In a real room, this makes an invitation you can send to somebody.",
   "Bring someone from another room": "In a real room, somebody you already know from another room can join this one.",
   "Rename": "In a real room, everyone in it sees the new name.",

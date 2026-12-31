@@ -5,7 +5,7 @@ import { Dialog } from "./dialog.tsx"
 import { NewCircle } from "./join.tsx"
 import { Plan } from "./job.tsx"
 import { ASKED, CALL, lineFor, NO, PARTS, PLAN, PRACTICE, YES } from "./practice-data.ts"
-import { go } from "./router.tsx"
+import { go, within } from "./router.tsx"
 
 const NOTHING_REAL = "Practice. Nothing here is real."
 const LOOKS: Record<string, ReactNode> = { "Start a call": <CallCard call={CALL} within />, "Open Comparing three lamps": <Plan plan={PLAN} /> }
@@ -15,7 +15,7 @@ export function Pretend({ children }: { children: ReactNode }) {
   const [pressed, setPressed] = useState<string>()
   function press(event: MouseEvent) {
     const control = (event.target as Element).closest("button, a, input[type=checkbox], input[type=radio]")
-    if (!control || control.getAttribute("aria-haspopup") === "menu" || (control.matches("a") && !control.getAttribute("href")!.startsWith("/job/"))) return
+    if (!control || control.getAttribute("aria-haspopup") === "menu" || (control instanceof HTMLAnchorElement && !within(control).startsWith("/job/"))) return
     event.preventDefault()
     event.stopPropagation()
     const name = control.getAttribute("aria-label") ?? control.textContent.trim()

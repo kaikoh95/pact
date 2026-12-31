@@ -21,6 +21,9 @@ export function go(to: string, replace = false) {
   listeners.forEach((listener) => listener())
 }
 
+/** Where a link leads, without what comes before every address in the portal. */
+export const within = (link: HTMLAnchorElement) => link.pathname.slice(BASE.length)
+
 const path = () => location.pathname.slice(BASE.length) || "/"
 export const atHome = () => path() === "/"
 export const usePath = () => useSyncExternalStore(subscribe, path)
