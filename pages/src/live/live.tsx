@@ -118,10 +118,11 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
     if (!text) throw new Error(NOTHING_COPIED)
     return text
   })), "Copied from your Mac")
-  const paste = () => tell((async () => {
+  const paste = (keys = false) => tell((async () => {
     const text = await (navigator.clipboard as Clipboard | undefined)?.readText?.().catch(() => undefined)
     if (text === undefined) throw new Error(NO_READ)
-    await send("paste", { job, text })
+    // Nothing here in words, such as a picture: the Mac's own clipboard then, as with a paste by its keys.
+    await (text || !keys ? send("paste", { job, text }) : send("keys", { job, key: "cmd+v" }))
   })(), "Pasted to your Mac")
   const waits = useRef(old)
   waits.current = old
@@ -167,9 +168,9 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
     }
   }, [box, canvas, job, mouse, padding])
   const type = (keys: Struck) => waits.current ? setWhy(OLD_TAP) : tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))
-  const said = useRef({ type, copy })
-  said.current = { type, copy }
-  useEffect(() => (field.current ? keyboard(field.current, (keys) => said.current.type(keys), sign ? undefined : { copied: () => said.current.copy(), paste: (text) => tell(send("paste", { job, text }), "Pasted to your Mac") }) : undefined), [job])
+  const said = useRef({ type, copy, paste })
+  said.current = { type, copy, paste }
+  useEffect(() => (field.current ? keyboard(field.current, (keys) => said.current.type(keys), sign ? undefined : { all: () => !!document.fullscreenElement?.contains(box), read: () => said.current.paste(true), copied: () => said.current.copy(), paste: (text) => tell(send("paste", { job, text }), "Pasted to your Mac") }) : undefined), [job])
   useEffect(() => () => typeHere(undefined), [job])
   const [full, setFull] = useState(false)
   const filling = useSyncExternalStore(filled, () => !!document.fullscreenElement?.contains(box))
@@ -223,12 +224,12 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
           </Button>
         )}
         {!sign && (
-          <Button icon="clipboard" onClick={paste}>
+          <Button icon="clipboard" onClick={() => paste()}>
             Paste to Mac
           </Button>
         )}
       </div>
-      {filling && <p className="note">Shortcuts go to the other Mac. Hold Escape to leave. Your own Mac may keep Cmd+Tab and Cmd+Space: press those on Full keyboard.</p>}
+      {filling && <p className="note">Shortcuts go to the other Mac. Hold Escape to leave. Cmd+V pastes what you copied here. Your own Mac may keep Cmd+Tab and Cmd+Space: press those on Full keyboard.</p>}
       {padding && <p className="note">Slide to move the pointer, tap to click. Two fingers scroll, tap with two for the other button, and hold, then slide, to drag.</p>}
       {padding && createPortal(
         <span ref={pointer} className="live-pointer" aria-hidden="true">

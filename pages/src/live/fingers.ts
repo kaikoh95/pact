@@ -8,6 +8,7 @@ const AGAIN = 300 // ms
 const MOST = 6
 /** Every other key goes to the Mac, Tab too, so this one gives the keyboard back to the page. */
 const LEAVES = "ctrl+alt+escape"
+const PASTES = 150 // ms: how long a paste may take to follow its keys
 const EDGE = 40 // px: how near the edge the pointer comes before a picture that is zoomed in goes along with it
 const PINCH = 26 // px
 
@@ -228,9 +229,9 @@ export function fingers(box: HTMLElement, canvas: HTMLElement, number: () => num
   }
 }
 
-export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number; words?: string; key?: string }) => void, own?: { paste(text: string): void; copied(): void }) {
+export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number; words?: string; key?: string }) => void, own?: { paste(text: string): void; copied(): void; read(): void; all(): boolean }) {
   const pad = "\u200b".repeat(4) // something to delete
-  let had = pad, composing = false
+  let had = pad, composing = false, pasting: ReturnType<typeof setTimeout> | undefined
   // By whole signs: the Mac deletes a family or a flag with one backspace.
   const signs = new Intl.Segmenter()
   const parts = (text: string) => Array.from(signs.segment(text), (one) => one.segment)
@@ -258,16 +259,24 @@ export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number
   const down = (event: KeyboardEvent) => {
     const key = shortcut(event)
     if (!key || !own) return
-    if (key === "cmd+v" || key === "ctrl+v") return // comes as a paste, with this browser's own clipboard
+    if (key === "cmd+v" || key === "ctrl+v") { // comes as a paste, with this browser's own clipboard
+      clearTimeout(pasting)
+      // With the keyboard given to the page, a browser may leave the paste out.
+      if (own.all()) pasting = setTimeout(() => ((pasting = undefined), own.read()), PASTES)
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
-    if (key === LEAVES) return field.blur()
+    if (key === LEAVES && !own.all()) return field.blur()
     say({ key })
     if (key === "cmd+c" || key === "cmd+x") own.copied()
   }
   const pasted = (event: ClipboardEvent) => {
     if (!own) return
     event.preventDefault()
+    if (own.all() && !pasting) return // read already
+    clearTimeout(pasting)
+    pasting = undefined
     const text = event.clipboardData?.getData("text/plain")
     if (text) own.paste(text)
     else say({ key: "cmd+v" })
@@ -280,6 +289,7 @@ export function keyboard(field: HTMLTextAreaElement, say: (keys: { back?: number
   field.addEventListener("focus", reset)
   reset()
   return () => {
+    clearTimeout(pasting)
     field.removeEventListener("keydown", down)
     field.removeEventListener("paste", pasted)
     field.removeEventListener("compositionstart", starts)
