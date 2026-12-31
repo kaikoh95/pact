@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.38
+
+- When you use your Mac from the portal, its own pointer shows again: with Touchpad on a phone it disappeared, and with a mouse it was always a plain arrow.
+
 ## 0.1.37
 
 - "Full screen, all keys" when you use your Mac from a browser: in full screen, shortcuts the browser would keep, such as Cmd+W, can go to the other Mac too. Hold Escape to leave. It shows in browsers that support it, such as Chrome and Edge. Your own Mac may still keep Cmd+Tab and Cmd+Space, which are on Full keyboard.
