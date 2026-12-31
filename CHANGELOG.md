@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.37
+
+- "Full screen, all keys" when you use your Mac from a browser: in full screen, shortcuts the browser would keep, such as Cmd+W, can go to the other Mac too. Hold Escape to leave. It shows in browsers that support it, such as Chrome and Edge. Your own Mac may still keep Cmd+Tab and Cmd+Space, which are on Full keyboard.
+
 ## 0.1.36
 
 - In the portal, "Open" in Practice left it for a page that isn't there. It now tells you what it would do, like every other button, and you stay in Practice.
