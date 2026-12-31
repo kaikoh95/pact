@@ -130,7 +130,7 @@ final class WindowStream: NSObject, Frames, SCStreamOutput, SCStreamDelegate, @u
     configuration.channelCount = 1
     configuration.excludesCurrentProcessAudio = true
     if whole {
-      configuration.showsCursor = true
+      configuration.showsCursor = !(mine && window.bare)
       return (try await mine ? Self.withoutLayer() : Self.withoutPact(), configuration)
     }
     let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)

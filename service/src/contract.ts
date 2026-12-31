@@ -1,4 +1,5 @@
 import type { Every } from "../../engine/src/promise.ts"
+import type { Cursor } from "./hand.ts"
 import type { Blank, Entry, Event, Kind, Limits, Money, Private, Recipe, RecipeStep, Result, RoomBody, Rule, Why } from "../../engine/src/types.ts"
 import type { PartAsk, PartResult } from "./parts.ts"
 import type { RecipeRuns, RunHow } from "./recipe-runs.ts"
@@ -164,7 +165,7 @@ export type Me = {
   paused: boolean
   print: string
   currency: string
-  mac: { id: string; name: string; awake: boolean; hands: boolean; version?: string; newer?: string; updates?: true }
+  mac: { id: string; name: string; awake: boolean; hands: boolean; mouse?: true; version?: string; newer?: string; updates?: true }
   you: "mine" | "friend" | "second"
   lost?: string
 }
@@ -393,7 +394,9 @@ export type Views = {
   & { [calls: `calls/${string}`]: CallFile[] }
   & { [call: `roomCall/${string}`]: RoomCall }
 
-export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } // shares of the picture, from 0 to 1. by can be less than 0
+export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot; to: Spot } | { scroll: Spot; by: Spot } | Moused // shares of the picture, from 0 to 1. by can be less than 0
+/** A mouse as it moves, for the person's own browsers. lift and leave end what a press and a move began. */
+export type Moused = { move: Spot; saw?: string } | { press: Spot; right?: true; times?: 1 | 2 | 3; with?: string } | { lift: Spot } | { leave: Spot }
 export type Spot = [x: number, y: number]
 
 export type Commands = {
@@ -402,7 +405,7 @@ export type Commands = {
   answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; signed?: Event; shares?: { pays: string; cents: Record<string, number> } }, void]
   second: [{ ask: string; yes: boolean; signed: Event }, void]
   take: [{ job: string; signed?: Event }, void]
-  touch: [{ job: string; picture: number; finger: Finger; signed?: Event }, void]
+  touch: [{ job: string; picture: number; finger: Finger; signed?: Event }, { cursor?: Cursor } | void]
   keys: [{ job: string; back?: number; words?: string; key?: string; signed?: Event }, void] // key: "Return", or one key as the hands take it, in small letters: "escape", "cmd+shift+arrowleft", "f5"
   enter: [{ job: string; what: Private; words: string }, void]
   back: [{ job: string; signed?: Event }, void]

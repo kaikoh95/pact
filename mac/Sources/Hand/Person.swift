@@ -131,7 +131,7 @@ public final class Person: @unchecked Sendable {
     let heard = noticing.heard(kind, mine: mine, at: place, time: ContinuousClock.now - began) {
       kind == .key ? Self.hasKeyboard() : Self.own(at: place)
     }
-    if heard.stops { Mine.shared.theirs(used: kind == .button || kind == .key) }
+    if heard.stops { Afar.shared.yield(); Mine.shared.theirs(used: kind == .button || kind == .key) }
     if let how = heard.tells { tell(.theirs(how: how)) }
   }
 

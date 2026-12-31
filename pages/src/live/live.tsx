@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { answerPicture, onPicture, send, useLine, useView } from "../line.ts"
 import { Act, Button, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
 import { useCounted } from "../look/resumes.ts"
 import { away } from "../wire.ts"
-import { fingers, keyboard } from "./fingers.ts"
+import { fingers, keyboard, type Mouse } from "./fingers.ts"
 import { FullKeyboard, type Struck } from "./keys.tsx"
 import { PrivateField, typeHere, useTypeHere } from "./private.tsx"
 import { screen } from "./screen.ts"
+import { steer } from "./steer.ts"
 import type { Event } from "../../../engine/src/types.ts"
+import type { Cursor } from "../../../service/src/hand.ts"
+import type { Spot } from "../../../service/src/contract.ts"
 import type { Touched } from "../../../service/src/touched.ts"
 
 export type Sign = (what: Touched) => { signed: Event }
@@ -75,7 +79,22 @@ async function toClipboard(text: Promise<string>) {
   }
 }
 
-function Hands({ job, box, canvas, shown, sign, old, bare }: { bare: boolean; job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
+const ARROW = "M1 1v15.5l3.9-3.7 2.5 5.9 2.6-1.1-2.5-5.8h5.4z"
+const PAD = "pact.touchpad"
+const padWas = () => {
+  try { return localStorage.getItem(PAD) === "on" } catch { return false }
+}
+const coarse = () => matchMedia("(pointer: coarse)").matches
+const fine = () => matchMedia("(hover: hover) and (pointer: fine)").matches
+
+/** The Mac's own pointer, drawn by this browser at once, while the picture is still on its way. */
+function look(box: HTMLElement, { png, spot: [x, y] }: Cursor) {
+  const at = `${Math.round(x)} ${Math.round(y)}, default`, url = `url("data:image/png;base64,${png}")`
+  box.style.cursor = "default"
+  for (const set of ["-webkit-image-set", "image-set"]) box.style.cursor = `${set}(${url} 2x) ${at}`
+}
+
+function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean; bare: boolean; job: string; box: HTMLDivElement; canvas: HTMLCanvasElement; shown: () => number; sign?: Sign | undefined; old: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const what = useTypeHere(job)
   const [why, setWhy] = useState<string>()
@@ -94,9 +113,44 @@ function Hands({ job, box, canvas, shown, sign, old, bare }: { bare: boolean; jo
   waits.current = old
   useEffect(() => { if (!old) setWhy((was) => (was === OLD_TAP ? undefined : was)) }, [old])
 
-  useEffect(() => fingers(box, canvas, shown, (finger, picture) => waits.current ? setWhy(OLD_TAP) : tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) }))), [box, canvas, job])
+  const me = useView("me"), stage = useView("stage")
+  const mouse = !!me?.mac.mouse && !sign && !bare
+  const [pad, setPad] = useState(padWas)
+  const padding = mouse && pad && coarse()
+  // Only moving the mouse over the picture never stops Pact at its work. A press does.
+  const hovers = useRef(true)
+  hovers.current = !waits.current && stage?.control !== "pact"
+  const spot = useRef<Spot>([0.5, 0.5])
+  const [cursor, setCursor] = useState<Cursor>()
+  const pointer = useRef<HTMLSpanElement>(null)
+  const [typing, setTyping] = useState(false)
+  const press = useRef(() => {})
+  press.current = () => field.current?.focus({ preventScroll: true })
+  useEffect(() => { if (mac && mouse && fine() && document.activeElement === document.body) press.current() }, [mac, mouse])
+
+  useEffect(() => {
+    const live: Mouse | undefined = mouse ? {
+      pad: padding, hovers: () => hovers.current, pressed: () => press.current(),
+      get at() { return spot.current },
+      set at(at) { spot.current = at },
+      drawn: (x, y) => { if (pointer.current) pointer.current.style.transform = `translate(${x}px,${y}px)` },
+      steer: steer(async (finger) => {
+        if (waits.current && "press" in finger) return setWhy(OLD_TAP)
+        const sent = send("touch", { job, picture: shown(), finger })
+        if ("press" in finger || "lift" in finger) tell(sent)
+        return sent
+      }, (now) => (look(box, now), setCursor(now))),
+    } : undefined
+    const off = fingers(box, canvas, shown, (finger, picture) => waits.current ? setWhy(OLD_TAP) : tell(send("touch", { job, picture, finger, ...(!("scroll" in finger) && sign?.({ picture, finger })) })), live)
+    return () => {
+      off()
+      box.style.cursor = ""
+    }
+  }, [box, canvas, job, mouse, padding])
   const type = (keys: Struck) => waits.current ? setWhy(OLD_TAP) : tell(send("keys", { job, ...keys, ...sign?.({ keys: { back: keys.back ?? 0, words: keys.words ?? "" } }) }))
-  useEffect(() => (field.current ? keyboard(field.current, type) : undefined), [job])
+  const said = useRef({ type, copy })
+  said.current = { type, copy }
+  useEffect(() => (field.current ? keyboard(field.current, (keys) => said.current.type(keys), sign ? undefined : { copied: () => said.current.copy(), paste: (text) => tell(send("paste", { job, text }), "Pasted to your Mac") }) : undefined), [job])
   useEffect(() => () => typeHere(undefined), [job])
   const [full, setFull] = useState(false)
   useEffect(() => { if (what) setFull(false) }, [what])
@@ -104,15 +158,23 @@ function Hands({ job, box, canvas, shown, sign, old, bare }: { bare: boolean; jo
   if (bare) return <Problem why={why} />
   return (
     <>
-      <textarea ref={field} className="live-keys" aria-label="Keyboard for the Mac" autoCapitalize="off" autoCorrect="on" />
+      <textarea ref={field} className="live-keys" aria-label="Keyboard for the Mac" aria-description="Every key goes to your Mac. Press Control, Option and Escape together to leave." onFocus={() => ((box.dataset.typing = ""), setTyping(true))} onBlur={() => (delete box.dataset.typing, setTyping(false))} autoCapitalize="off" autoCorrect="on" />
       <div className="buttons">
         {/* Focused straight from the tap, or iOS shows no keyboard. */}
-        <Button icon="keyboard" onClick={() => field.current!.focus()}>
+        <Button icon="keyboard" aria-pressed={typing} onClick={() => field.current!.focus()}>
           Keyboard
         </Button>
         {!sign && (
           <Button icon="keyboard" aria-pressed={full} onClick={() => (full || typeHere(undefined), setFull(!full))}>
             Full keyboard
+          </Button>
+        )}
+        {mouse && coarse() && (
+          <Button icon="hand" aria-pressed={pad} onClick={() => {
+            setPad(!pad)
+            try { localStorage.setItem(PAD, pad ? "off" : "on") } catch {}
+          }}>
+            Touchpad
           </Button>
         )}
         {!sign && (
@@ -131,6 +193,12 @@ function Hands({ job, box, canvas, shown, sign, old, bare }: { bare: boolean; jo
           </Button>
         )}
       </div>
+      {padding && <p className="note">Slide to move the pointer, tap to click. Two fingers scroll, tap with two for the other button, and hold, then slide, to drag.</p>}
+      {padding && createPortal(
+        <span ref={pointer} className="live-pointer" aria-hidden="true">
+          {cursor ? <img src={`data:image/png;base64,${cursor.png}`} alt="" style={{ width: cursor.size[0], height: cursor.size[1], margin: `${-cursor.spot[1]}px 0 0 ${-cursor.spot[0]}px` }} />
+            : <svg width="16" height="20" viewBox="0 0 16 20"><path d={ARROW} fill="#111" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" /></svg>}
+        </span>, box)}
       {full && !what && <FullKeyboard say={type} after={(keys) => (keys.key === "cmd+c" || keys.key === "cmd+x") && copy()} />}
       {done && !why && <p className="note" role="status">{done}</p>}
       <Problem why={why} />
@@ -200,7 +268,7 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
           )}
         </div>
       )}
-      {fingering && drawn && <Hands bare={bare} job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
+      {fingering && drawn && <Hands mac={mac} bare={bare} job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
       {fingering && what && <PrivateField job={job} what={what} />}
       {drawn && !mac && <Bar job={job} line={words} />}
       {(turn || drawn) && !bare && (

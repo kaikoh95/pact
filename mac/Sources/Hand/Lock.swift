@@ -92,6 +92,7 @@ enum Lock {
   }
 
   static func press(at place: CGPoint, right: Bool = false, count: Int64 = 1) async throws {
+    Afar.shared.yield()
     let source = CGEventSource(stateID: .hidSystemState)
     for type in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, right ? .rightMouseUp : .leftMouseUp] {
       let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: place, mouseButton: right ? .right : .left)

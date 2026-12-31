@@ -156,6 +156,12 @@ public actor Hands {
       let display = CGDisplayBounds(CGMainDisplayID())
       let at = ask.at.map { zip($0, [display.width, display.height]).map(*) } ?? []
       return try await act { try await self.stillThere(Lock.window, ask.seen, at) ? Whole.act(ask) : .not(.gone) }
+    case .mouse(let ask):
+      if ask.act != .leave { Mine.shared.theirs(used: ask.act == .press) }
+      let led = Afar.shared.leads
+      let done = try await Turns.desktop.take { try await Afar.shared.act(ask) }
+      if Afar.shared.leads != led { await live?.pointed() }
+      return done
     case .screenLook(let ask): return try await Whole.look(ask, marks: marks)
     case .clipGet: return ["text": Clip.get()]
     case .clipSet(let ask): Clip.set(ask.text); return Nothing()

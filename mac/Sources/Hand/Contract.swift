@@ -218,6 +218,10 @@ public enum Ask {
   public struct Trash: Decodable, Sendable { public var files: [String] }
   public struct Live: Decodable, Sendable { public var window: Int?; public var longest, rate: Int; public var blank: [String]; public var whole, over: Bool?; public var off: [String]? }
   public struct Screen: Decodable, Sendable { public var at, to, by: [Double]?; public var right, again: Bool?; public var words, keys: String?; public var seen: Double? }
+  public struct Mouse: Decodable, Sendable {
+    public enum Act: String, Decodable, Sendable { case move, press, lift, leave }
+    public var act: Act; public var at: [Double]; public var right: Bool?; public var times: Int?; public var with, saw: String?
+  }
   public struct ScreenLook: Decodable, Sendable { public var longest: Int; public var black: [Int]; public var blank: [String]; public var tags: Int? }
   public struct ClipSet: Decodable, Sendable { public var text: String }
   public struct LiveChange: Decodable, Sendable { public var rate: Int?; public var fresh: Bool? }
@@ -237,7 +241,7 @@ public enum Request: Sendable {
   case stay(Ask.Stay), login(Ask.Login)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag), hold(Ask.Hold), under(Ask.Under)
   case unlock(Ask.Unlock)
-  case screen(Ask.Screen), screenLook(Ask.ScreenLook), clipGet, clipSet(Ask.ClipSet), wake
+  case screen(Ask.Screen), mouse(Ask.Mouse), screenLook(Ask.ScreenLook), clipGet, clipSet(Ask.ClipSet), wake
 
   private typealias Reader = @Sendable (Data) throws -> Request
   private struct Envelope<With: Decodable>: Decodable { var with: With }
@@ -254,7 +258,7 @@ public enum Request: Sendable {
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
     "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
     "stay": with(Request.stay), "login": with(Request.login), "unlock": with(Request.unlock),
-    "screen": with(Request.screen), "screenLook": with(Request.screenLook), "clipGet": with { (_: Ask.Nothing) in .clipGet }, "clipSet": with(Request.clipSet), "wake": with { (_: Ask.Nothing) in .wake },
+    "screen": with(Request.screen), "mouse": with(Request.mouse), "screenLook": with(Request.screenLook), "clipGet": with { (_: Ask.Nothing) in .clipGet }, "clipSet": with(Request.clipSet), "wake": with { (_: Ask.Nothing) in .wake },
   ]
   static var kinds: [String] { Array(readers.keys) }
 
@@ -285,7 +289,7 @@ public enum Request: Sendable {
     case .scroll(let a): a.window
     case .front(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .screenLook, .clipGet, .clipSet, .wake: nil
+    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .mouse, .screenLook, .clipGet, .clipSet, .wake: nil
     }
   }
 }

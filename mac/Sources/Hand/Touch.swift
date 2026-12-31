@@ -13,6 +13,7 @@ enum Touch {
   private static func source() -> CGEventSource? { CGEventSource(stateID: .hidSystemState) }
 
   static func mouse(_ type: CGEventType, at: CGPoint, button: CGMouseButton = .left, count: Int64 = 0) {
+    Afar.shared.yield()
     let event = CGEvent(mouseEventSource: source(), mouseType: type, mouseCursorPosition: at, mouseButton: button)
     if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: count) }
     post(event)

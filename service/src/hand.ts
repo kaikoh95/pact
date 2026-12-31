@@ -57,6 +57,9 @@ export type Did =
   // unsure: it may have happened. Never try again blindly. gone: the pointer or keys would have reached another window than
   // the one named. theirs: the person used the Mac while it was being done.
 
+/** How the pointer looks: a picture with two pixels for each point, left out when the page has it already. */
+export type Cursor = { id: string; png?: string; size: [w: number, h: number]; spot: [x: number, y: number] } // spot: what of it points
+
 /** Stands for the whole screen, locked or not, where a live picture names a window. No window has this number. */
 export const SCREEN = 0
 
@@ -97,6 +100,7 @@ export type Do = {
   liveChange: [{ rate?: number; fresh?: true }, void] // rate: bits a second
   unlock: [{ at?: [x: number, y: number]; words?: string; keys?: "return" | "backspace"; password?: string }, Did] // at: shares of the screen, from 0 to 1
   screen: [{ at?: [x: number, y: number]; to?: [x: number, y: number]; by?: [x: number, y: number]; right?: true; again?: true; words?: string; keys?: string; seen?: number }, Did] // at, to, by: shares of the screen
+  mouse: [{ act: "move" | "press" | "lift" | "leave"; at: [x: number, y: number]; right?: true; times?: 1 | 2 | 3; with?: string; saw?: string }, Did & { cursor?: Cursor }] // at: shares of the screen. with: "cmd+shift". saw: the cursor their page has
   screenLook: [{ longest: number; black: number[]; blank: string[]; tags?: number }, { picture: string; scale: number; windows: Window[] }]
   // black: windows to paint over. tags: the window whose controls are numbered in the picture. windows: front to back
   clipGet: [Record<string, never>, { text: string }]

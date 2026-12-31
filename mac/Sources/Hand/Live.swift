@@ -28,7 +28,7 @@ actor Live {
   }
   private var watched: Watched?
   private var frames: (any Frames)?
-  private var aimed = CGRect.zero, aimedOver: [CGWindowID] = []
+  private var aimed = CGRect.zero, aimedOver: [CGWindowID] = [], aimedBare = false
   private var encoder: Encoder?
   private var latest = OSAllocatedUnfairLock<[Latest]>(uncheckedState: [])
   private var asked = 0, fresh = true, sent = 0, numbers = 0
@@ -65,6 +65,7 @@ actor Live {
   private func found(_ watched: Watched) throws -> Seen {
     if watched.screen, watched.whole {
       var seen = try Whole.seen()
+      seen.bare = Afar.shared.leads
       if watched.over { seen.over = Windows.layer().sorted() } // so that a layer that comes later is left out too
       return seen
     }
@@ -148,6 +149,7 @@ actor Live {
     frames = made
     aimed = seen.frame
     aimedOver = seen.over
+    aimedBare = seen.bare
     sent = 0
     do { try await made.start(seen) } catch {
       if this == opened { await close() }
@@ -162,6 +164,9 @@ actor Live {
     await close()
     wake?.yield()
   }
+
+  /// The pointer went to their page's own drawing, or came back.
+  func pointed() { wake?.yield() }
 
   private func poked() { wake?.yield() }
 
@@ -182,9 +187,10 @@ actor Live {
           try await open()
           continue
         }
-        if seen.over != aimedOver {
+        if seen.over != aimedOver || seen.bare != aimedBare {
           try await frames?.aim(seen)
           aimedOver = seen.over
+          aimedBare = seen.bare
         }
         guard let oldest = latest.withLockUnchecked({ $0.first { $0.number > sent || fresh } }) else { return }
         let hold = read.isEmpty ? 0 : Self.tells

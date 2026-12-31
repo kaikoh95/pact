@@ -189,7 +189,7 @@ export function openSettings(o: {
   views.provide("me", (): Me => {
     const { paused: stopped, ...rest } = me()
     const second = o.second?.(), newer = o.newer?.()
-    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, ...(login !== undefined && { login }), print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
+    return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, ...(login !== undefined && { login }), print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, mouse: true as const, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
   })
   views.provide("settings", () => store.get("settings", "settings"))
   views.provide("likes", (): Like[] => likesShown(store))

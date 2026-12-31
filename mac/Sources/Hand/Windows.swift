@@ -5,6 +5,7 @@ import os
 public struct Seen: Sendable {
   public let id: CGWindowID, pid: pid_t, bundle: String, frame: CGRect
   public var over: [CGWindowID] = []
+  var bare = false // the picture leaves the pointer out
   public init(id: CGWindowID, pid: pid_t, bundle: String, frame: CGRect) { self.id = id; self.pid = pid; self.bundle = bundle; self.frame = frame }
 }
 

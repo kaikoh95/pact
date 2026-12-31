@@ -220,6 +220,9 @@ textarea.like-text { resize: vertical }
 .live-screen[data-fingers] > canvas { transform-origin: 0 0 }
 .live-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 .live > .buttons > .btn[aria-pressed="true"] { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c) }
+.live-screen[data-typing]::after { content: ""; position: absolute; inset: 0; border-radius: 20px; box-shadow: inset 0 0 0 3px #ffc95c; pointer-events: none }
+.live-pointer { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)) }
+.live-pointer > * { display: block; max-width: none }
 .live-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px }
 .board-fit { justify-self: stretch; min-width: 0; scroll-margin-block: 12px calc(14px + env(safe-area-inset-bottom)) }
 .board { display: flex; flex-direction: column; max-width: 32rem; margin-inline: auto; padding: 3px 2px; border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }

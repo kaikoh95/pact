@@ -352,7 +352,7 @@ export function openFriends(o: {
       },
       touch: (async (details: Commands["touch"][0], seen?: number) => {
         const guest = holding(details?.job), finger = Object(details.finger) as Record<string, unknown>
-        if ("scroll" in finger) return fingers.touch(details, seen)
+        if ("scroll" in finger) return void (await fingers.touch(details, seen))
         const event = their(details.signed, guest, "touch.made")
         if (event.body.what !== touchPrint({ picture: details.picture, finger: details.finger })) throw new Sorry("That wasn't signed by this browser.")
         const spot = (finger.tap ?? finger.hold ?? finger.drag) as [number, number] | undefined
@@ -362,7 +362,7 @@ export function openFriends(o: {
           const [, , width, height] = sight.window.frame
           if (sight.over?.some(one => contains(one.at, [spot[0] * width, spot[1] * height]))) throw new Sorry(only())
           return under(sight, spot)
-        }, () => fingers.touch(details, seen))
+        }, async () => void (await fingers.touch(details, seen)))
       }) as Handlers["touch"],
       async keys({ job, back = 0, words = "", key, signed }) {
         const guest = holding(job)

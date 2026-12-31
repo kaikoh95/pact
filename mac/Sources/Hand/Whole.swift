@@ -10,7 +10,7 @@ enum Whole {
     return Seen(id: 0, pid: 0, bundle: "", frame: CGDisplayBounds(CGMainDisplayID()))
   }
 
-  private static func place(_ at: [Double], on screen: CGRect) -> CGPoint? {
+  static func place(_ at: [Double], on screen: CGRect) -> CGPoint? {
     guard at.count == 2, at.allSatisfy({ $0 >= 0 && $0 <= 1 }) else { return nil }
     return CGPoint(x: screen.minX + at[0] * screen.width, y: screen.minY + at[1] * screen.height)
   }
@@ -42,7 +42,7 @@ enum Whole {
       if let by = ask.by {
         // In shares of the screen. Down and right are positive.
         guard by.count == 2 else { return .not(.gone) }
-        try await mouse(.mouseMoved, at: from)
+        if Afar.shared.leads { Afar.shared.move(to: from) } else { try await mouse(.mouseMoved, at: from) }
         var left = CGVector(dx: by[0] * screen.width, dy: by[1] * screen.height)
         for _ in 0..<50 where left != .zero {
           let step = CGVector(dx: max(-400, min(400, left.dx)), dy: max(-400, min(400, left.dy)))

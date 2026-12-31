@@ -11,16 +11,19 @@ const bad = () => new Sorry("Pact couldn't use that. Check what you entered and 
 const CHANGED = "The window has changed there since that picture. This is how it looks now."
 const SCREEN_CHANGED = "The screen has changed there since that picture. This is how it looks now."
 const PRIVATE = "Pact couldn't type into that private field. Tap it in the picture and try again."
+const NO_WITH = "Shift, Cmd and the like with a click work only where you see the whole screen."
 const PROMPT = "That prompt is your Mac's own, outside this window. Open Your Mac to answer it."
 const SCREEN = "Your Mac's screen didn't take that. Tap the field in the picture and try again."
 const NO_COPY = "Pact couldn't copy from your Mac. Try again."
 const NO_PASTE = "Pact couldn't paste to your Mac. Try again."
 const MOST_COPIED = 200_000
+const STILL = 0.006 // of the picture: a mouse that moved less was only pressed
 const COPIES = 250 // ms an app gets to put what was copied on the clipboard
 const LOCKED = "Your Mac's locked screen didn't take that. Try again, or unlock it at your Mac."
 const ONLY_TYPING = "Your Mac's locked screen takes only what you type, Delete and Return."
 // One key as the hands take it (mac/Sources/Hand/Shortcut.swift).
 const KEY = /^((cmd|ctrl|alt|shift)\+){0,4}(return|tab|space|escape|backspace|forwarddelete|arrow(up|down|left|right)|pageup|pagedown|home|end|f([1-9]|1[0-2])|[a-z0-9]|[-=[\]\\;',./`])$/
+const WITH = /^((cmd|ctrl|alt|shift)(\+(?=.)|$)){0,4}$/
 const share = (value: unknown, least = 0): number => {
   if (typeof value !== "number" || !(value >= least && value <= 1)) throw bad()
   return value
@@ -37,19 +40,19 @@ export function openFingers(o: { hands: Hands; jobs: {
     seen(job: string): Seen
     holds(job: string): boolean
     /** Their hand is on the Mac from afar, whichever way. */
-    used?(job: string): void
+    used?(job: string, how: "move" | "use"): void
     note?(job: string, words: string): void
   } }) {
   const queues = new Map<string, Promise<unknown>>()
   const scrolls = new Map<string, { from: string; by: [number, number]; done: Promise<unknown> }>()
-  function inTurn<T>(job: unknown, work: (at: At) => Promise<T>): Promise<T> {
+  function inTurn<T>(job: unknown, work: (at: At) => Promise<T>, how: "move" | "use" | "nothing" = "use"): Promise<T> {
     if (typeof job !== "string" || job.length > 100) throw bad()
     const mine = async () => {
       // Looked at when its turn comes: they may have given it back while it waited.
       if (!o.jobs.holds(job)) throw new Sorry("Take over first.")
       const { picture, window } = o.jobs.seen(job)
       if (picture === "nothing" || window === undefined) throw new Sorry("There is nothing of this job to use just now.")
-      o.jobs.used?.(job)
+      if (how !== "nothing") o.jobs.used?.(job, how)
       return work({ picture, window })
     }
     scrolls.delete(job)
@@ -107,8 +110,42 @@ export function openFingers(o: { hands: Hands; jobs: {
     did(await o.hands.ask("point", { window, at: at(from), ...(again && { again: true as const }), ...(kind === "hold" && { right: true }), seen }))
   }
 
+  type Press = { at: [number, number]; right: boolean; again: boolean; seen: number | undefined; window: number }
+  const presses = new Map<string, Press>() // where only a window is shown, a press waits to be lifted, and is then one tap or one drag
+
+  function moused(finger: Finger) {
+    const one = Object(finger) as Record<string, unknown>
+    const kind = (["move", "press", "lift", "leave"] as const).find((name) => name in one)
+    if (!kind) return
+    const { right, times, with: held, saw } = one
+    if ((right !== undefined && right !== true) || (times !== undefined && times !== 1 && times !== 2 && times !== 3) || (held !== undefined && (typeof held !== "string" || !WITH.test(held)))
+      || (saw !== undefined && (typeof saw !== "string" || saw.length > 40))) throw bad()
+    return { act: kind, at: spot(one[kind]), ...(right && { right }), ...(times && { times }), ...(held && { with: held }), ...(saw !== undefined && { saw }) } as Do["mouse"][0]
+  }
+
+  async function mouse(job: string, at: At, what: Do["mouse"][0], seen: number | undefined) {
+    if (at.picture === "lock") return what.act === "press" ? unlock({ at: what.at }) : undefined
+    if (at.picture === "screen") {
+      const answer = await o.hands.ask("mouse", what)
+      if (!answer.did) throw new Sorry(answer.why === "locked" ? "Your Mac is locked." : "Your Mac's screen didn't take that. Try again.")
+      return answer.cursor && { cursor: answer.cursor }
+    }
+    if (what.act === "press") {
+      if (what.with) throw new Sorry(NO_WITH)
+      return void presses.set(job, { at: what.at, right: what.right === true, again: (what.times ?? 1) > 1, seen, window: at.window })
+    }
+    const from = presses.get(job)
+    if (what.act !== "lift" || !from) return
+    presses.delete(job)
+    if (from.window !== at.window) throw new Sorry(CHANGED)
+    const far = Math.hypot(what.at[0] - from.at[0], what.at[1] - from.at[1]) > STILL && !from.right
+    await act(at, { kind: far ? "drag" : from.right ? "hold" : "tap", from: from.at, to: far ? what.at : undefined, by: undefined, again: from.again && !far }, from.seen)
+  }
+
   return {
-    async touch({ job, finger }: Commands["touch"][0], seen?: number) {
+    async touch({ job, finger }: Commands["touch"][0], seen?: number): Promise<Commands["touch"][1]> {
+      const pointed = "scroll" in Object(finger) ? undefined : moused(finger)
+      if (pointed) return inTurn(job, (at) => mouse(job, at, pointed, seen), pointed.act === "move" ? "move" : pointed.act === "leave" ? "nothing" : "use")
       const what = read(finger)
       if (!what.by) return void (await inTurn(job, (at) => act(at, what, seen)))
       const from = String(what.from), waiting = scrolls.get(job)

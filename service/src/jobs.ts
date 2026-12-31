@@ -1617,9 +1617,9 @@ function openFloor(o: Deps) {
     narrow: (job: Id) => { const going = jobs.get(job); return !!going && narrow(going) },
     desktop: (job: Id) => { const going = jobs.get(job); return !!going && holds(going) },
     /** The person's own hand on the Mac from afar, which the Mac itself takes for Pact's. After they chose to take over nothing hands back by itself. */
-    used(id: Id) {
+    used(id: Id, input: "move" | "use" = "use") {
       const job = jobs.get(id)
-      if (!job?.you || job.touched) turned({ input: "use", afar: id === YOUR_MAC })
+      if (!job?.you || job.touched) turned({ input, afar: id === YOUR_MAC })
     },
     secure: setSecure,
     note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },

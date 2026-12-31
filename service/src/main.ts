@@ -768,9 +768,9 @@ export async function start(o: {
       ...openFingers({ hands, jobs: {
         seen: job => job === YOUR_MAC ? macSeen(jobs, "you") : seenBy(jobs, "you", job),
         holds: job => job === YOUR_MAC || jobs.holds(job) && friends.holder(job) === undefined,
-        used(job) {
-          if (job === YOUR_MAC) friends.ownerUsed()
-          jobs.used(job)
+        used(job, how) {
+          if (job === YOUR_MAC && how === "use") friends.ownerUsed()
+          jobs.used(job, how)
         },
         note: jobs.note,
       } }),

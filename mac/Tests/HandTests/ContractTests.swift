@@ -50,13 +50,16 @@ struct ContractTests {
     #"{"id":44,"do":"watch","with":{"window":null}}"#,
     #"{"id":45,"do":"login","with":{"on":true}}"#,
     #"{"id":46,"do":"stay","with":{"on":false,"display":true,"mains":true}}"#,
+    #"{"id":47,"do":"mouse","with":{"act":"press","at":[0.5,0.25],"right":true,"times":2,"with":"cmd+shift","saw":"ab"}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...46))
+    #expect(read.map(\.id) == Array(1...47))
     guard case .screen(let screen) = read[32].1 else { return #expect(Bool(false), "not a screen") }
     #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil && screen.seen == 5)
+    guard case .mouse(let mouse) = read[46].1 else { return #expect(Bool(false), "not a mouse") }
+    #expect(mouse.act == .press && mouse.times == 2 && mouse.with == "cmd+shift")
     guard case .live(let live) = read[30].1 else { return #expect(Bool(false), "not a live") }
     #expect(live.window == 0 && live.whole == true && live.over == nil && live.off == ["bank.example"])
     guard case .point(let point) = read[6].1 else { return #expect(Bool(false), "not a point") }

@@ -30,13 +30,18 @@ struct Shortcut: Equatable {
   init(_ words: String) throws {
     var parts = words.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
     let key = parts.popLast() ?? ""
-    var flags: CGEventFlags = []
-    for part in parts {
-      guard let flag = Self.modifiers[part] else { throw Self.unknown }
-      flags.insert(flag)
-    }
+    let flags = try Self.flags(parts)
     guard let code = Self.code(key) else { throw Self.unknown }
     (self.code, self.flags) = (code, flags)
+  }
+
+  /// "cmd+shift", and none for "".
+  static func flags(_ held: String) throws -> CGEventFlags { try flags(held.lowercased().split(separator: "+").map(String.init)) }
+  private static func flags(_ parts: [String]) throws -> CGEventFlags {
+    try parts.reduce(into: []) { flags, part in
+      guard let flag = modifiers[part] else { throw unknown }
+      flags.insert(flag)
+    }
   }
 
   static let unknown = Sorry("Pact doesn't know that key.")
