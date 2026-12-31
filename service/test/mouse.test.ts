@@ -54,6 +54,6 @@ test("the locked screen takes a press alone", async () => {
 
 test("what isn't a mouse is refused", async () => {
   const w = world("screen")
-  for (const finger of [{ move: [2, 0] }, { press: [0, 0], times: 9 }, { press: [0, 0], with: "cmd+q" }, { press: [0, 0], with: "cmd+" }, { move: [0, 0], saw: 3 }]) await assert.rejects(w.touch(finger as unknown as Finger), JSON.stringify(finger))
+  for (const finger of [{ move: [2, 0] }, { press: [0, 0], times: 9 }, { press: [0, 0], with: "cmd+q" }, { press: [0, 0], with: "cmd+" }, { move: [0, 0], saw: 3 }, { tap: [0, 0], press: [1, 1] }, { hold: [0, 0], lift: [1, 1] }, { drag: [0, 0], to: [0, 0], move: [1, 1] }]) await assert.rejects(w.touch(finger as unknown as Finger), JSON.stringify(finger))
   assert.equal(w.asked.length, 0)
 })

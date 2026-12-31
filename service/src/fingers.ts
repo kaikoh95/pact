@@ -117,6 +117,8 @@ export function openFingers(o: { hands: Hands; jobs: {
     const one = Object(finger) as Record<string, unknown>
     const kind = (["move", "press", "lift", "leave"] as const).find((name) => name in one)
     if (!kind) return
+    // A friend's finger is weighed by its tap, hold or drag: one that is also a mouse would land somewhere else.
+    if (["tap", "hold", "drag"].some((name) => name in one)) throw bad()
     const { right, times, with: held, saw } = one
     if ((right !== undefined && right !== true) || (times !== undefined && times !== 1 && times !== 2 && times !== 3) || (held !== undefined && (typeof held !== "string" || !WITH.test(held)))
       || (saw !== undefined && (typeof saw !== "string" || saw.length > 40))) throw bad()

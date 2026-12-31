@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.34
+
+- Your Mac's screen takes your real mouse: the pointer follows it, drags go live, and double, right and Shift or Cmd clicks work.
+- Your real keyboard types on your Mac as soon as the screen is open, with Esc, Tab, arrows and shortcuts. Cmd+C and Cmd+V carry text between the two computers.
+- On a phone, Touchpad lets your finger move the pointer. Tapping straight on the picture works as before.
+- The Mac needs this version too. One with an older Pact works as before.
+
 ## 0.1.33
 
 - Your other Mac has an Update button on its own card, on Now and in Pairings, when its Pact is older. Press it, and Pact updates there and joins by itself.
