@@ -56,7 +56,7 @@ Away from your Mac:
 - Each entry holds the hash of the one before. Changing one breaks every entry after it.
 - `kept.json` holds signed checkpoints, so a record that was cut short or signed again from the start can be noticed.
 - A saved proof can be checked on any computer with `node engine/src/verify.ts`. See
-  [Check a proof](../README.md#check-a-proof).
+  [Check a proof](build.md#check-a-proof).
 
 The record can't be edited, but you can delete a whole job. Then only what counts toward the month's total stays.
 

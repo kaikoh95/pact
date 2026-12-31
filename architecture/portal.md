@@ -52,6 +52,9 @@ Sign in on the Mac and in the browser with the same account. The browser asks wh
 asks one to let it in. **The Mac checks the account itself** before it does. There are no words to compare, so here you
 trust the sign-in server.
 
+To add a Mac that isn't signed in yet, press "Add a Mac" in the portal. It shows a short code, which you type on the Mac under
+Settings, then Account. The portal then asks you to confirm with "Link this Mac".
+
 ## How the line works
 
 - Each Mac has its own **meeting point**, and keeps a connection open to it. Your Mac needs no open port.
@@ -64,6 +67,31 @@ trust the sign-in server.
 ## Seeing and using the Mac's screen
 
 Live pictures go over the same sealed line. So do your mouse, keyboard and touches.
+
+### Taking over, and handing back
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant Browser as Your phone
+  participant Mac
+  participant AI
+  Mac->>AI: What the screen shows, private fields covered
+  You->>Browser: Take over
+  Browser->>Mac: Stop, it's mine
+  Mac--xAI: Nothing, from now on
+  You->>Browser: Tap, type, enter a card number
+  Browser->>Mac: Sealed, straight into the field
+  You->>Browser: Hand back
+  Mac->>Mac: Put the privacy covers up
+  Mac->>AI: A fresh look, with private fields covered
+```
+
+- While you have it, the AI gets no picture and can do nothing, and what it was asking you is withdrawn.
+- A password, card number or code has a box of its own on the phone. Pact passes it on without keeping it.
+- Handing back is a choice you make. The job then says "Putting privacy covers up", and the AI sees the screen again only once a
+  picture with everything private covered has been taken (`covered` in `service/src/jobs.ts`).
+- Both turns are signed into the record: who took over, and when it was handed back.
 
 There is also code for a direct WebRTC connection (`service/src/direct.ts`). It is bound to `127.0.0.1` today, so only a
 browser on the Mac itself can use it. From anywhere else, pictures go through the meeting point.
@@ -79,4 +107,4 @@ One Cloudflare Worker (`relay/worker.ts`) has it all:
 | `/mac/…`, `/line/…` | The meeting point: the Mac's side and the browser's side |
 | `/account/…` | Which Macs of an account are connected now, and adding a Mac |
 
-To run your own, see [Deploy your own portal](../README.md#deploy-your-own-portal).
+To run your own, see [Deploy your own portal](deploy-portal.md).

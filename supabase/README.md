@@ -46,7 +46,7 @@ Then put the function's address, `https://YOUR_PROJECT_REF.supabase.co/functions
 
 ## Check an installation locally
 
-Install Docker and the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). From the repository root, run the same checks as the [database workflow](../.github/workflows/supabase.yml).
+Install Docker and the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). From the repository root, run:
 
 ```sh
 supabase start
@@ -54,7 +54,7 @@ docker exec -i supabase_db_pact-standalone psql -X -q -v ON_ERROR_STOP=1 -U post
 supabase stop
 ```
 
-The local configuration uses PostgreSQL 17 on port 57452 and no seeds. The checks verify privileges, the fixed search path, the single lower-case row and the limit, and that an invitation is reached by the function's role alone, accepted only for the address it was sent to and sent within its limits. These commands require no linked project. The public workflow runs on a fresh GitHub-hosted runner for changes under `supabase/` and can also be started manually. It does not deploy.
+The local configuration uses PostgreSQL 17 on port 57452 and no seeds. The checks verify privileges, the fixed search path, the single lower-case row and the limit, and that an invitation is reached by the function's role alone, accepted only for the address it was sent to and sent within its limits. These commands require no linked project.
 
 ## Install on your own hosted project
 

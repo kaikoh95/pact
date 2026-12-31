@@ -19,7 +19,7 @@ Install the list's schema in your Supabase project first, as [supabase/README.md
 
     pnpm deploy:portal    # add --dry-run to only see what would be
 
-This builds the site and the portal's pages into `dist/` and deploys them as one Worker at `PORTAL`, as [the main README](../README.md#deploy-your-own-portal) says. There is no deploy of the site alone.
+This builds the site and the portal's pages into `dist/` and deploys them as one Worker at `PORTAL`, as [Deploy your own portal](../architecture/deploy-portal.md) says. There is no deploy of the site alone.
 
 ## Checks
 

@@ -28,7 +28,7 @@ function readLimits(from: unknown): PlatformLimits {
   const number = (name: string, value: unknown) => {
     if (!Number.isSafeInteger(value) || (value as number) < 1) throw new Error(`limits.json: "${name}" has to be a whole number above zero.`)
   }
-  const extra = (name: string) => new Error(`limits.json: "${name}" is no limit. See "Platform limits" in the README for the names it holds.`)
+  const extra = (name: string) => new Error(`limits.json: "${name}" is no limit. See architecture/limits.md for the names it holds.`)
   for (const [group, names] of Object.entries(NAMES)) {
     if (names === null) { number(group, given[group]); continue }
     const inside = record(given[group])

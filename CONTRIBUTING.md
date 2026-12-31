@@ -12,7 +12,7 @@ code. [AGENTS.md](AGENTS.md) has the rules for changes, for people and coding ag
 
 ## Set up and check
 
-[Build and start it on a Mac](README.md#build-and-start-it-on-a-mac) has what you need. Before you send a change:
+[Build and run Pact](architecture/build.md) has what you need. Before you send a change:
 
 ```sh
 pnpm check

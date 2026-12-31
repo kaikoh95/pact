@@ -14,7 +14,7 @@ For people and coding agents who change this repository.
 - A bound the platform must have (how many, how long, how large) is never hard-coded. It is a number in
   [`limits.json`](limits.json): add it there or change it there, add its name to the list in
   [`engine/src/limits.ts`](engine/src/limits.ts) together with any relation it has to other numbers, and give it a
-  line in the table under "Platform limits" in the [README](README.md#platform-limits).
+  line in the table in [Platform limits](architecture/limits.md).
 - Code and tests read the number through `engine/src/limits.ts`. A sentence on screen that names it takes it from
   there too.
 - A fork sets its own values in `limits.json` and rebuilds the pages, the app and the portal.

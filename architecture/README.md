@@ -10,6 +10,9 @@ how the parts fit together. They describe the code as it is, not plans.
 | [Several Macs](several-macs.md) | How your Macs find each other, which one leads, and what Now shows |
 | [Other people](people.md) | Your Circle, visits, the second yes, rooms and shared jobs |
 | [Trust and data](trust.md) | Who can see what, where everything is kept, and what Pact can't protect you from |
+| [Build and run](build.md) | Set up, tests, and checking a proof |
+| [Deploy your own portal](deploy-portal.md) | Run your own portal and meeting point |
+| [Platform limits](limits.md) | Every fixed number, and how to change one |
 
 ## The parts
 
@@ -77,7 +80,7 @@ Three more words appear only in the code: the **gate** decides about an action, 
 that sees and acts, and the **till** keeps one monthly total across your Macs.
 
 `limits.json` is something else again. It holds the platform's bounds, such as how many people fit in a room. See
-[Platform limits](../README.md#platform-limits).
+[Platform limits](limits.md).
 
 ## Finding your way in `service/src`
 

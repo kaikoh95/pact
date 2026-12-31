@@ -1,6 +1,6 @@
 {
   // The landing site, the portal and the meeting point. Nothing of any one deployment is in this file: its settings are in relay/.env, which is never
-  // committed, and "pnpm deploy:portal" gives them to the deploy. See "Deploy your own portal" in the README.
+  // committed, and "pnpm deploy:portal" gives them to the deploy. See architecture/deploy-portal.md.
   "name": "pact-portal",
   "main": "./worker.ts",
   "compatibility_date": "2026-12-01",
