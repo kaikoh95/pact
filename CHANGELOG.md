@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.35
+
+- Practice is a tutorial and nothing in it is real. It looks like a real room, with one short story to click through: friends compare lamps, and you say yes or not now. Every other button tells you what it would do in a real room.
+- Practice uses no AI, your microphone stays off, and nothing goes out. "Make a real room" is its only real button. It is always in your list.
+- A Practice room from before is cleared when Pact opens, and a job it had started is stopped. Your own rooms and jobs stay as they are.
+- The browser tab says "Now" when you are on Now. It could keep the name of the page before.
+- A new front page for the project, with a short film, and pages that explain how Pact works.
+
 ## 0.1.34
 
 - Your Mac's screen takes your real mouse: the pointer follows it, drags go live, and double, right and Shift or Cmd clicks work.
