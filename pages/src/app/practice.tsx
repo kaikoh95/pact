@@ -4,18 +4,20 @@ import { CallCard } from "./call-card.tsx"
 import { Dialog } from "./dialog.tsx"
 import { NewCircle } from "./join.tsx"
 import { Plan } from "./job.tsx"
-import { ASKED, CALL, lineFor, NO, PARTS, PLAN, PRACTICE, YES } from "./practice-data.ts"
+import { ASKED, CALL, lineFor, madeUp, NO, PARTS, PLAN, PRACTICE, YES } from "./practice-data.ts"
 import { go, within } from "./router.tsx"
 
 const NOTHING_REAL = "Practice. Nothing here is real."
 const LOOKS: Record<string, ReactNode> = { "Start a call": <CallCard call={CALL} within />, "Open Comparing three lamps": <Plan plan={PLAN} /> }
+
+const staysIn = (path: string) => path === "/rooms" || (/^\/(circles|room)\//.test(path) && madeUp(path.split("/")[2]))
 
 /** Around the pages of a room, it catches each press before the page's own code does. */
 export function Pretend({ children }: { children: ReactNode }) {
   const [pressed, setPressed] = useState<string>()
   function press(event: MouseEvent) {
     const control = (event.target as Element).closest("button, a, input[type=checkbox], input[type=radio]")
-    if (!control || control.getAttribute("aria-haspopup") === "menu" || (control instanceof HTMLAnchorElement && !within(control).startsWith("/job/"))) return
+    if (!control || control.getAttribute("aria-haspopup") === "menu" || (control instanceof HTMLAnchorElement && staysIn(within(control)))) return
     event.preventDefault()
     event.stopPropagation()
     const name = control.getAttribute("aria-label") ?? control.textContent.trim()
