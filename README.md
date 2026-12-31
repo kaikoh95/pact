@@ -59,8 +59,8 @@ passes on sealed messages it can't read.
 If Pact Cloud helps you, you can [buy me a coffee](https://buymeacoffee.com/kaikoh) to help pay for its servers.
 
 **2. Host it all yourself.** Fork this repository, put the server on your own Cloudflare account, and build the app for your
-address. Pairing works straight away, and you can add your own sign-in. [Deploy your own portal](architecture/deploy-portal.md)
-has the steps.
+address. Everything is then hosted and managed fully on your side, and nothing goes through Pact Cloud. Pairing works straight
+away, and you can add your own sign-in. [Deploy your own portal](architecture/deploy-portal.md) has the steps.
 
 ## How it works
 
