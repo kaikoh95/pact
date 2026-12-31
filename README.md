@@ -8,7 +8,7 @@
 
 It does things for you on your Mac, and asks before it matters.
 
-[How it works](architecture/README.md) · [Download](https://github.com/kaikoh95/pact/releases/latest) · [Build it](architecture/build.md) · [Changes](CHANGELOG.md)
+[Get started](https://pact.kaikoh.io/) · [How it works](architecture/README.md) · [Download](https://github.com/kaikoh95/pact/releases/latest) · [Build it](architecture/build.md) · [Changes](CHANGELOG.md)
 
 <a href="media/pact.mp4"><img src="media/pact.webp" width="880" alt="A short film of Pact. Its three characters fold into the logo. A phone is paired with a Mac by matching three words. A desk lamp is asked for on the phone, and Pact finds it on the Mac. The person takes over to enter a card and hands back. Pact asks before it pays. Friends join and agree on a table. It all draws back into Pact's Now page."></a>
 
@@ -19,13 +19,15 @@ It does things for you on your Mac, and asks before it matters.
 Tell Pact what you want, such as "a desk lamp under $30". An AI picks the steps and Pact does them on your real screen. You can
 watch, say something halfway, take over or stop at any time.
 
-- **From anywhere.** Pair your phone or any browser, and ask, watch and answer from there.
+- **From anywhere.** Sign in or pair on your phone or any browser, and ask, watch and answer from there.
 - **Take over any time.** Use the Mac's screen from your phone, then hand back. Pact can't see while you have it, and private
   fields are covered before it looks again.
 - **On all your Macs.** They find each other and work as one.
 - **With friends.** Everyone's own Pact works on their own Mac, and the group agrees before anything is bought.
 
 ## Get started
+
+The quickest way is **[pact.kaikoh.io](https://pact.kaikoh.io/)**.
 
 You need a Mac with Apple silicon and macOS 15 or newer, and Claude Code or Codex signed in, or a local AI through Ollama or LM
 Studio.
@@ -36,6 +38,23 @@ Studio.
 
 Releases aren't notarised by Apple yet, so macOS may ask you to confirm the first time. You can also
 [build it yourself](architecture/build.md).
+
+## Use it from your phone: two ways
+
+Pact itself always runs on your Mac. To reach it from a phone or another browser, it needs a small server in between, which
+passes on sealed messages it can't read.
+
+**1. Pact Cloud, ready to use.** We host that server at [pact.kaikoh.io](https://pact.kaikoh.io/), and the download is set up for it.
+
+- **With an account:** sign in on your Mac and your phone with Kaikoh Passport, the one account for all kaikoh.io apps. They find
+  each other, and so do your other Macs.
+- **Without an account:** pair a browser with a code. The pairing is kept only on that Mac and in that browser.
+
+If Pact Cloud helps you, you can [buy me a coffee](https://buymeacoffee.com/kaikoh) to help pay for its servers.
+
+**2. Host it all yourself.** Fork this repository, put the server on your own Cloudflare account, and build the app for your
+address. Pairing works straight away, and you can add your own sign-in. [Deploy your own portal](architecture/deploy-portal.md)
+has the steps.
 
 ## How it works
 
