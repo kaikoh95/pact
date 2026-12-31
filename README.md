@@ -21,6 +21,7 @@ Works:
   phone or browser.
 - Limits, history, Why?, replay and recordings, saving a proof, and forgetting a job.
 - Saving a job as a recipe: steps for an AI to follow, or an exact one that runs again with no AI.
+- Several Macs as one Pact, with their jobs and questions in one place.
 - Working with other people: a Circle, rooms, and a second yes from someone you trust.
 - Claude Code and Codex, with the sign-in you already have. What you ask, and what the screen shows, is sent to the
   company that makes the AI.
@@ -31,7 +32,7 @@ Not yet:
 - Much use on real shops and sites. Most of the trying so far was on the pretend shop, clinic and mailbox that come with
   this repository, and working across the whole screen is new.
 - Screens other than the main one.
-- Notes, recipes and promises on more than one Mac: each Mac keeps its own.
+- Sharing notes and recipes between your Macs: each Mac keeps its own. A promise shows on all of them and runs on its own Mac.
 - Windows, Linux and Macs with an Intel processor.
 
 Know this before you try it: Pact goes by what a page shows. A page can be built to do something other than what its
@@ -110,14 +111,14 @@ pnpm build && mac/build.sh && mac/install.sh   # the app, built for the PORTAL i
 | `SUPABASE_KEY` | That project's publishable key. |
 | `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. A sign-in that comes back there is sent on to `/portal/`. |
 | `SIGN_IN_NAME` | What the pages call the sign-in, as in “Continue with example.com”. Empty: they say “Sign in”. |
-| `INVITE_URL` | Optional. The address of the `pact-invite` function in that project, which mails an invitation to say a second yes: `https://<project>.supabase.co/functions/v1/pact-invite`. See [Invitations by email](supabase/README.md#invitations-by-email). Empty: that invitation is a link you pass on yourself. |
+| `INVITE_URL` | Optional. The address of the `pact-invite` function in that project, which mails an invitation to say a second yes: `https://<project>.supabase.co/functions/v1/pact-invite`. See [Invitations by email](supabase/README.md#invitations). Empty: that invitation is a link you pass on yourself. |
 
 Only `PORTAL` is needed. Sign-in goes through the project's own sign-in page (its OAuth 2.1 server), so the project
 needs that turned on and the client registered. Leave the sign-in settings empty and the portal offers pairing with a
 code only, which needs no account anywhere.
 
 With `INVITE_URL` set and the Mac signed in, “A second yes” asks for an email address instead of a name, and only that
-address can accept. The function, its table and its mail are in [supabase](supabase/README.md#invitations-by-email).
+address can accept. The function, its table and its mail are in [supabase](supabase/README.md#invitations).
 Its mail provider's key, the sender and the portal's origin are secrets of your own project, never in this repository.
 
 The app uses the portal it was built for. `PACT_PORTAL` names another one for a single start. Built without a
@@ -278,14 +279,15 @@ People and coding agents alike:
 | `pages/` | The app's pages and the layer |
 | `mac/` | The Mac app, which holds the hands and starts the service |
 | `shop/` | A pretend shop, clinic, mailbox and help desk, with pages that try to fool an AI |
-| `relay/`, `sealed/` | The meeting point and the sealed line to a paired browser, so far only on the same Mac |
+| `sealed/` | Pairing and the encrypted line between a Mac and a browser or another Mac |
+| `relay/` | The meeting point that passes sealed packets, and the Worker that serves the website and the portal |
 | `site/` | The website, with its own instructions |
-| `supabase/` | The database schema for the website's email list, with its own instructions |
+| `supabase/` | The website's email list, and invitations, with their own instructions |
 
 The service listens on this Mac only. An AI gets Pact's tools and nothing else: it can't click, type or read a file by
 itself. What a page says is never taken as something you said.
 
-The plans and the design are kept outside this repository for now.
+[How Pact works](architecture/README.md) explains this in full: one Mac, the portal, several Macs, other people, and who can see what.
 
 ## Check a proof
 

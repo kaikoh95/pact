@@ -2,6 +2,11 @@
 
 For people and coding agents who change this repository.
 
+## How it fits together
+
+- [`architecture/`](architecture/README.md) explains the parts, and which names differ between the screen and the code.
+  When a change makes a page there wrong, correct the page in the same change.
+
 ## Limits
 
 - Pact adds no limits of its own to what a person's Pact may do: no cap, quota or count of what a person may ask for.
