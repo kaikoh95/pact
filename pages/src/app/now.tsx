@@ -22,7 +22,7 @@ import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
 import { useGroupAsks } from "./group-asks.ts"
-import { Page } from "./page.tsx"
+import { Page, useTitle } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 import { CallCard, Grow, useCallHere } from "./call-card.tsx"
 import { Machines, useThisMac } from "./your-mac.tsx"
@@ -149,6 +149,7 @@ function PromisesSkeleton() {
 const promise = (limits: Limits) => `I’ll ask before I ${asks(limits, Date.now()).filter((one) => one.what === "pay" || one.what === "send").map((one) => one.will).join(" or ")}`
 
 export function Now() {
+  useTitle("Now")
   const now = useView("allNow")
   const limits = useView("limits")
   const letIn = useLetIn().length > 0

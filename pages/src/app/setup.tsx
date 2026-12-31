@@ -9,6 +9,7 @@ import { Face, OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { AccountOffer } from "./account.tsx"
+import { useTitle } from "./page.tsx"
 import { go } from "./router.tsx"
 import { AVATARS, OPENS_ON_MAC, SWITCHES, useAvatar } from "./settings.tsx"
 
@@ -17,9 +18,7 @@ const STEPS = ["avatar", "ai", "switches"] as const
 function Step({ step, title, back, go, waiting, note, children }: { step: Me["setUp"]; title: string; back?: Me["setUp"]; go: () => unknown; waiting?: boolean; note?: ReactNode; children: ReactNode }) {
   const { busy, why, run } = useAction()
   const at = STEPS.indexOf(step as (typeof STEPS)[number])
-  useEffect(() => {
-    document.title = `${title} · Pact`
-  }, [title])
+  useTitle(title)
   return (
     <main className="setup">
       <div className="setup-top">

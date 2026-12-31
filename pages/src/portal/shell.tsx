@@ -6,6 +6,7 @@ import { forget, idOf, keep, kept, keptAsFriend, signedIn } from "../../../seale
 import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
 import { tellTheirs, type Theirs } from "../app/circle-news.tsx"
+import { useTitle } from "../app/page.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { RELEASE, VersionLine } from "../app/version.tsx"
 import { useSlow, useView, noMac, useNoMac } from "../line.ts"
@@ -92,9 +93,7 @@ const setTried = (meets: string[]) => {
 const account: { out?: (() => void) | undefined; macs: Paired[] } = { macs: [] }
 
 export function Alone({ title, children }: { title: string; children?: ReactNode }) {
-  useEffect(() => {
-    document.title = `${title} · Pact`
-  }, [title])
+  useTitle(title)
   return (
     <main className="alone">
       <Logo />

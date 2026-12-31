@@ -5,11 +5,15 @@ import { Link } from "./router.tsx"
 
 let shown = false
 
-export function Page({ title, sub, side, back, children }: { title: string; sub?: ReactNode; side?: ReactNode; back?: { to: string; words: string } | undefined; children: ReactNode }) {
-  const heading = useRef<HTMLHeadingElement>(null)
+export function useTitle(title: string) {
   useEffect(() => {
     document.title = `${title} · Pact`
   }, [title])
+}
+
+export function Page({ title, sub, side, back, children }: { title: string; sub?: ReactNode; side?: ReactNode; back?: { to: string; words: string } | undefined; children: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useTitle(title)
   useEffect(() => {
     if (shown && !document.activeElement?.matches("input, textarea")) heading.current!.focus({ preventScroll: true })
     shown = true
