@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.42
+
+- Practice is no longer in the sidebar, which lists only your own rooms. In Rooms it is below a line under them, marked Example.
+
 ## 0.1.41
 
 - A job has one button, End, in place of Stop. It asks first, then ends the job and closes the windows and apps Pact opened for it. What you had open yourself stays open.
