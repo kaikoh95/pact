@@ -12,7 +12,7 @@ const TWICE = 2
 const MOSTLY = 0.6
 const SKIPS = 3
 const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"]
-const LABELS: Record<TaskPart, string> = { when: "When", often: "How often", how: "How", budget: "Budget" }
+const LABELS: Record<TaskPart, string> = { when: "When to run task", often: "How often", how: "How", budget: "Budget" }
 
 const short = (words: string, most = 60) => { const flat = words.replace(/\s+/g, " ").trim(); return flat.length > most ? `${flat.slice(0, most - 1).trimEnd()}…` : flat }
 const named = (jobs: JobKept[]) => {

@@ -145,7 +145,7 @@ test("typing what was not suggested asks once more, and a plain answer is filled
   const at = open()
   at.box.type("Order my usual groceries")
   at.pass(PAUSE)
-  await at.answer([ask("when", "When", ["now", "tomorrow morning", "in 3 days"])])
+  await at.answer([ask("when", "When to run task", ["now", "tomorrow morning", "in 3 days"])])
   assert.equal(ghost(at.box.state()), "now")
   at.box.type("Order my usual groceries in 5 days, before lunch")
   assert.ok(at.box.state().waiting)

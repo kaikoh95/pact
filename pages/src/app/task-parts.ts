@@ -18,7 +18,7 @@ export type Box = {
 
 type Asked = { words: string; tags: { part: TaskPart; say: string }[]; skipped: TaskPart[]; id: string }
 const ORDER: TaskPart[] = ["when", "often", "how", "budget"]
-export const LABELS: Record<TaskPart, string> = { when: "When", often: "How often", how: "How", budget: "Budget" }
+export const LABELS: Record<TaskPart, string> = { when: "When to run task", often: "How often", how: "How", budget: "Budget" }
 const inOrder = <T extends { part: TaskPart }>(all: T[]) => all.toSorted((a, b) => ORDER.indexOf(a.part) - ORDER.indexOf(b.part))
 const flat = (words: string) => words.replace(/\s+/g, " ").trim()
 const tagOf = (ask: TaskAsk, option: TaskOption): Tag => ({ ...option, part: ask.part, label: ask.label, options: ask.options })
