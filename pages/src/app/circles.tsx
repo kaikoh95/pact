@@ -127,6 +127,28 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
     </Page>
   )
 
+  function roomCard(circle: Circle) {
+    return (
+      <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
+        {circle.id === PRACTICE && <span className="chip warm circle-example">Example</span>}
+        <span className="cluster" aria-hidden="true">
+          {circle.people.slice(0, 5).map((person) => (
+            <Face key={person.id} kind={person.avatar} size={44} />
+          ))}
+        </span>
+        <b>
+          {circle.name}
+          {circle.chat && <Unseen count={circle.chat.unseen} quiet={circle.chat.mute} />}
+        </b>
+        <span className="note">
+          {count(circle.people.length)}
+          {open(circle).length > 0 && " · Job open"}
+          {isOut(circle.note) && " · You’re out"}
+        </span>
+      </Link>
+    )
+  }
+
   function rooms() {
     return (
     <>
@@ -161,27 +183,13 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
       {circles && (
         <div className={chosen ? "circles-beside" : undefined}>
         <div className="circles-list">
-        <Rows scroll items={circles.slice(0, many)} total={circles.length} more={more} label="Your rooms" className="circles" tall={150}>
-          {(circle) => (
-              <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
-                <span className="cluster" aria-hidden="true">
-                  {circle.people.slice(0, 5).map((person) => (
-                    <Face key={person.id} kind={person.avatar} size={44} />
-                  ))}
-                </span>
-                <b>
-                  {circle.name}
-                  {circle.chat && <Unseen count={circle.chat.unseen} quiet={circle.chat.mute} />}
-                </b>
-                <span className="note">
-                  {count(circle.people.length)}
-                  {open(circle).length > 0 && " · Job open"}
-                  {circle.id === PRACTICE && " · Practice"}
-                  {isOut(circle.note) && " · You’re out"}
-                </span>
-              </Link>
-          )}
-        </Rows>
+        {real!.length > 0 && (
+          <Rows scroll items={real!.slice(0, many)} total={real!.length} more={more} label="Your rooms" className="circles" tall={150}>
+            {roomCard}
+          </Rows>
+        )}
+        <hr className="circles-line" />
+        <div className="circles">{roomCard(CIRCLE)}</div>
         </div>
         {chosen && (isOut(chosen.note) ? (
           <aside className="panel gel circle-side" aria-label={cut(chosen.name)}>
