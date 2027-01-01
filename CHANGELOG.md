@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.40
+
+- The question "When" under the task box is now "When to run task", since it asks when Pact should start, not when the thing itself happens.
+- Its suggestions are times to start. For a court to play on this evening, Pact suggests starting now or earlier today, where before it could suggest this evening.
+
 ## 0.1.39
 
 - When you use your Mac from a browser in full screen, Cmd+V pastes what you copied on this side, also when the browser leaves the paste out. It may ask once to let Pact read your clipboard.
