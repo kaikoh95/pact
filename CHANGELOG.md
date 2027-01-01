@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+
+- A job has one button, End, in place of Stop. It asks first, then ends the job and closes the windows and apps Pact opened for it. What you had open yourself stays open.
+- A job that has finished has End too while something it opened is still open. The job and its result stay in History.
+- Nothing is forced to close: an app that asks whether to save stays open, and Pact says so. Jobs from before this version have nothing to close, since Pact didn't keep what they opened.
+- Stop on the small bar on the Mac's screen still works at once, and now closes what the job opened too.
+
 ## 0.1.40
 
 - The question "When" under the task box is now "When to run task", since it asks when Pact should start, not when the thing itself happens.
