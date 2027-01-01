@@ -243,7 +243,7 @@ actor Watch {
         guard Self.tells(sinceAct: deeds.since(pid), front: Front.pid() == pid, sinceTheirs: Mine.shared.sinceUsed(),
                          browser: browser, subrole: subrole) else { continue }
         told = true
-        say(.opened(window: window))
+        say(.opened(window: window, owner: Closing.owner(pid)))
       }
       if told { return }
     }

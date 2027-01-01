@@ -139,7 +139,7 @@ public enum Told: Codable, Equatable, Sendable {
   case changed(window: Int)
   case front(window: Int?)
   case gone(window: Int)
-  case opened(window: Window)
+  case opened(window: Window, owner: String?)
   case awake(awake: Bool, locked: Bool)
   case recordingEnded(file: String, why: Ended)
   case downloaded(part: String, file: String, from: String)
@@ -147,7 +147,7 @@ public enum Told: Codable, Equatable, Sendable {
   private enum Kind: String, Codable, CaseIterable { case theirs, secure, switches, changed, front, gone, opened, awake, recordingEnded, downloaded }
   static var kinds: [String] { Kind.allCases.map(\.rawValue) }
 
-  private enum Key: String, CodingKey { case told, window, how, on, see, click, mic, awake, locked, file, why, part, from }
+  private enum Key: String, CodingKey { case told, window, how, on, see, click, mic, awake, locked, file, why, part, from, owner }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: Key.self)
     func read<T: Decodable>(_ key: Key) throws -> T { try values.decode(T.self, forKey: key) }
@@ -158,7 +158,7 @@ public enum Told: Codable, Equatable, Sendable {
     case .changed: self = .changed(window: try read(.window))
     case .front: self = .front(window: try values.decodeIfPresent(Int.self, forKey: .window))
     case .gone: self = .gone(window: try read(.window))
-    case .opened: self = .opened(window: try read(.window))
+    case .opened: self = .opened(window: try read(.window), owner: try values.decodeIfPresent(String.self, forKey: .owner))
     case .awake: self = .awake(awake: try read(.awake), locked: try read(.locked))
     case .recordingEnded: self = .recordingEnded(file: try read(.file), why: try read(.why))
     case .downloaded: self = .downloaded(part: try read(.part), file: try read(.file), from: try read(.from))
@@ -176,7 +176,7 @@ public enum Told: Codable, Equatable, Sendable {
     case .front(let window): try write(.front); try values.encode(window, forKey: .window) // null is part of the news
     case .gone(let window): try write(.gone); try values.encode(window, forKey: .window)
     case .downloaded(let part, let file, let from): try write(.downloaded); try values.encode(part, forKey: .part); try values.encode(file, forKey: .file); try values.encode(from, forKey: .from)
-    case .opened(let window): try write(.opened); try values.encode(window, forKey: .window)
+    case .opened(let window, let owner): try write(.opened); try values.encode(window, forKey: .window); try values.encodeIfPresent(owner, forKey: .owner)
     case .awake(let awake, let locked):
       try write(.awake); try values.encode(awake, forKey: .awake); try values.encode(locked, forKey: .locked)
     case .recordingEnded(let file, let why):
@@ -190,6 +190,7 @@ public enum Ask {
   public struct Nothing: Decodable, Sendable {}
   public struct Open: Decodable, Sendable { public var bundle, url: String?; public var window: Int?; public var clean: Clean? }
   public struct Clean: Decodable, Sendable { public var part: String; public var door: Int; public var folder: String }
+  public struct Close: Decodable, Sendable { public var made: [Made] }
   public struct CleanEnd: Decodable, Sendable { public var part: String }
   public struct See: Decodable, Sendable {
     public struct Wanted: Decodable, Sendable { public var longest: Int; public var tags: Bool }
@@ -237,7 +238,7 @@ public enum Request: Sendable {
   case point(Ask.Point), type(Ask.Type_), keys(Ask.Keys), scroll(Ask.Scroll), front(Ask.OneWindow), watch(Ask.Watch), stage(Ask.Stage)
   case record(Ask.File), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
-  case cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
+  case close(Ask.Close), cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
   case stay(Ask.Stay), login(Ask.Login)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag), hold(Ask.Hold), under(Ask.Under)
   case unlock(Ask.Unlock)
@@ -256,7 +257,7 @@ public enum Request: Sendable {
     "recordEnd": with(Request.recordEnd), "switches": with { (_: Ask.Nothing) in .switches }, "openSwitch": with(Request.openSwitch),
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
-    "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
+    "close": with(Request.close), "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
     "stay": with(Request.stay), "login": with(Request.login), "unlock": with(Request.unlock),
     "screen": with(Request.screen), "mouse": with(Request.mouse), "screenLook": with(Request.screenLook), "clipGet": with { (_: Ask.Nothing) in .clipGet }, "clipSet": with(Request.clipSet), "wake": with { (_: Ask.Nothing) in .wake },
   ]
@@ -289,7 +290,7 @@ public enum Request: Sendable {
     case .scroll(let a): a.window
     case .front(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .mouse, .screenLook, .clipGet, .clipSet, .wake: nil
+    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .close, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .mouse, .screenLook, .clipGet, .clipSet, .wake: nil
     }
   }
 }

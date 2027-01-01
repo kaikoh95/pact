@@ -51,11 +51,12 @@ struct ContractTests {
     #"{"id":45,"do":"login","with":{"on":true}}"#,
     #"{"id":46,"do":"stay","with":{"on":false,"display":true,"mains":true}}"#,
     #"{"id":47,"do":"mouse","with":{"act":"press","at":[0.5,0.25],"right":true,"times":2,"with":"cmd+shift","saw":"ab"}}"#,
+    #"{"id":48,"do":"close","with":{"made":[{"owner":"7@1.2","window":3},{"owner":"7@1.2","started":true}]}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...47))
+    #expect(read.map(\.id) == Array(1...48))
     guard case .screen(let screen) = read[32].1 else { return #expect(Bool(false), "not a screen") }
     #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil && screen.seen == 5)
     guard case .mouse(let mouse) = read[46].1 else { return #expect(Bool(false), "not a mouse") }
@@ -107,7 +108,7 @@ struct ContractTests {
   @Test func comesBackAsItWent() throws {
     let all: [Told] = [.theirs(how: .move), .secure(on: false), .switches(see: true, click: false, mic: true), .changed(window: 2),
       .front(window: 4), .gone(window: 5), .downloaded(part: "one", file: "/x/a", from: "http://a.example/a"), .awake(awake: true, locked: false), .recordingEnded(file: "/x", why: .disk),
-      .opened(window: Window(id: 1, app: "A", bundle: "b", title: "t", url: "u", frame: Frame(x: 0, y: 0, w: 1, h: 1), front: false))]
+      .opened(window: Window(id: 1, app: "A", bundle: "b", title: "t", url: "u", frame: Frame(x: 0, y: 0, w: 1, h: 1), front: false), owner: "7@1.2")]
     for one in all { #expect(try JSONDecoder().decode(Told.self, from: Data(try json(one).utf8)) == one) }
     for did in [Did.did(.value), .not(.unsure), .not(.gone, options: ["a"])] {
       #expect(try JSONDecoder().decode(Did.self, from: Data(try json(did).utf8)) == did)

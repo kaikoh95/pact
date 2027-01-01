@@ -219,7 +219,7 @@ export function storeViews(views: Views, o: {
       seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, ...smaller(file), file: asRead(file), ...(ended && { ended }) }])
     return {
       ...line(job),
-      wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
+      wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.opened?.length && { closes: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
       result: job.result, recordings, recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: withCovers(why(entries, {
         wish: job.wish,

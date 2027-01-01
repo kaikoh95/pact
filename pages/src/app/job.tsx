@@ -40,7 +40,41 @@ const TakeOver = ({ job }: { job: Job }) => (
   </Act>
 )
 
-function Controls({ job }: { job: Job }) {
+const EndButton = ({ onEnd }: { onEnd: () => void }) => (
+  <Button look="danger" icon="square" onClick={onEnd}>
+    End
+  </Button>
+)
+
+function EndDialog({ job, onClose }: { job: Job; onClose: () => void }) {
+  const me = useView("me")
+  const { busy, why, run } = useAction()
+  const over = ended(job.state)
+  const pact = me?.pact ?? "Pact"
+  const end = () =>
+    void run(async () => {
+      await send(over ? "close" : "stop", { job: job.id })
+      onClose()
+    })
+  return (
+    <Dialog title={over ? "Close what this job opened?" : "End this job?"} onClose={onClose}>
+      <p>
+        {over ? `The windows and apps ${pact} opened for this job will close` : `${pact} stops working on it, and the windows and apps it opened for this job will close`}, with every tab in those windows. What you had open yourself stays open.
+      </p>
+      <p className="note">{over ? "The job and its result stay in History." : "What was already done isn’t undone. The job stays in History."}</p>
+      <Problem why={why} />
+      <div className="buttons end">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button look="danger" busy={busy} onClick={end}>
+          End
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+function Controls({ job, onEnd }: { job: Job; onEnd: () => void }) {
+  if (ended(job.state)) return <div className="buttons"><EndButton onEnd={onEnd} /></div>
   // The window of a job on another Mac is on that Mac: here it can be carried on and stopped.
   if (job.on) {
     return (
@@ -50,13 +84,11 @@ function Controls({ job }: { job: Job }) {
             Carry on
           </Act>
         )}
-        <Act look="danger" icon="square" onPress={() => send("stop", { job: job.id })}>
-          Stop
-        </Act>
+        <EndButton onEnd={onEnd} />
       </div>
     )
   }
-  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} /></div>
+  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} onEnd={onEnd} /></div>
   return (
     <div className="buttons">
       {job.carry && (
@@ -68,16 +100,17 @@ function Controls({ job }: { job: Job }) {
         <Act onPress={() => send("look", {})}>Look again</Act>
       )}
       <LetSomeoneIn job={job.id} />
-      <StopJob job={job} />
+      <StopJob job={job} onEnd={onEnd} />
     </div>
   )
 }
 
-function StopJob({ job }: { job: Job }) {
+function StopJob({ job, onEnd }: { job: Job; onEnd: () => void }) {
   const part = usePart(job.part)
+  if (!part.list) return <EndButton onEnd={onEnd} />
   return (
-    <Act look="danger" icon="square" onPress={() => (part.list ? send("help", { room: job.part!.room!, list: part.list.id, yes: false }) : send("stop", { job: job.id }))}>
-      {part.list ? "Stop helping" : "Stop"}
+    <Act look="danger" icon="square" onPress={() => send("help", { room: job.part!.room!, list: part.list!.id, yes: false })}>
+      Stop helping
     </Act>
   )
 }
@@ -309,6 +342,7 @@ function Body({ job }: { job: Job }) {
   const me = useView("me")
   const settings = useView("settings")
   const [saving, setSaving] = useState(false)
+  const [ending, setEnding] = useState(false)
   const over = ended(job.state)
   const onCall = useCallHere(`/job/${job.id}`)
   const line = useCounted(lineOf(job), job.resumes)
@@ -323,7 +357,7 @@ function Body({ job }: { job: Job }) {
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
-    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={!over && <Controls job={job} />}>
+    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={(!over || job.closes) && <Controls job={job} onEnd={() => setEnding(true)} />}>
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
@@ -406,6 +440,7 @@ function Body({ job }: { job: Job }) {
         </div>
       </div>
       {saving && <SaveRecipe job={job} onClose={() => setSaving(false)} />}
+      {ending && (!over || job.closes) && <EndDialog job={job} onClose={() => setEnding(false)} />}
     </Page>
   )
 }

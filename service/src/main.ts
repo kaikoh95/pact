@@ -296,7 +296,7 @@ export async function start(o: {
     let stopJob: Handlers["stop"] | undefined
     const running = () => kept.now().jobs.filter(job => job.state !== "done" && job.state !== "stopped" && job.state !== "failed" && !job.promise?.asleep).map(job => job.id)
     const closingAsk = openClosing({
-      running, stop: async job => promiseOf?.is(job) ? promiseOf.rest(job) : (stopJob ?? jobs.handlers.stop)({ job }), update: () => updateWaits(home), now, changed: () => views.changed("closing"),
+      running, stop: async job => promiseOf?.is(job) ? promiseOf.rest(job) : (stopJob ?? jobs.handlers.stop)({ job, leave: true }), update: () => updateWaits(home), now, changed: () => views.changed("closing"),
       putOff: () => { try { writeFileSync(join(home, UPDATE_LATER), "") } catch {} },
       every: (ms, look) => { const timer = setInterval(look, ms); timer.unref(); return () => clearInterval(timer) },
     })

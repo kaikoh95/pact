@@ -1,3 +1,4 @@
+import type { Made } from "./hand.ts"
 import { randomBytes } from "node:crypto"
 import { closeSync, openSync } from "node:fs"
 import { basename, join } from "node:path"
@@ -29,6 +30,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   theirs?: Private_
   result?: string
   missing?: string
+  opened?: Made[] // what it opened on the Mac and nothing has closed yet
   effort?: Effort
   recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
   recipe?: string

@@ -11,7 +11,7 @@ import { answers, brief, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brie
 import type { Box, Commands, Message, Question, Stage } from "./contract.ts"
 import { share } from "./places.ts"
 import { due, endsAfar, standing, turn, yielding, type Screen } from "./desktop.ts"
-import { SCREEN, type Sight, type Told, type Window } from "./hand.ts"
+import { SCREEN, type Made, type Sight, type Told, type Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import { arriving, keepsNotes, notesFor, offeredNotes, pickedNotes, tastes } from "./likes.ts"
 import { asking, chosen, type Offered } from "./picking.ts"
@@ -1099,6 +1099,10 @@ function openFloor(o: Deps) {
         wake(job)
       }
     } else if (news.told === "gone") gone(news.window)
+    else if (news.told === "opened" && news.owner !== undefined) {
+      const job = jobs.get(holding ?? "")
+      if (job && !job.end && !job.you) opened(job.id, [{ owner: news.owner, window: news.window.id }])
+    }
   }
   const offTold = hands.onTold(told)
   const offHere = hands.onHere(here => {
@@ -1341,7 +1345,29 @@ function openFloor(o: Deps) {
     save(job)
   }
 
-  const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "carryOn" | "show"> = {
+  const among = (all: Made[], one: Made) => all.some(other => other.owner === one.owner && other.window === one.window)
+  function opened(id: Id, made: Made[]) {
+    keep(id, kept => { kept.opened = [...(kept.opened ?? []), ...made] })
+  }
+
+  /** Why something stayed open. What another job of theirs works in is left to that job. */
+  async function closeOpened(id: Id): Promise<"asks" | "used" | undefined> {
+    // an open that was under way when the job ended still brings its window
+    await finishing.get(id)?.catch(() => {})
+    const made = store.get("job", id)?.opened ?? []
+    if (!made.length || jobs.has(id)) return
+    const used = new Set([...jobs.values()].flatMap(job => [job.at, job.worked, job.browser]))
+    const free = made.filter(one => one.window === undefined || !used.has(one.window))
+    const { left } = await hands.ask("close", { made: free })
+    keep(id, kept => {
+      const stays = (kept.opened ?? []).filter(one => !among(free, one) || among(left, one))
+      if (stays.length) kept.opened = stays
+      else delete kept.opened
+    })
+    return left.length ? "asks" : free.length < made.length ? "used" : undefined
+  }
+
+  const handlers: Pick<Handlers, "ask" | "say" | "answer" | "take" | "back" | "stop" | "close" | "carryOn" | "show"> = {
     async ask(details) {
       const { words, mostCents, after, recipe, blanks, record: recorded, room } = details
       if (recipe === undefined) {
@@ -1395,14 +1421,23 @@ function openFloor(o: Deps) {
       if (job.you) handBack(job)
       else all()
     },
-    async stop({ job }) {
+    async stop({ job, leave: leaves }) {
       const id = text(job, 100)
       const left = unwritten.get(id)
       if (left) writeDown(id, left.outcome, left.write)
       else if (jobs.has(id)) end(jobs.get(id)!, "stopped", "person")
       else if (!store.get("job", id)) throw new Sorry("Pact doesn't know that job.")
+      if (!leaves) void closeOpened(id).catch(() => {}) // what couldn't be closed can still be closed from the job's page
       const still = unwritten.get(id)
       if (still) throw new Sorry(`Stopped. Pact couldn't write it down, because ${because(still.error)}.`)
+    },
+    async close({ job }) {
+      const id = text(job, 100)
+      if (jobs.has(id)) return handlers.stop({ job: id })
+      if (!store.get("job", id)) throw new Sorry("Pact doesn't know that job.")
+      const open = await closeOpened(id)
+      if (open === "asks") throw new Sorry("Something is still open. It may be asking on your Mac whether to save.")
+      if (open === "used") throw new Sorry("Another job is using something this one opened, so that stays open.")
     },
     async carryOn({ job }) { await carryOn(live(job)) },
     async show({ job: id, what }) {
@@ -1428,7 +1463,7 @@ function openFloor(o: Deps) {
       if (!o.group) throw new Sorry("That shared job is over.")
       return o.group(room)
     },
-    record, store, hands, now, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, covered, end, gone,
+    record, store, hands, now, opened, questions, stage, later: o.later, closing: () => closing, free, save, until, wake, take, covered, end, gone,
     holds, at, theirs, moveTo, secure: setSecure,
     /** Why they can't take this job over now. */
     busy: (job: Going): string | undefined => elsewhere(job) ? IN_USE : undefined,

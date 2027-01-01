@@ -119,6 +119,7 @@ export type Job = JobLine & {
   resumes?: number // ms since 1970 when Pact carries on by itself, while it counts down to that
   unlocking?: true
   desktop?: true // it has the Mac's desktop
+  closes?: true // something it opened is still open
   queued?: true // another job has the Mac's desktop, and this one waits its turn
   plan: PlanStep[]
   goal?: string
@@ -412,7 +413,8 @@ export type Commands = {
   unlock: [{ password: string }, void]
   copy: [{ job: string }, { text: string }]
   paste: [{ job: string; text: string }, void]
-  stop: [{ job: string }, void]
+  stop: [{ job: string; leave?: true }, void] // leave: what it opened stays open
+  close: [{ job: string }, void]
   closing: [{ ask: "quit" } | { yes: boolean }, { why: "update" | "quit" } | void]
   call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void]

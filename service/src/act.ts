@@ -1529,6 +1529,7 @@ export function openAct(floor: Floor) {
       try {
         deed.sent = true
         const got = await floor.hands.ask("open", details)
+        if (got.made) floor.opened(job.id, got.made)
         floor.moveTo(job, got.window)
         if (address !== undefined) job.browser = got.window.id
       } catch (error) {

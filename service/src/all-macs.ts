@@ -18,7 +18,7 @@ const newest = (a: JobLine, b: JobLine) => b.started - a.started
 
 // What isn't named here is never done for another Mac, and never shown to one.
 // update: the Mac that updates still looks for the release, checks its signer and writes the yes down itself.
-export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, carryOn: true, update: true, settings: true, login: true, tidy: true, mac: true }
+export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, close: true, carryOn: true, update: true, settings: true, login: true, tidy: true, mac: true }
 
 // Of these only what a Mac's own card has is done for another Mac. Everything else in them stays with the Mac itself.
 const OF_A_CARD: Record<OnOther, (details: Record<string, unknown>) => boolean> = {

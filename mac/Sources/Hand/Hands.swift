@@ -2,6 +2,11 @@ import AppKit
 import ApplicationServices
 import Foundation
 
+struct Opened: Encodable, Sendable {
+  var window: Window
+  var made: [Made]?
+}
+
 struct Nothing: Encodable, Sendable {
   func encode(to encoder: any Encoder) throws {
     var value = encoder.singleValueContainer()
@@ -122,9 +127,14 @@ public actor Hands {
     case .apps: return Apps(Opening.apps())
     case .open(let ask):
       if let clean = ask.clean { return ["window": try await open(clean: clean, ask.url ?? "", in: ask.window)] }
-      let opened = try await Turns.desktop.take { try await Mine.during { try await Opening.open(ask) } }
+      let (opened, made) = try await Turns.desktop.take {
+        _ = Deeds.shared.takeFresh()
+        let window = try await Mine.during { try await Opening.open(ask) }
+        return (window, Deeds.shared.takeFresh())
+      }
       if let id = CGWindowID(exactly: opened.id), let seen = Screen.window(id) { Deeds.shared.acted(seen.pid, window: id) }
-      return ["window": opened]
+      return Opened(window: opened, made: made.isEmpty ? nil : made)
+    case .close(let ask): return ["left": try await Turns.desktop.take { try await Closing.close(ask.made) }]
     case .cleanEnd(let ask): await cleans.end(part: ask.part); return Nothing()
     case .pick: return ["files": await Files.pick()]
     case .textOf(let ask): return ["pages": try Files.text(of: ask.file)]

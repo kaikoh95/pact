@@ -20,6 +20,8 @@ extension Opening {
     var describe: @Sendable (CGWindowID) throws -> Window
     var opening: @Sendable (pid_t, Bool) -> Void
     var made: @Sendable (CGWindowID) -> Void
+    /// Opened for the job, so its to close. Of an app that came back with several windows only the app is: those are the person's.
+    var fresh: @Sendable (pid_t, [CGWindowID], _ started: Bool) -> Void
     var bring: @Sendable (CGWindowID) async throws -> Bool
     var pause: @Sendable () async throws -> Void
   }
@@ -50,11 +52,14 @@ extension Opening {
       try await inFront(front, mac)
       return try mac.describe(front)
     }
+    let ran = mac.running(bundle) != nil
     let pid = try await mac.start(bundle)
     mac.opening(pid, true)
     defer { mac.opening(pid, false) }
     let found = try await wait(mac, { mac.windows(pid).first })
-    mac.windows(pid).forEach(mac.made)
+    let came = mac.windows(pid)
+    came.forEach(mac.made)
+    mac.fresh(pid, came.count == 1 ? came : [], !ran)
     guard let window = found else { throw Sorry("\(mac.name(bundle)) has no window Pact can use.") }
     try await inFront(window, mac)
     return try mac.describe(window)
@@ -74,6 +79,7 @@ extension Opening {
       _ = try await wait(mac) { mac.windows(pid).first }
       let opened = mac.windows(pid)
       opened.forEach(mac.made)
+      mac.fresh(pid, opened.count == 1 ? opened : [], true)
       if opened.count == 1, mac.hasField(opened[0]), await mac.blank(opened[0]) { return opened[0] }
     }
     mac.opening(pid, true)
@@ -90,6 +96,7 @@ extension Opening {
     func new() -> [CGWindowID] { mac.windows(pid).filter { !before.contains($0) } }
     let window = try await wait(mac, { new().first(where: mac.hasField) })
     new().forEach(mac.made)
+    mac.fresh(pid, new(), false)
     if let window { return window }
     throw Sorry(new().isEmpty ? "\(name) didn't open a new window." : "Pact couldn't find the address bar in \(name).")
   }
@@ -186,6 +193,7 @@ extension Opening.Mac {
     describe: { try Windows.describe(Int($0)) },
     opening: { Deeds.shared.opening($0, $1) },
     made: { Deeds.shared.made($0) },
+    fresh: { Deeds.shared.fresh($0, $1, started: $2) },
     bring: { id in
       guard let window = Windows.there(id), !Front.isPact(window.pid) else { return false }
       return try await Front.shown(window) != nil

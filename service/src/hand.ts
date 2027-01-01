@@ -63,10 +63,14 @@ export type Cursor = { id: string; png?: string; size: [w: number, h: number]; s
 /** Stands for the whole screen, locked or not, where a live picture names a window. No window has this number. */
 export const SCREEN = 0
 
+/** What an open brought to the screen: a window, or an app that wasn't running. owner: its process and when that started. */
+export type Made = { owner: string; window?: number; started?: true }
+
 export type Do = {
   windows: [{ bundle?: string }, { windows: Window[] }] // front to back. front: the one the keys would reach
   apps: [Record<string, never>, { apps: { name: string; bundle: string; running: boolean }[]; browser: string }]
-  open: [{ bundle?: string; url?: string; window?: number; clean?: { part: string; door: number; folder: string } }, { window: Window }]
+  open: [{ bundle?: string; url?: string; window?: number; clean?: { part: string; door: number; folder: string } }, { window: Window; made?: Made[] }]
+  close: [{ made: Made[] }, { left: Made[] }]
   cleanEnd: [{ part: string }, void]
   pick: [Record<string, never>, { files: string[] }]
   textOf: [{ file: string }, { pages: string[] }]
@@ -115,7 +119,7 @@ export type Told =
   | { told: "changed"; window: number }
   | { told: "front"; window: number | null }
   | { told: "gone"; window: number }
-  | { told: "opened"; window: Window }
+  | { told: "opened"; window: Window; owner?: string }
   | { told: "awake"; awake: boolean; locked: boolean }
   | { told: "recordingEnded"; file: string; why: "disk" | "sleep" | "gone" }
   | { told: "downloaded"; part: string; file: string; from: string }
