@@ -42,8 +42,11 @@ export function openCallFiles(o: {
 }) {
   o.views.provide("calls/", (name): CallFile[] => {
     const job = name.slice("calls/".length)
-    const films = (o.private.get("job", job)?.recordings ?? []).flatMap(({ from, started, seconds }) => seconds === undefined ? [] : [{ from, started, seconds }])
-    return o.private.list("call").filter(call => call.jobs.includes(job) && existsSync(call.file))
+    const recordings = o.private.get("job", job)?.recordings ?? []
+    // The job's video has the sound of every call before it, so only what came later is played by itself.
+    const held = Math.max(0, ...recordings.map(one => (one.whole ? one.until ?? 0 : 0)))
+    const films = recordings.flatMap(({ from, started, seconds }) => seconds === undefined ? [] : [{ from, started, seconds }])
+    return o.private.list("call").filter(call => call.jobs.includes(job) && call.started >= held && existsSync(call.file))
       .map(({ file, started, seconds, bytes }) => ({ url: o.files.address(file), started, seconds, bytes, file: asRead(file), films }))
   })
 

@@ -144,7 +144,7 @@ function Said({ job, onStop }: { job: Job; onStop: () => void }) {
         <OfferLine id={job.id} />
         {form}
       </Card>
-      <CallSound job={job} />
+      {!open && !job.making && job.recordings.length === 0 && <CallSound job={job} />}
     </section>
   )
 }

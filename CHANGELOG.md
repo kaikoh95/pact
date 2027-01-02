@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.46
+
+- A job's page no longer shows a call's sound by itself, since the job's video has the call in it. The sound is shown there only when nothing was recorded, and in Replay for a call that came after the video was made.
+
 ## 0.1.45
 
 - Pact's panel has a card for each job and one for a new job, the same in the app, the portal, on a phone and over your other apps. What you type or say in a card goes to that job. An open card shows the plan, what Pact said last, and Take over, Stop, Call and Send in one row, as the job page now does.
