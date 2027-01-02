@@ -15,6 +15,7 @@ import { Account } from "./account.tsx"
 import { Dialog } from "./dialog.tsx"
 import { LinesSkeleton, Page, PanelSkeleton } from "./page.tsx"
 import { NoticesSetting, useNotices } from "./notices.tsx"
+import { useAllNotes } from "./notes.tsx"
 import { VoiceSettings } from "./call.tsx"
 import { Named } from "./passport.tsx"
 import { go, Link } from "./router.tsx"
@@ -316,6 +317,7 @@ export function Settings({ section, update }: { section?: Section | undefined; u
   const notices = useNotices()
   const voices = useView("voices")
   const account = useView("account")
+  const wrong = useAllNotes().filter((note) => note.stops)
   if (section) return <One section={section} />
   const cards: (CardLine | false | null | undefined)[] = [
     { to: "/settings/mac", icon: "laptop", name: "Pairings", about: "Your machines and browsers" },
@@ -342,7 +344,7 @@ export function Settings({ section, update }: { section?: Section | undefined; u
                   <Icon name={card.icon} size={26} />
                   <span>
                     <b>{card.name}</b>
-                    <span className="note">{card.about}</span>
+                    <span className="note" data-wrong={wrong.some((note) => note.to === card.to) || undefined}>{wrong.filter((note) => note.to === card.to).map((note) => note.words).join(". ") || card.about}</span>
                   </span>
                   <Icon name="chevron-right" />
                 </Link>

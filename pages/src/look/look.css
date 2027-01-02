@@ -174,8 +174,16 @@ textarea.field { resize: vertical }
 .home[data-presence="behind"] .circle-line { box-shadow: 0 0 0 1px var(--line) }
 .home { transition: opacity .2s, visibility .2s }
 .circle-list { width: min(22rem, calc(100vw - 24px)); max-height: calc(100dvh - 130px); overflow: auto; margin-top: 8px; padding: 10px; border-radius: 26px; border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14)); background: light-dark(rgba(255, 251, 249, .92), rgba(44, 35, 47, .94)); box-shadow: 0 0 0 1px light-dark(rgba(214, 160, 136, .3), rgba(0, 0, 0, .4)), 0 20px 50px -18px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); animation: pour .15s ease-out }
-.list-ask { display: flex; gap: 8px }
-.list-ask .field { border-radius: 999px }
+.list-ask { display: flex; flex-wrap: wrap; gap: 8px }
+.list-ask .field { flex: 1; min-width: 0; border-radius: 999px }
+.list-ask > .problem { flex-basis: 100% }
+.list-notes { display: grid; gap: 6px; margin-top: 10px }
+.list-notes li { display: flex; align-items: center; gap: 4px 8px; min-height: 48px; padding: 4px 2px 4px 12px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1.5px rgba(247, 190, 80, .55); font-size: .875rem; line-height: 1.3 }
+.list-notes li > span:first-child { flex: 1; min-width: 0 }
+.list-notes .note { display: block; margin: 0; font-size: .75rem }
+.list-notes .btn { min-height: 34px; padding: .2em 12px; font-size: .8125rem; white-space: nowrap }
+.note-away { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--soft) }
+.note-away:hover { color: var(--ink) }
 .list-none { padding: 14px 8px 6px; color: var(--soft); font-size: .9375rem; text-align: center }
 .list-job { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px; border-radius: 16px; text-align: left }
 .list-job:hover { background: var(--bubble) }

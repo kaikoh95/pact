@@ -95,7 +95,7 @@ function Steps({ id }: { id: string }) {
   )
 }
 
-export function TaskList({ jobs, rooms = [], news = [], onJob, onRoom, onAsk }: { jobs: JobLine[]; rooms?: RoomLine[]; news?: Told[]; onJob: (id: string) => void; onRoom?: (id: string) => void; onAsk: (words: string) => unknown }) {
+export function TaskList({ jobs, rooms = [], news = [], notes = [], onDismiss, onLeave, onJob, onRoom, onAsk, call }: { jobs: JobLine[]; rooms?: RoomLine[]; news?: Told[]; notes?: { id: string; words: string; more?: string; act?: ReactNode }[]; onDismiss?: (id: string) => void; onLeave?: () => void; onJob: (id: string) => void; onRoom?: (id: string) => void; onAsk: (words: string) => unknown; call?: ReactNode }) {
   const [words, setWords] = useState("")
   const { busy, why, run } = useAction()
   const running = jobs.filter((job) => !ended(job.state))
@@ -110,9 +110,26 @@ export function TaskList({ jobs, rooms = [], news = [], onJob, onRoom, onAsk }: 
         <Button submit look="go" busy={busy} className="round" aria-label="Ask">
           <Icon name="arrow-up" size={18} />
         </Button>
+        {call}
       </form>
       <Problem why={why} />
-      {running.length === 0 && rooms.length === 0 && news.length === 0 && <p className="list-none">Nothing going on.</p>}
+      {running.length === 0 && rooms.length === 0 && news.length === 0 && notes.length === 0 && <p className="list-none">Nothing going on.</p>}
+      {notes.length > 0 && (
+        <ul className="list-notes" onClick={(event) => (event.target as Element).closest("a") && onLeave?.()}>
+          {notes.map((note) => (
+            <li key={note.id}>
+              <span>
+                {note.words}
+                {note.more && <span className="note">{note.more}</span>}
+              </span>
+              {note.act}
+              <button type="button" className="note-away" aria-label={`Dismiss: ${note.words}`} onClick={() => onDismiss?.(note.id)}>
+                <Icon name="x" size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {news.length > 0 && (
         <ul>
           {news.map((one) => (

@@ -37,6 +37,7 @@ export function openTurns(o: { model: string; turn(t: Turn): void }) {
 
   function finish() {
     const ids = turn
+    if (speaking) o.turn({ paused: [...ids] })
     turn = []
     speaking = false
     if (empty(ids)) return o.turn({ nothing: ids.at(-1)! })

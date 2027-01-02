@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto"
 import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs"
-import { statfs } from "node:fs/promises"
+import { copyFile, statfs } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
 import { ALL_FORMATS, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, FilePathSource, FilePathTarget, Input, Mp4OutputFormat, Output } from "mediabunny"
-import type { Id, Print } from "../../engine/src/types.ts"
+import type { Id, Kind, Print } from "../../engine/src/types.ts"
 import { smallOf, stampOf } from "./files.ts"
 import type { Recording } from "./contract.ts"
 import type { Do } from "./hand.ts"
@@ -12,6 +12,10 @@ import { Away, TooLong, type Hands } from "./hands.ts"
 import type { Jobs } from "./jobs.ts"
 import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
+import type { CallKept } from "./call-files.ts"
+import type { Filmer } from "./filming.ts"
+import { hideText } from "./private-fields.ts"
+import { directed, weaving } from "./weave.ts"
 import type { JobKept, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -22,6 +26,7 @@ type Room = (folder: string) => Promise<{ free: number; total: number }>
 
 const FULL = "Your disk is nearly full, so the recording stopped. The job goes on."
 const GB = 1e9
+const BYTES = 400_000 // of a second of video, at most
 
 export function safeName(title: string): string {
   const plain = title.toWellFormed().replace(/[/:\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, "").replace(/\s+/g, " ").replace(/^[. ]+/, "")
@@ -132,7 +137,15 @@ export function openRecordings(o: {
   folder: string; private: Private; record: Ledger; hands: Hands; jobs: Jobs; now: () => number
   /** Where a job's films put together wait to be fetched, and the address a browser fetches a file by. */
   joined?: string; address?: (file: string) => string
+  /** The calls that were part of a job, and whether one of them still goes on or is being written. */
+  calls?: (job: Id) => CallKept[]; calling?: (job: Id) => boolean
+  /** Makes a job's one video. Without it the recordings stay as they are. */
+  film?: Filmer; names?: () => { kind: Kind; pact: string; mac: string }
 }): {
+  /** Undefined: nothing is being made of it. Without a share, it waits for a call to end. */
+  making(job: Id): { share?: number } | undefined
+  /** A call about these jobs is over, and its sound is kept. */
+  called(jobs: Id[]): void
   handlers: Pick<Handlers, "joinFilm">
   on(job: Id): boolean
   settled(job: Id): Promise<void>
@@ -256,7 +269,87 @@ export function openRecordings(o: {
     }
     if (closing) return
     complete(job, file, came, why)
+    if (o.film) return toFilm(job)
     await sign(job, file)
+  }
+
+  // A job's one video is made of its recordings once it is over and no call about it goes on. It takes their place, and
+  // it is what the record keeps the print of. Where it can't be made, the recordings stay and are signed instead.
+  const over = (job: Id) => { const state = store.get("job", job)?.state; return state === "done" || state === "stopped" || state === "failed" }
+  const raw = (job: Id) => films(job).filter(one => !one.whole && !one.print && one.seconds !== undefined && existsSync(one.file))
+  const unfinished = (job: Id) => films(job).some(one => one.seconds === undefined)
+  const due = (job: Id) => !!o.film && over(job) && !running.has(job) && !unfinished(job) && raw(job).length > 0
+  const wanted = new Set<Id>()
+  let current: { job: Id; share: number; stop(): void } | undefined, filming: Promise<void> = Promise.resolve()
+
+  function toFilm(job: Id) {
+    if (!o.film || closing || wanted.has(job)) return
+    wanted.add(job)
+    filming = filming.then(async () => {
+      wanted.delete(job)
+      if (closing || !due(job) || o.calling?.(job)) return
+      const made = await make(job).catch(error => (failed(error), false))
+      current = undefined
+      if (closing || !store.get("job", job)) return
+      if (!made && over(job)) for (const one of raw(job)) await sign(job, one.file)
+      restage(job)
+    }).catch(failed)
+  }
+
+  async function make(job: Id): Promise<boolean> {
+    const kept = store.get("job", job)!, parts = raw(job), first = parts[0]!, earlier = films(job).filter(one => one.whole).at(-1)
+    mkdirSync(o.folder, { recursive: true, mode: 0o700 })
+    const { free, total } = await roomIn(o.folder)
+    const calls = (o.calls?.(job) ?? []).filter(one => existsSync(one.file) && one.started + one.seconds * 1000 > (earlier?.until ?? 0)).map(one => ({ ...one, ...(one.lines && { lines: one.lines.map(line => ({ ...line, words: hideText(line.words) })) }) }))
+    const woven = weaving(parts.map(one => ({ file: one.file, started: one.started, seconds: one.seconds! })), calls, kept)
+    const asked = store.list("message", job).findLast(one => one.from === "you" && !!earlier && one.at > earlier.until! && one.at <= first.started)?.words ?? kept.wish
+    const result = kept.result && hideText(kept.result)
+    const scenes = directed(woven, { asked: hideText(asked), result })
+    if (free - scenes.seconds * BYTES < roomNeeded(total)) return false
+    const second = (step: { second?: number | undefined }) => {
+      const part = step.second === undefined ? undefined : parts.findLast(one => one.from <= step.second! + 0.001)
+      const scene = part && scenes.scenes.find(one => one.what === "film" && one.file === part.file)
+      return scene && step.second! <= part!.from + part!.seconds! + 0.5 ? scene.at + Math.min(step.second! - part!.from, scene.seconds - 0.05) : undefined
+    }
+    const steps = store.list("step", job).sort((a, b) => a.at - b.at)
+    const hidden = join(o.folder, `.${createHash("sha256").update(job).digest("hex").slice(0, 16)}`), to = `${hidden}.mp4`, small = `${hidden} small.mp4`, sound = `${hidden}.m4a`
+    const claimed = new Set(store.list("job").flatMap(one => one.recordings ?? []).map(one => one.file.toLowerCase()))
+    try {
+      for (const file of [to, small, sound]) rmSync(file, { force: true })
+      const names = o.names?.() ?? { kind: "fire", pact: "Pact", mac: "your Mac" }
+      const work = o.film!({
+        to, small, sound, parts: { calls: scenes.calls, films: scenes.films },
+        plan: {
+          ...names, title: hideText(kept.title), ...(result && { result }), state: kept.state as "done", took: Math.max(1, ((kept.ended ?? o.now()) - (earlier ? first.started : kept.started)) / 1000),
+          scenes: scenes.scenes, seconds: scenes.seconds,
+          steps: steps.flatMap(step => { const at = second(step); return at === undefined ? [] : [{ at, words: hideText(step.words), who: step.who, ...(step.spot && { spot: step.spot }) }] }),
+        },
+      }, share => {
+        if (current?.job !== job || share - current.share < 0.05) return
+        current.share = share
+        restage(job)
+      })
+      current = { job, share: 0, stop: work.stop }
+      restage(job)
+      await work.done
+      const same = () => JSON.stringify(raw(job).map(one => one.file)) === JSON.stringify(parts.map(one => one.file))
+      // Carried on, forgotten or thrown away meanwhile: what was made no longer fits, and the next end makes it anew.
+      if (closing || !over(job) || !same() || !statSync(to, { throwIfNoEntry: false })?.size) return false
+      const file = freeFile(o.folder, `${day(first.started)} ${safeName(kept.title)} video`, ".mp4", claimed)
+      renameSync(to, file)
+      if (statSync(small, { throwIfNoEntry: false })?.size) renameSync(small, smallOf(file))
+      const ended = parts.findLast(one => one.ended)?.ended
+      for (const step of store.list("step", job)) {
+        const at = second(step)
+        if (at !== undefined) store.put("step", step.id, { ...step, second: first.from + at }, job)
+      }
+      keep(job, list => [...list.filter(one => one.whole), { file, started: first.started, from: first.from, seconds: scenes.seconds, bytes: statSync(file).size, whole: true, until: store.get("job", job)!.ended ?? o.now(), ...(ended && { ended }) }])
+      for (const one of parts) for (const old of [one.file, smallOf(one.file)]) rmSync(old, { force: true })
+      await sign(job, file)
+      return true
+    } finally {
+      for (const file of [to, small, sound]) rmSync(file, { force: true })
+    }
   }
 
   function takeUp() {
@@ -266,8 +359,9 @@ export function openRecordings(o: {
       turn(kept.id, async () => {
         for (const one of left) {
           if (film(kept.id, one.file)?.seconds === undefined) await finish(kept.id, one.file, "cut")
-          else await sign(kept.id, one.file)
+          else if (!o.film || one.whole) await sign(kept.id, one.file)
         }
+        toFilm(kept.id)
         await begin(kept.id)
       })
     }
@@ -288,6 +382,7 @@ export function openRecordings(o: {
       told.delete(job)
       const file = running.get(job)
       if (file) await finish(job, file)
+      toFilm(job)
     })),
     hands.onTold(news => {
       if (news.told === "awake") {
@@ -357,7 +452,7 @@ export function openRecordings(o: {
 
   return {
     handlers: {
-      async joinFilm({ job, small }) {
+      async joinFilm({ job, small, keep: copy }) {
         const all = (typeof job === "string" ? films(job) : []).filter(one => one.seconds !== undefined && existsSync(one.file))
         if (!all.length) throw new Sorry("This job has no recording.")
         const parts = small !== true ? all : all.map(one => ({ ...one, file: smallOf(one.file), bytes: smaller(one.file).small ?? 0 }))
@@ -370,16 +465,35 @@ export function openRecordings(o: {
         const made = joining.get(key) ?? (last = last.then(() => oneFilm(parts))).finally(() => joining.delete(key))
         joining.set(key, made)
         const file = await made
+        if (copy === true) {
+          if (!file) throw new Sorry("The parts of this recording don’t fit into one video. They are in the same folder.")
+          const to = freeFile(o.folder, `${day(all[0]!.started)} ${safeName(store.get("job", job)!.title)}, whole`, ".mp4")
+          await copyFile(file, to)
+          await hands.ask("reveal", { file: to })
+          return {}
+        }
         return file ? given(file) : {}
       },
     },
     on: job => running.has(job),
-    async settled(job) { await queues.get(job) },
-    async idle() { await Promise.all(queues.values()) },
+    making: job => !due(job) ? undefined : o.calling?.(job) ? {} : { share: current?.job === job ? current.share : 0 },
+    called(jobs) { for (const job of jobs) toFilm(job) },
+    async settled(job) {
+      await queues.get(job)
+      if (current?.job === job) {
+        current.stop()
+        await filming
+      }
+    },
+    async idle() {
+      await Promise.all(queues.values())
+      await filming
+    },
     async close() {
       if (closing) return
       closing = true
       for (const off of offs) off()
+      current?.stop()
       await Promise.all([...running].map(async ([job, file]) => {
         try {
           complete(job, file, await hands.ask("recordEnd", { file }, { ms: 2000 }), "cut")

@@ -5,9 +5,11 @@ import { useNarrow } from "../look/narrow.ts"
 import { Circle, TaskList, type Presence } from "../look/circle.tsx"
 import type { Mood } from "../look/face.tsx"
 import { ended } from "../look/words.ts"
+import { CallButton } from "./call.tsx"
 import { useCircles } from "./circles.tsx"
 import { useNews } from "./circle-news.tsx"
 import { newCount, pill } from "./news.ts"
+import { dismiss, useNotes } from "./notes.tsx"
 import { useGroupAsks } from "./group-asks.ts"
 import { back } from "./shared.tsx"
 import { go, usePath } from "./router.tsx"
@@ -128,6 +130,7 @@ export function useScrolledDown() {
 export function Home() {
   const me = useView("me")
   const now = useView("allNow")
+  const call = useView("call")
   const [open, setOpen] = useState(false)
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
@@ -137,15 +140,20 @@ export function Home() {
     if (presence === "behind") setOpen(false)
   }, [presence])
   const news = useNews(usePath(), (path) => (setOpen(false), go(path)))
+  const notes = useNotes()
   if (!me || !said || shownLarge) return null
-  const words = pill(said, news.lasting)
+  const words = pill(said, news.lasting ?? notes.find((note) => note.stops)?.words)
   return (
-    <Circle kind={me.avatar} name={me.pact} line={words.line} more={newCount(news.fresh)} needs={said.needs} mood={said.mood} small={said.small} quiet={words.quiet} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
+    <Circle kind={me.avatar} name={me.pact} line={words.line} more={newCount(news.fresh, notes.length)} needs={said.needs} mood={said.mood} small={said.small} quiet={words.quiet} size={narrow ? (said.small ? 64 : undefined) : 96} presence={open ? "solid" : presence} open={open} onOpen={setOpen} onFront={front}>
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}
           rooms={said.rooms}
           news={news.list}
+          notes={notes}
+          onDismiss={dismiss}
+          call={!call && <CallButton onStarted={() => (setOpen(false), go("/"))} />}
+          onLeave={() => setOpen(false)}
           onRoom={(id) => (setOpen(false), go(`/room/${id}`))}
           onJob={(id) => (setOpen(false), go(`/job/${id}`))}
           onAsk={async (words) => {

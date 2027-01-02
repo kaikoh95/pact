@@ -21,7 +21,13 @@ export function roomNews(circles: Circle[] | null | undefined, path: string): Ro
     .map((circle) => ({ circle: circle.id, words: `${names(circle.chat!.by)} ${circle.chat!.job ? "started a shared job" : "wrote"} in ${cut(circle.name)}`, lines: circle.chat!.unseen }))
 }
 
-export const newCount = (fresh: number) => (fresh > 0 ? `${fresh} new` : undefined)
+/** A note that was set right is told again when it goes wrong again. An offer stays dismissed. */
+export const stillDismissed = (was: string[], here: string[], offers: string[]) => was.filter((id) => here.includes(id) || offers.includes(id))
+
+export const newCount = (fresh: number, notes = 0) => {
+  if (!notes) return fresh > 0 ? `${fresh} new` : undefined
+  return fresh + notes === 1 ? "1 note" : `${fresh + notes} notes`
+}
 
 /** The words under the avatar stay what Pact is doing. Something that lasts (a call, someone watching) is said there only when Pact has nothing else to say. */
 export function pill(said: { line: string; idle: boolean }, lasting?: string): { line: string; quiet: boolean } {

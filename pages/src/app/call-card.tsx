@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react"
 import type { Call, Job } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { madeUp } from "./practice-data.ts"
@@ -11,12 +11,13 @@ import { Rings } from "../look/rings.tsx"
 import { Line } from "../look/skeleton.tsx"
 import { Talking } from "../look/talking.tsx"
 import { ended, STATES } from "../look/words.ts"
-import { endCall, goOnCall, muteCall, readKeepOpen, startCall, useCalling } from "../sound/calling.ts"
+import { endCall, goOnCall, muteCall, readKeepOpen, startCall, talkCall, useCalling } from "../sound/calling.ts"
 import { away } from "../wire.ts"
 import { TaskField, useTaskBox } from "./ask-box.tsx"
 import { callHere, Clock } from "./call.tsx"
-import { announced, HEARS_ITSELF, KEEP_OPEN, keyOf, lastSaid, movedWords, rings, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
+import { announced, HEARS_ITSELF, KEEP_OPEN, keyOf, lastSaid, movedWords, overWords, rings, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
 import { go, Link } from "./router.tsx"
+import { Seen } from "./seen.tsx"
 import { promised, startTask } from "./start-task.ts"
 import { sentence } from "./task-parts.ts"
 import { Unlock, useThisMac } from "./your-mac.tsx"
@@ -129,6 +130,22 @@ function About({ call, job }: { call: Call; job: Job | null | undefined }) {
   )
 }
 
+function Over({ ends }: { ends: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const beat = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(beat)
+  }, [])
+  return <p className="note call-over">{overWords(ends, now)}</p>
+}
+
+/** Only from afar: at the Mac its own screen is right there. Unlocking shows a picture of its own. */
+function JobScreen({ job }: { job: Job }) {
+  const mac = useThisMac()
+  if (!away() || ended(job.state) || (mac?.locked && !job.on)) return null
+  return <div className="call-screen"><Seen job={job} /></div>
+}
+
 /** Between the box to ask in and a call the height changes smoothly, once. */
 export function Grow({ by, children }: { by: string; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
@@ -156,12 +173,14 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
   const job = useView(call?.job !== undefined ? `job/${call.job}` : undefined)
   const [all, setAll] = useState(false)
   const held = useRef(false)
+  const [down, setDown] = useState(false)
   const lines = useRef<HTMLOListElement>(null)
   const hold = call?.hold ?? voices?.hold ?? false, muted = call?.muted ?? false, on = !!call
   const press = (down: boolean) => {
     if (held.current === down) return
     held.current = down
-    void send("onCall", { pressed: down }).catch(() => {})
+    setDown(down)
+    void talkCall(down).catch(() => {})
   }
 
   useEffect(() => {
@@ -170,7 +189,7 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
     const down = (event: KeyboardEvent) => {
       const does = keyOf(event.key, { typing: typing(event), hold, modified: event.altKey || event.ctrlKey || event.metaKey })
       if (!does || (event.repeat && does !== "hold") || document.querySelector("dialog[open]")) return
-      if ((event.target as Element).closest?.("button, a")) return
+      if ((event.target as Element).closest?.(does === "hold" ? "button:not(.call-hold), a" : "button, a")) return
       event.preventDefault()
       if (does === "mute") void muteCall(!muted).catch(() => {})
       else press(true)
@@ -182,22 +201,37 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
     addEventListener("keyup", up)
     return () => (removeEventListener("keydown", down), removeEventListener("keyup", up))
   }, [on, hold, muted])
+  // Another window gets the key or the finger coming up, so leaving this one counts as letting go.
+  useEffect(() => {
+    if (!on) return void (held.current = false)
+    const letGo = () => press(false)
+    const hidden = () => { if (document.hidden) letGo() }
+    addEventListener("blur", letGo)
+    document.addEventListener("visibilitychange", hidden)
+    return () => {
+      removeEventListener("blur", letGo)
+      document.removeEventListener("visibilitychange", hidden)
+      letGo()
+    }
+  }, [on])
   const said = call ? lastSaid(call.captions) : undefined
   useLayoutEffect(() => {
     if (all && lines.current) lines.current.scrollTop = lines.current.scrollHeight
   }, [all, call?.captions.length])
 
+  /** A button that was clicked keeps the focus, and would take the space bar from Hold to talk. One reached by keyboard keeps it. */
+  const freeSpace = (event: MouseEvent) => { if (hold && event.detail > 0) (event.target as Element).closest("button")?.blur() }
   const quiet = still(settings), kind = me?.avatar ?? "fire", pact = me?.pact ?? "Pact"
   const who = said && (said.who === "you" ? "You" : said.who === "pact" ? pact : said.name)
   const elsewhere = on && !calling.here && !madeUp(call.id)
   return (
-    <section className="call-card panel gel" aria-label="Your call">
+    <section className="call-card panel gel" aria-label="Your call" onClick={freeSpace}>
       <div className="call-head">
         <Rings {...(call ? rings(call.state, calling.level(0), quiet) : { count: 0, scale: 1 })}>
-          {call?.state === "speaking" && calling.here ? <Talking kind={kind} size={FACE} level={calling.level(0)} quiet={quiet} /> : <Face kind={kind} size={FACE} mood={call?.state === "away" ? "away" : "working"} />}
+          {call?.state === "speaking" && calling.here ? <Talking kind={kind} size={FACE} level={calling.level(0)} quiet={quiet} /> : <Face kind={kind} size={FACE} mood={call?.state === "away" ? "asleep" : "working"} />}
         </Rings>
         <span className="call-row-words">
-          <b>{call ? stateWord(call) : "Calling"}</b>
+          <b>{call ? (elsewhere && call.state === "away" ? "Call waiting" : stateWord(call)) : "Calling"}</b>
           <span className="note">{call ? <Clock since={call.since} /> : "Connecting…"}</span>
         </span>
         {call?.recording && <Chip tone="warm">Recording</Chip>}
@@ -229,6 +263,8 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
         {announced(said, calling.here)}
       </p>
       {!within && <About call={call} job={job} />}
+      {!within && call && job && <JobScreen job={job} />}
+      {call?.ends !== undefined && <Over ends={call.ends} />}
       <div className="call-buttons">
         <span>
           <Button disabled={!on} aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} onClick={() => void muteCall(!muted).catch(() => {})}>
@@ -238,15 +274,19 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
         </span>
         {hold && (
           <span>
-            <Button className="call-hold" disabled={!on} aria-label="Hold to talk" aria-pressed={!!call?.talking && !call.room} onPointerDown={() => press(true)} onPointerUp={() => press(false)} onPointerCancel={() => press(false)} onPointerLeave={() => press(false)} onContextMenu={(event) => event.preventDefault()}>
+            <Button className="call-hold" disabled={!on} aria-label="Hold to talk" aria-pressed={down} onPointerDown={(event) => {
+              if (event.button) return
+              event.currentTarget.setPointerCapture(event.pointerId)
+              press(true)
+            }} onPointerUp={() => press(false)} onPointerCancel={() => press(false)} onContextMenu={(event) => event.preventDefault()}>
               <Icon name="mic" size={20} />
             </Button>
-            <span aria-hidden="true">Hold to talk</span>
+            <span aria-hidden="true">{down ? "Listening" : "Hold to talk"}</span>
           </span>
         )}
         {elsewhere && (
           <span>
-            <Button look="go" aria-label="Go on here" onClick={() => void startCall({}, true).catch(() => {})}>
+            <Button look="go" aria-label="Go on here" onClick={() => void startCall({ hold }, true).catch(() => {})}>
               <Icon name="phone" size={20} />
             </Button>
             <span aria-hidden="true">Go on here</span>

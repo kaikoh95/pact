@@ -56,6 +56,8 @@ type View = { v: number; text?: string; value?: unknown; past: { v: number; set:
 
 export type Views = {
   provide(name: string, work: Work, live?: Live): void
+  /** What works a view out now, for one that is put over it. */
+  source(name: string): { work: Work; live: Live | undefined } | undefined
   watch(name: string, have: number, send: Send): () => void
   value(name: string): unknown
   changed(name?: string): void
@@ -111,6 +113,7 @@ export function openViews(): Views {
 
   return {
     provide(name, work, live) { sources.set(name, { work, live }) },
+    source,
     watch(name, have, send) {
       let view = open.get(name)
       // A random start, so that what a window has from before a restart is never mistaken for something recent.
@@ -194,6 +197,7 @@ export function storeViews(views: Views, o: {
   record: Ledger; private: Private; files: ReturnType<typeof openFiles>
   device?: (id: string) => string | undefined
   guest?: (id: string) => string | undefined
+  making?: (job: string) => Job["making"]
 }): { jobsIn(room: string): JobLine[]; job(id: string): Job | null; now(): Views_["now"]; history(name: string): Views_[`history/${string}`] | null } {
   const { record, private: store, files } = o
 
@@ -204,6 +208,7 @@ export function storeViews(views: Views, o: {
       ...(follows && { from: { name: follows.name, how: howOf(follows), ...(store.get("recipe", follows.recipe) && { recipe: follows.recipe }) } }),
       app: app && { name: app.name, icon: app.icon && files.address(app.icon) },
       picture: picture && files.address(picture),
+      ...(job.opened?.length && { closes: true as const }),
     }
   }
   const open = (job?: string) => store.list("question", job).filter(question => !question.answered).map(({ answered: _, ...question }) => question)
@@ -215,12 +220,13 @@ export function storeViews(views: Views, o: {
     const steps = store.list("step", id)
     const using = usingOf(store, job)
     const deeds = new Map(steps.map(step => [step.id, step]))
-    const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended }) =>
-      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, ...smaller(file), file: asRead(file), ...(ended && { ended }) }])
+    const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended, whole }) =>
+      seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, ...smaller(file), file: asRead(file), ...(ended && { ended }), ...(whole && { whole }) }])
+    const making = o.making?.(id)
     return {
       ...line(job),
-      wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.opened?.length && { closes: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recordings, recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
+      wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
+      result: job.result, recordings, ...(making && { making }), recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: withCovers(why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },

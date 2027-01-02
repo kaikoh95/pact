@@ -1,6 +1,6 @@
 {
   "name": "pact",
-  "version": "0.1.42",
+  "version": "0.1.43",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -37,6 +37,7 @@
     "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
     "@scure/bip39": "2.5.0",
+    "jsqr": "1.4.0",
     "mediabunny": "1.66.8",
     "node-datachannel": "0.33.7",
     "react": "19.3.1",

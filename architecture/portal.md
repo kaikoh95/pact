@@ -30,7 +30,7 @@ sequenceDiagram
   participant Mac
   participant Meet as Meeting point
   participant Browser
-  You->>Mac: Pair a browser
+  You->>Mac: Add a device
   Mac->>Meet: Let this code in, once
   Mac-->>You: A link, also as a picture to scan
   You->>Browser: Open the link

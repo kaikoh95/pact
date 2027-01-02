@@ -11,6 +11,7 @@ import { Icon } from "../look/icon.tsx"
 import { Rows, useShown } from "../look/rows.tsx"
 import { day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
+import { OnMac } from "./now.tsx"
 import { Page } from "./page.tsx"
 import { failingWords, HOW, RAN, ranWords, UNFINISHED } from "./recipe-words.ts"
 import { go, Link } from "./router.tsx"
@@ -228,6 +229,7 @@ function One({ id }: { id: string }) {
           <h2 id="recipe">{recipe.name}</h2>
           <Chip tone="warm">{kind(recipe.kind)}</Chip>
         </div>
+        {recipe.on && <OnMac on={recipe.on} />}
         {recipe.about && <p className="note">{told(recipe.about, filled)}</p>}
         {recipe.unfinished && <p className="note">{UNFINISHED}</p>}
         <Runs recipe={recipe} />
@@ -247,7 +249,7 @@ function One({ id }: { id: string }) {
             </>
           )}
           <dt>Runs on</dt>
-          <dd>The Mac of whoever uses it</dd>
+          <dd>{recipe.on ? recipe.on.name : "The Mac of whoever uses it"}</dd>
           {recipe.needs.signedIn.length > 0 && (
             <>
               <dt>Signed in to</dt>
@@ -259,7 +261,7 @@ function One({ id }: { id: string }) {
           <Rename recipe={recipe} />
           <Remove recipe={recipe} />
         </div>
-        <ShareRecipe recipe={recipe.id} />
+        {!recipe.on && <ShareRecipe recipe={recipe.id} />}
       </div>
     </section>
   )
@@ -320,6 +322,7 @@ export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: Re
                     </span>
                     <b>{recipe.name}</b>
                     <span className="note">{needs(recipe)}</span>
+                    {recipe.on && <OnMac on={recipe.on} />}
                     <span className="note">{ranWords(recipe.runs)}</span>
                     {failingWords(recipe.runs) && <span className="recipe-failing">{failingWords(recipe.runs)}</span>}
                     <Chip tone={recipe.kind === "exact" ? "warm" : "soft"}>{kind(recipe.kind)}</Chip>

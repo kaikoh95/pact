@@ -2,12 +2,9 @@ import { useEffect, useRef, useState } from "react"
 import { asks } from "../../../engine/src/asks.ts"
 import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine, On } from "../../../service/src/contract.ts"
-import { send, useNoMac, useView } from "../line.ts"
-import { away } from "../wire.ts"
-import { NoticesOffer } from "./notices.tsx"
-import { OPENS_ON_MAC } from "./settings.tsx"
+import { useView } from "../line.ts"
 import { Picture } from "./picture.tsx"
-import { Act, Card, Chip } from "../look/button.tsx"
+import { Card, Chip } from "../look/button.tsx"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { OwnFace } from "../look/face.tsx"
 import { Group } from "../look/group.tsx"
@@ -22,55 +19,12 @@ import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
 import { Ask, Wishes } from "./join.tsx"
 import { useGroupAsks } from "./group-asks.ts"
+import { useNotes } from "./notes.tsx"
 import { Page, useTitle } from "./page.tsx"
 import { go, Link } from "./router.tsx"
 import { CallCard, Grow, useCallHere } from "./call-card.tsx"
 import { Machines, useThisMac } from "./your-mac.tsx"
 import { PairPhoneRow } from "./browsers.tsx"
-
-function Notices() {
-  const me = useView("me")
-  const ais = useView("ais")
-  const none = useNoMac()
-  if (!me || none) return null
-  const off = (["see", "click"] as const).filter((which) => !me.switches[which])
-  return (
-    <>
-      {me.paused && (
-        <Card className="notice">
-          <p>Your passport is paused. Nothing runs until you resume it.</p>
-          <Act look="go" onPress={() => send("pause", { on: false })}>
-            Resume
-          </Act>
-        </Card>
-      )}
-      {off.map((which) => (
-        <Card key={which} className="notice">
-          <p>
-            {which === "see" ? "See the screen is off, so Pact can’t tell where things are." : "Click and type is off, so Pact can’t do things for you."}
-            {away() && ` ${OPENS_ON_MAC}`}
-          </p>
-          <Act look="go" onPress={() => send("switch", { which })}>
-            Turn it on
-          </Act>
-        </Card>
-      ))}
-      {!me.mac.hands && (
-        <Card className="notice">
-          <p>The Pact app on {me.mac.name} isn’t connected. Open it so that Pact can work on the screen.</p>
-        </Card>
-      )}
-      {ais && !ais.some((ai) => ai.state === "in use" || ai.state === "ready") && (
-        <Card className="notice">
-          <p>{ais.find((ai) => ai.note)?.note ?? "No AI is ready."}</p>
-          <Link className="btn go" to="/settings/ai">
-            Open AI settings
-          </Link>
-        </Card>
-      )}
-    </>
-  )
-}
 
 export function OnMac({ on }: { on: On }) {
   return (
@@ -116,7 +70,7 @@ export function JobRow({ job, locked }: { job: JobLine; locked?: boolean }) {
         {job.on && <OnMac on={job.on} />}
       </div>
       {!job.promise?.asleep && job.state !== "working" && <Chip tone={job.state === "waiting" ? "soft" : "warm"}>{STATES[job.state]}</Chip>}
-      <Link className="btn plain" to={job.promise?.asleep && !job.on ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
+      <Link className="btn plain" to={job.promise?.asleep ? `/promises/${job.id}` : `/job/${job.id}`} aria-label={`Open ${title}`}>
         Open
       </Link>
     </Card>
@@ -164,7 +118,7 @@ export function Now() {
   const askBox = <Grow by={onCall ? "call" : "ask"}>{onCall ? <CallCard call={onCall.call} /> : <AskBox task={task} wish={wish} change={change} held={held} />}</Grow>
   const largeAvatar = useLargeAvatar()
   const mood = useSaying()?.mood
-  const told = useNews("/", () => {}).list.length > 0
+  const news = useNews("/", () => {}).list.length, told = news + useNotes().length > 0
   const locked = useThisMac()?.locked === true
   const promised = (now?.jobs.filter((job) => job.promise?.asleep && !now.asks.some((ask) => ask.job === job.id)) ?? []).sort((a, b) => recent(b) - recent(a))
   const count = now && promised.length
@@ -189,10 +143,6 @@ export function Now() {
         )}
         <h1 tabIndex={-1}>What can I do for you?</h1>
         <p>{limits ? promise(limits) : "\u00a0"}</p>
-        <div className="hero-notes">
-          <NoticesOffer />
-          <Notices />
-        </div>
         {askBox}
         <Machines />
         <PairPhoneRow />
@@ -208,8 +158,6 @@ export function Now() {
   const working = going.filter((job) => !job.promise?.asleep), few = promised.slice(0, FEW)
   return (
     <Page title="Now">
-      <NoticesOffer />
-      <Notices />
       {askBox}
       {joins}
       {rooms.length > 0 && (

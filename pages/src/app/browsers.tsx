@@ -9,7 +9,8 @@ import { Icon } from "../look/icon.tsx"
 import { Rows, useShown } from "../look/rows.tsx"
 import { day, time } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
-import { Ask, Pair } from "./pair.tsx"
+import { Devices } from "./devices.tsx"
+import { Ask } from "./pair.tsx"
 
 export function Remove({ browser, onClose }: { browser: Browser; onClose: () => void }) {
   const { busy, why, run } = useAction()
@@ -45,13 +46,12 @@ export function Remove({ browser, onClose }: { browser: Browser; onClose: () => 
   )
 }
 
-export function PairButton({ mac }: { mac?: true }) {
-  const asks = useView("browsers")?.asks ?? []
+export function PairButton({ label }: { label: string }) {
   const [pairing, setPairing] = useState(false)
   return (
     <>
-      <Button onClick={() => setPairing(true)}>{mac ? "Pair a Machine" : "Pair a Browser"}</Button>
-      {pairing && <Pair {...(mac && { mac })} asks={asks} onClose={() => setPairing(false)} />}
+      <Button onClick={() => setPairing(true)}>{label}</Button>
+      {pairing && <Devices onClose={() => setPairing(false)} />}
     </>
   )
 }
@@ -84,7 +84,7 @@ export function Browsers() {
     <section aria-labelledby="browsers">
       <div className="row">
         <h2 id="browsers">Browsers</h2>
-        <PairButton />
+        <PairButton label="Add a browser" />
       </div>
       {(view.asks ?? []).map((ask) => (
         <Ask key={ask.id} ask={ask} />
@@ -101,7 +101,7 @@ export function PairPhoneRow() {
   const view = useView("browsers")
   const [pairing, setPairing] = useState(false)
   if (away() || !view) return null
-  const dialog = pairing && <Pair asks={view.asks ?? []} onClose={() => setPairing(false)} />
+  const dialog = pairing && <Devices onClose={() => setPairing(false)} />
   if (view.list.some((browser) => browser.what === "mine")) return dialog || null
   return (
     <Card className="job-row your-mac" role="group" aria-labelledby="pair-phone">

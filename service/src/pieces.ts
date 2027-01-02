@@ -1,5 +1,5 @@
 import {
-  ALL_FORMATS, BufferTarget, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, FilePathSource, Input, Mp4OutputFormat, Output,
+  ALL_FORMATS, BufferTarget, EncodedAudioPacketSource, EncodedPacketSink, CustomSource, EncodedVideoPacketSource, FilePathSource, Input, Mp4OutputFormat, Output,
   type EncodedPacket,
 } from "mediabunny"
 
@@ -53,8 +53,8 @@ function alone(description: Uint8Array, data: Uint8Array): Uint8Array {
   return Buffer.concat(out)
 }
 
-export async function openPieces(file: string): Promise<Pieces> {
-  const input = new Input({ formats: ALL_FORMATS, source: new FilePathSource(file) })
+export async function openPieces(file: string | { size: number; read(from: number, to: number): Promise<Uint8Array> }): Promise<Pieces> {
+  const input = new Input({ formats: ALL_FORMATS, source: typeof file === "string" ? new FilePathSource(file) : new CustomSource({ getSize: () => file.size, read: (from, to) => file.read(from, to) }) })
   try {
     const video = (await input.getPrimaryVideoTrack())!, audio = await input.getPrimaryAudioTrack()
     const pictures = new EncodedPacketSink(video), sounds = audio && new EncodedPacketSink(audio)

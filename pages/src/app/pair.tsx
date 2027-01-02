@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { encode } from "uqr"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem } from "../look/button.tsx"
-import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
-import { Dialog } from "./dialog.tsx"
+import { Block, Line, Pill } from "../look/skeleton.tsx"
 
 export type Asking = { id: string; name: string; words: string[] }
 
@@ -92,62 +91,4 @@ export function CopyLink({ link, about }: { link: string; about?: string }) {
   )
 }
 
-const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`
-
-export function Pair({ asks, mac, onClose }: { asks: Asking[]; mac?: true; onClose: () => void }) {
-  const [code, setCode] = useState<{ code: string; until: number }>()
-  const [time, setTime] = useState(Date.now)
-  const [outcome, setOutcome] = useState<string>()
-  const { busy, why, run } = useAction()
-  const fresh = () =>
-    void run(async () => {
-      setOutcome(undefined)
-      setCode(await send("code", { what: "mine" }))
-      setTime(Date.now())
-    })
-  useEffect(fresh, [])
-  useEffect(() => {
-    const tick = setInterval(() => setTime(Date.now()), 1000)
-    return () => clearInterval(tick)
-  }, [])
-  const left = code ? Math.max(0, code.until - time) : 0
-  const ask = asks[0]
-  return (
-    <Dialog title={mac ? "Pair a Machine" : "Pair a Browser"} onClose={onClose}>
-      {outcome ? (
-        <p role="status">{outcome}</p>
-      ) : ask ? (
-        <Ask ask={ask} answered={(yes) => setOutcome(yes ? `${ask.name} is paired.` : "Nothing was let in.")} />
-      ) : code && left && mac ? (
-        <>
-          <CopyLink key={code.code} link={code.code} about="Copy this link. In Pact on the other Mac, open Settings, then Pairings, and paste it under “Machines”." />
-          <p className="note centre">Works once, for {clock(left)} more.</p>
-        </>
-      ) : code && left ? (
-        <>
-          <p>Point your phone’s camera at this code. It opens {new URL(code.code).host}.</p>
-          <Code text={code.code} />
-          <p className="note centre">Works once, for {clock(left)} more.</p>
-          <CopyLink key={code.code} link={code.code} about="Pairing a browser on a computer? Copy the link and open it there." />
-        </>
-      ) : code ? (
-        <p role="status">That code has run out.</p>
-      ) : (
-        !why && (
-          <Skeleton>
-            <CodeSkeleton words />
-          </Skeleton>
-        )
-      )}
-      <Problem why={why} />
-      <div className="buttons end">
-        {(outcome !== undefined || why || (code && !left && !ask)) && (
-          <Button busy={busy} onClick={fresh}>
-            Show a new code
-          </Button>
-        )}
-        <Button onClick={onClose}>{outcome === undefined ? "Cancel" : "Done"}</Button>
-      </div>
-    </Dialog>
-  )
-}
+export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`

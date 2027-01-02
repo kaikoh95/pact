@@ -6,10 +6,12 @@ import type { Recipe } from "../../engine/src/types.ts"
 import type { Commands, ForMac, Job, JobLine, Machine, MacCard, MacHas, MacLine, MacPact, On, OnOther, Question, Views as Seen } from "./contract.ts"
 import { farId, farOf } from "./mac-id.ts"
 import { Sorry, words } from "./line.ts"
+import { KEPT, LISTS, ONE } from "./all-kept.ts"
 import { parts } from "./newer.ts"
 
 export const MAIN = "main"
 const ALONE = "this"
+const LINGERS = 10_000, AGAIN = 2000
 export { farId, farOf }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -18,7 +20,7 @@ const newest = (a: JobLine, b: JobLine) => b.started - a.started
 
 // What isn't named here is never done for another Mac, and never shown to one.
 // update: the Mac that updates still looks for the release, checks its signer and writes the yes down itself.
-export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, close: true, carryOn: true, update: true, settings: true, login: true, tidy: true, mac: true }
+export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, close: true, carryOn: true, update: true, settings: true, login: true, tidy: true, mac: true, forget: true, joinFilm: true, saveProof: true, filePart: true, saveRecipe: true, changeRecipe: true, like: true, learn: true, changePromise: true, steerPromise: true, addPromise: true }
 
 // Of these only what a Mac's own card has is done for another Mac. Everything else in them stays with the Mac itself.
 const OF_A_CARD: Record<OnOther, (details: Record<string, unknown>) => boolean> = {
@@ -30,7 +32,7 @@ const OF_A_CARD: Record<OnOther, (details: Record<string, unknown>) => boolean> 
 export const mayPass = (what: unknown, details: unknown): what is keyof Commands =>
   typeof what === "string" && Object.hasOwn(PASSED, what) && isRecord(details) && (!Object.hasOwn(OF_A_CARD, what) || OF_A_CARD[what as OnOther](details))
 export const ofCard = (what: unknown): what is OnOther => typeof what === "string" && Object.hasOwn(OF_A_CARD, what)
-const RELAYED = /^(machine|job\/[^/@]+|history\/[1-9]\d{0,6}(\/[^/]*)?)$/
+const RELAYED = /^(machine|likes|learnings|recipes|promises(\/[1-9]\d{0,6})?|(job|like|recipe|promise)\/[^/@]+|draft\/[^/@]+\/(steps|exact)|history\/[1-9]\d{0,6}(\/[^/]*)?)$/
 export const relayed = (name: string): boolean => name.length <= 300 && RELAYED.test(name)
 
 export function lineOf(id: string, card: MacCard, o: { main?: boolean; here?: boolean; gone?: boolean; paired?: number } = {}): MacLine {
@@ -91,9 +93,16 @@ function farAsk(ask: Question, mac: Pick<MacLine, "id" | "name" | "reach">): Que
   const { spot: _, keep: __, ...rest } = ask
   return { ...rest, id: farId(mac.id, ask.id), job: farId(mac.id, ask.job), on: mark(mac) }
 }
-export function farJob(job: Job, mac: Pick<MacLine, "id" | "name" | "reach">): Job {
-  const { list: _, part: __, recipe: ___, offer: ____, again: _____, ...rest } = job
-  return { ...farLine(rest, mac), questions: job.questions.map(ask => farAsk(ask, mac)), recordings: [] }
+/** lend: an address here for a file that Mac has. */
+export type Lend = (mac: string, url: string) => string
+export function farJob(job: Job, mac: Pick<MacLine, "id" | "name" | "reach">, lend?: Lend): Job {
+  const { list: _, part: __, recipe, ...rest } = job
+  const lent = (url: string) => lend?.(mac.id, url)
+  const picture = job.picture && lent(job.picture)
+  return {
+    ...farLine(rest, mac), ...(picture && { picture }), ...(recipe && { recipe: farId(mac.id, recipe) }), questions: job.questions.map(ask => farAsk(ask, mac)),
+    recordings: job.recordings.flatMap(film => { const url = lent(film.url); return url ? [{ ...film, url }] : [] }),
+  }
 }
 
 export function mergeNow(own: Seen["now"], others: MacLine[]): Seen["allNow"] {
@@ -113,18 +122,19 @@ export function mergeHistory(own: History, others: { mac: MacLine; got: History 
   }
 }
 
+const NAMED: Partial<Record<keyof Commands, string[]>> = { like: ["id"], changeRecipe: ["id"], learn: ["remove"], changePromise: ["id"], steerPromise: ["id"], addPromise: ["id"], ask: ["after", "recipe"], promise: ["after", "recipe"] }
+
 /** The Mac that holds what a command is about, when that is another one, and the command as that Mac takes it. */
-export function farIn(details: unknown): { mac: string; details: Record<string, unknown> } | undefined {
+export function farIn(details: unknown, command?: string): { mac: string; details: Record<string, unknown> } | undefined {
   if (!isRecord(details)) return
-  for (const key of ["job", "question"]) {
-    const far = farOf(details[key])
-    if (far) return { mac: far.mac, details: { ...details, [key]: far.id } }
-  }
+  const keys = NAMED[command as keyof Commands] ?? ["job", "question"]
+  const mac = keys.map(key => farOf(details[key])?.mac).find(one => one !== undefined)
+  if (mac !== undefined) return { mac, details: { ...details, ...Object.fromEntries(keys.flatMap(key => { const far = farOf(details[key]); return far ? [[key, far.id]] : [] })) } }
 }
 
 /** What another Mac answered names its own job: here that job is called by that Mac and its id. */
 export const farGot = (got: unknown, mac: string): unknown =>
-  isRecord(got) ? { ...got, ...(typeof got.job === "string" && { job: farId(mac, got.job) }), ...(typeof got.promise === "string" && { promise: farId(mac, got.promise) }) } : got
+  isRecord(got) ? { ...got, ...(typeof got.job === "string" && { job: farId(mac, got.job) }), ...(typeof got.promise === "string" && { promise: farId(mac, got.promise) }), ...(typeof got.recipe === "string" && { recipe: farId(mac, got.recipe) }) } : got
 
 export type Needs = { recipe?: { id: string; name: string }; apps: string[]; sites: string[] }
 export const NOTHING: Needs = { apps: [], sites: [] }
@@ -180,6 +190,7 @@ export function openAllMacs(o: {
   run(what: string, details: Record<string, unknown>): Promise<unknown>
   toMain: { here(): boolean; ask<T>(what: string, details: unknown): Promise<T>; watch(name: string, heard: (value: unknown) => void): () => void }
   changed(name: string): void
+  lend?: Lend
 }) {
   const others = new Map<string, Other>()
   const waiting = new Map<number, { mac: string; done(got: unknown): void; fail(why: Error): void; off(): void }>()
@@ -210,7 +221,7 @@ export function openAllMacs(o: {
   const nameOf = (mac: string) => lines().find(one => one.id === mac)?.name ?? "that Mac"
 
   function stir() {
-    for (const name of ["myMacs", "allNow", "allHistory/", "job/", "at/", "macMachine/", "forMac"]) o.changed(name)
+    for (const name of ["myMacs", "allNow", "allHistory/", "job/", "at/", "macMachine/", "forMac", ...KEPT]) o.changed(name)
     for (const name of merged.keys()) follow(name)
   }
 
@@ -221,11 +232,14 @@ export function openAllMacs(o: {
       other.watch.set(name, (other.watch.get(name) ?? 0) + 1)
       o.changed("forMac")
       return () => {
-        const left = (other.watch.get(name) ?? 1) - 1
-        if (left) return void other.watch.set(name, left)
-        other.watch.delete(name)
-        other.shown.delete(name)
-        o.changed("forMac")
+        other.watch.set(name, Math.max(0, (other.watch.get(name) ?? 1) - 1))
+        // Not at once: looked at again before that Mac noticed, it would never be sent again.
+        o.later(LINGERS, () => {
+          if (other.watch.get(name) !== 0) return
+          other.watch.delete(name)
+          other.shown.delete(name)
+          o.changed("forMac")
+        })
       }
     }
     const key = `at/${mac}/${name}`
@@ -297,7 +311,11 @@ export function openAllMacs(o: {
       const now = JSON.stringify(value) ?? "null"
       if (pushed.get(name) === now) return
       pushed.set(name, now)
-      void o.toMain.ask("macTells", details).catch(() => { pushed.delete(name) })
+      void o.toMain.ask("macTells", details).catch(() => {
+        if (pushed.get(name) !== now) return
+        pushed.delete(name)
+        o.later(AGAIN, push)
+      })
     }
     const card = o.card()
     tell("", card, { card })
@@ -327,11 +345,28 @@ export function openAllMacs(o: {
         const mac = far && lines().find(one => one.id === far.mac)
         if (!far || !mac || mac.here) return null
         const got = farValue(far.mac, `job/${far.id}`) as Job | null | undefined
-        return got ? farJob(got, mac) : got === undefined && mac.reach !== "away" ? undefined : null
+        return got ? farJob(got, mac, o.lend) : got === undefined && mac.reach !== "away" ? undefined : null
       },
       liveJob(_: () => void, name: string): () => void {
         const far = farOf(name.slice("job/".length))
         return far ? watchFar(far.mac, `job/${far.id}`) : () => {}
+      },
+      /** What every Mac keeps of a kind, in one list. */
+      list(kind: string, name: string): unknown {
+        const own = o.own(name)
+        return LISTS[kind]!(own as never, elsewhere().flatMap(mac => { const got = farValue(mac.id, name); return got ? [{ mac, got }] : [] }) as never, name)
+      },
+      liveList: (_: () => void, name: string) => live(name, name),
+      one(kind: string, name: string): unknown {
+        const far = farOf(name.slice(kind.length)), mac = far && lines().find(one => one.id === far.mac)
+        if (!far) return o.own(name)
+        if (!mac || mac.here) return null
+        const got = farValue(far.mac, kind + far.id)
+        return got ? ONE[kind]!(got as never, mac) : got === undefined && mac.reach !== "away" ? undefined : null
+      },
+      liveOne(kind: string, name: string): () => void {
+        const far = farOf(name.slice(kind.length))
+        return far ? watchFar(far.mac, kind + far.id) : () => {}
       },
       at(name: string): unknown {
         const [, mac = "", ...rest] = name.split("/")

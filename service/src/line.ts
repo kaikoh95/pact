@@ -7,7 +7,7 @@ import type { Commands, Tell, Welcome } from "./contract.ts"
 import type { openFiles } from "./files.ts"
 import { ours, type Door } from "./keys.ts"
 import { COMMANDS, everything, type Reach } from "./reach.ts"
-import { SOUND } from "./sound.ts"
+import { alone, SOUND } from "./sound.ts"
 import type { Views } from "./views.ts"
 import type { Viewing } from "./viewing.ts"
 
@@ -190,7 +190,11 @@ export function openLine(o: {
         if (!wanted) return wire.close(1008)
         const { id, get, piece, size, part, stamp } = wanted
         const may = shown.has(get)
-        if (size === undefined) return wire.file?.(filePiece(id, may ? o.files?.piece(get, piece) : undefined))
+        if (size === undefined) {
+          const found = may ? o.files?.piece(get, piece) : undefined
+          if (!(found instanceof Promise)) return wire.file?.(filePiece(id, found))
+          return under(found.then(one => { if (!gone) wire.file?.(filePiece(id, one)) }))
+        }
         under((async () => {
           const found = may ? await o.files?.film(get, piece, { size, part, stamp }) : undefined
           if (!gone) wire.file?.(filePiece(id, found))
@@ -240,7 +244,7 @@ export function openLine(o: {
     ws.on("message", (data, binary) => {
       if (ws.readyState !== ws.OPEN) return
       // What is said about a picture is 4 bytes at most, so sound can't be taken for it.
-      if (binary) (data as Buffer).length > 4 && (data as Buffer)[0] === SOUND ? wire.onsound?.((data as Buffer).subarray(1)) : wire.onpicture?.(data as Buffer)
+      if (binary) (data as Buffer).length > 4 && (data as Buffer)[0] === SOUND ? wire.onsound?.(alone((data as Buffer).subarray(1))) : wire.onpicture?.(data as Buffer)
       else wire.onmessage(String(data))
     })
   }

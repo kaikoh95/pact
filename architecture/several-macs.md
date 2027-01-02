@@ -44,7 +44,12 @@ The main Mac keeps your limits, and the others copy them. There is one monthly t
 Now puts the jobs and questions of all your Macs in one list, newest job first and longest-waiting question first. A job on
 another Mac says which one. Answer it from anywhere, and the main Mac passes your answer to the Mac that has the job.
 
-History works the same way, and says when it can't reach a Mac.
+History, recipes, notes, learnings and promises work the same way (`service/src/all-kept.ts`). Everything about them can be
+done from any Mac or the portal: replay a job, save its video or its proof, forget it, use or rename a recipe, change a note
+or a promise. It is done on the Mac that has it.
+
+A video or a picture of another Mac is fetched a part at a time, when it is wanted, over the same lines
+(`service/src/far-files.ts`). Nothing of it is kept here unless you save it.
 
 ## Which Mac takes a new job
 
@@ -68,4 +73,6 @@ A locked Mac can still be picked. Its Pact asks you to unlock it, and never does
 
 ## What isn't shared
 
-Recipes and notes stay on the Mac that has them. A promise shows in Now on every Mac, but runs only on its own.
+Each thing shows on all your Macs but is kept, and used, only where it was made: a job uses the notes and learnings of the
+Mac it runs on, a recipe runs on the Mac that has it, and so does a promise. The live screen of a second Mac is reached from
+a browser paired with that Mac, and not from another Mac.

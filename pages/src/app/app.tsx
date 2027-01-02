@@ -19,7 +19,8 @@ import { Limits } from "./limits.tsx"
 import { Pairings } from "./mac.tsx"
 import { Now } from "./now.tsx"
 import { Page } from "./page.tsx"
-import { Passport, PASSPORT, PassportDialog } from "./passport.tsx"
+import { Devices } from "./devices.tsx"
+import { Passport, PASSPORT } from "./passport.tsx"
 import { Promises } from "./promises.tsx"
 import { Records } from "./records.tsx"
 import { Practice } from "./practice.tsx"
@@ -84,7 +85,7 @@ function Rail({ path }: { path: string }) {
   const now = useView("allNow")
   const unseen = unseenIn(useView("circles")).lines
   const news = useView("promises")?.news ?? 0
-  const [passport, setPassport] = useState(false)
+  const [devices, setDevices] = useState(false)
   const [openAt, setOpenAt] = useState<string>()
   const away = useScrolledDown()
   const narrow = useNarrow()
@@ -99,8 +100,8 @@ function Rail({ path }: { path: string }) {
         <Link to="/" className="brand">
           <Logo />
         </Link>
-        <button type="button" className="menu-button passport-door" aria-label="Passport" title="Passport" aria-haspopup="dialog" data-here={path === PASSPORT || undefined} onClick={() => (close(), setPassport(true))}>
-          <Icon name="id-card" size={19} />
+        <button type="button" className="menu-button passport-door" aria-label="Add a device" title="Add a device" aria-haspopup="dialog" data-here={path === PASSPORT || undefined} onClick={() => (close(), setDevices(true))}>
+          <Icon name="qr-code" size={19} />
         </button>
       </div>
       <nav aria-label="Pages">
@@ -137,7 +138,7 @@ function Rail({ path }: { path: string }) {
         )}
       </header>
       {narrow && open && <Drawer onClose={close}>{rail}</Drawer>}
-      {passport && <PassportDialog onClose={() => setPassport(false)} />}
+      {devices && <Devices onClose={() => setDevices(false)} />}
     </>
   )
 }

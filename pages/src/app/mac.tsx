@@ -324,7 +324,7 @@ function Machines() {
         <div className="row">
           <h2 id="machines">Machines</h2>
           <div className="buttons">
-            {macs?.role === "main" && <PairButton mac />}
+            {macs?.role === "main" && <PairButton label="Add a Mac" />}
           </div>
         </div>
         {(browsers?.asks ?? []).map((ask) => (

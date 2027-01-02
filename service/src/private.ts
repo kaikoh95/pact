@@ -32,7 +32,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   missing?: string
   opened?: Made[] // what it opened on the Mac and nothing has closed yet
   effort?: Effort
-  recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print }[]
+  recordings?: { file: string; started: number; from: number; seconds?: number; bytes?: number; ended?: Recording["ended"]; print?: Print; whole?: true; until?: number }[] // whole: the one video made of the recordings up to "until"
   recipe?: string
   stood?: Record<Id, Record<string, string>>
   privates?: { at: number; what: Private_ }[]

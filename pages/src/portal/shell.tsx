@@ -7,6 +7,7 @@ import { words as list } from "../../../sealed/src/words.ts"
 import { App } from "../app/app.tsx"
 import { tellTheirs, type Theirs } from "../app/circle-news.tsx"
 import { useTitle } from "../app/page.tsx"
+import { openPair, Scan } from "../app/devices.tsx"
 import { CopyLink } from "../app/pair.tsx"
 import { RELEASE, VersionLine } from "../app/version.tsx"
 import { useSlow, useView, noMac, useNoMac } from "../line.ts"
@@ -441,7 +442,12 @@ function SignIn({ why: first }: { why?: string }) {
   const { busy, why, run } = useAction()
   useEffect(() => void config().then((project) => (setAt(project?.name ?? ""), setCan(!!project))), [])
   if (can === undefined) return <Loading />
-  const pairing = <p>On your Mac, open Pact, go to Settings, then Pairings, then Browsers, and press “Pair a Browser”. Scan the code with this phone, or copy its link and open it here.</p>
+  const pairing = (
+    <div className="scan-alone">
+      <p>In Pact on your Mac, press “Add a device”. It shows a QR code.</p>
+      <Scan use={openPair} />
+    </div>
+  )
   if (!can) {
     return (
       <Alone title="No Mac is paired with this browser">

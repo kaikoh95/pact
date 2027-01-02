@@ -38,6 +38,12 @@ export function bundle(packets: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out
 }
 
+/** A bundle has no room for the one before. */
+export function alone(packet: Uint8Array): Uint8Array {
+  const read = readPacket(packet)
+  return read ? packet.subarray(0, HEAD + read.opus.length) : packet.subarray(0, 0)
+}
+
 export function unbundle(message: Uint8Array): Uint8Array[] {
   const packets: Uint8Array[] = []
   for (let at = 0; at < message.length;) {
@@ -61,7 +67,7 @@ export function soundWay(o: { send(message: Uint8Array): void; together: number 
       if (direct) return direct(packet)
       const read = readPacket(packet)
       if (!read) return
-      held.push(packet.subarray(0, HEAD + read.opus.length))
+      held.push(alone(packet))
       if (held.length >= o.together || !read.opus.length) flush()
     },
     over(next: ((packet: Uint8Array) => void) | undefined): void {

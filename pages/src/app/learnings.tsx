@@ -3,11 +3,13 @@ import { limits } from "../../../engine/src/limits.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
+import { Rows } from "../look/rows.tsx"
 import { day } from "../look/words.ts"
 import type { Learning, Like } from "../../../service/src/contract.ts"
 import { Dialog } from "./dialog.tsx"
 import { Markdown } from "./markdown.tsx"
 import { LinesSkeleton } from "./page.tsx"
+import { OnMac } from "./now.tsx"
 import { Link } from "./router.tsx"
 
 export const LEARNINGS = "/records/learnings"
@@ -29,26 +31,28 @@ function SwitchRow({ name, about, on, onChange }: { name: string; about: string;
 function Line({ line }: { line: Learning }) {
   const { why, run } = useAction()
   return (
-    <li>
+    <>
       <span>
         <span>{line.words}</span>
         <span className="note">{line.from}</span>
+        {line.on && <OnMac on={line.on} />}
       </span>
       <button type="button" className="link small" aria-label={`Remove “${line.words}”`} onClick={() => void run(() => send("learn", { remove: line.id }))}>
         Remove
       </button>
       <Problem why={why} />
-    </li>
+    </>
   )
 }
 
 function LikeRow({ like, onOpen }: { like: Like; onOpen: () => void }) {
   return (
-    <li>
+    <>
       <button type="button" className="like-row" onClick={onOpen}>
         <b>{like.title || like.words}</b>
         {like.title && like.words && <span className="note">{like.words}</span>}
         <span className="note">{[like.where && `For ${like.where}`, day(like.at)].filter(Boolean).join(" · ")}</span>
+        {like.on && <OnMac on={like.on} />}
       </button>
       {(like.noted || like.from) && (
         <span className="note">
@@ -63,7 +67,7 @@ function LikeRow({ like, onOpen }: { like: Like; onOpen: () => void }) {
           )}
         </span>
       )}
-    </li>
+    </>
   )
 }
 
@@ -135,14 +139,11 @@ function LikeWindow({ id, onClose }: { id: string | undefined; onClose: () => vo
   )
 }
 
-const FIRST = 3
-const MORE = 10
 const ROOM = 4096
 
 function Likes() {
   const likes = useView("likes")
   const [words, setWords] = useState("")
-  const [many, setMany] = useState(FIRST)
   const [open, setOpen] = useState<{ id: string | undefined }>()
   const file = useRef<HTMLInputElement>(null)
   const { busy, why, run } = useAction()
@@ -165,16 +166,11 @@ function Likes() {
           <LinesSkeleton rows={2} />
         </div>
       )}
-      {likes?.length === 0 && <p className="note">Nothing yet. What you like and how you want things done stays on your Mac, where you can change or forget it. Pact adds what it finds out about a site or app while it works for you.</p>}
-      <ul className="lines">
-        {likes?.slice(0, many).map((like) => (
-          <LikeRow key={like.id} like={like} onOpen={() => setOpen({ id: like.id })} />
-        ))}
-      </ul>
-      {likes && likes.length > many && (
-        <Button className="show-more" onClick={() => setMany(many + MORE)}>
-          Load more
-        </Button>
+      {likes?.length === 0 && <p className="note">Nothing yet. What you like and how you want things done stays on your Macs, where you can change or forget it. Pact adds what it finds out about a site or app while it works for you.</p>}
+      {!!likes?.length && (
+        <Rows box items={likes} total={likes.length} more={() => {}} label="What you told Pact" className="lines" tall={108}>
+          {(like) => <LikeRow like={like} onOpen={() => setOpen({ id: like.id })} />}
+        </Rows>
       )}
       <form className="inline" onSubmit={add}>
         <input className="field" aria-label="Something to remember" maxLength={500} placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
@@ -215,7 +211,7 @@ export function Learnings() {
         </div>
         <ul className="lines">
           {learnings && (
-            <SwitchRow name="Learn from my jobs" about="Pact notices what you usually ask and pick, to suggest it next time, and notes how sites and apps work. It stays on your Mac and goes only to your own AI." on={learnings.on} onChange={() => send("learn", { on: !learnings.on })} />
+            <SwitchRow name="Learn from my jobs" about="Pact notices what you usually ask and pick, to suggest it next time, and notes how sites and apps work. It stays on your Macs and goes only to your own AI." on={learnings.on} onChange={() => send("learn", { on: !learnings.on })} />
           )}
           {settings && <SwitchRow name="Offer to save recipes" about="After a job that went well, Pact offers to keep its steps" on={settings.offerRecipes} onChange={() => send("settings", { offerRecipes: !settings.offerRecipes })} />}
         </ul>
@@ -226,11 +222,11 @@ export function Learnings() {
         )}
         {learnings && !learnings.on && <p className="note">Learning is off. Nothing is noticed or noted, and nothing about your habits goes with a suggestion.</p>}
         {learnings?.on && lines.length === 0 && <p className="note">Nothing yet. As you run jobs, what you usually ask for shows here, and you can remove any of it.</p>}
-        <ul className="lines">
-          {lines.map((line) => (
-            <Line key={line.id} line={line} />
-          ))}
-        </ul>
+        {lines.length > 0 && (
+          <Rows box items={lines} total={lines.length} more={() => {}} label="What Pact noticed" className="lines" tall={64}>
+            {(line) => <Line line={line} />}
+          </Rows>
+        )}
       </section>
     </div>
   )

@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto"
 import { closeSync, createReadStream, openSync, readSync, statSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { extname, resolve } from "node:path"
-import { pipeline } from "node:stream"
+import { pipeline, Readable } from "node:stream"
 import { FILE_PIECE, FILM_PART, type FilmAsk, type Found } from "../../sealed/src/files.ts"
+import type { FarFile } from "./far-files.ts"
 import { openPieces, type Pieces } from "./pieces.ts"
 
 const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".json": "application/json", ".m4a": "audio/mp4" }
@@ -22,21 +23,26 @@ type Open = { stamp: string; film: Promise<Pieces>; small?: Promise<Pieces | und
 export function openFiles(): {
   address(path: string): string
   serve(request: IncomingMessage, response: ServerResponse): boolean
-  piece(address: string, n: number): Found | undefined
+  /** An address here for a file of another Mac of the person. */
+  lend(file: () => FarFile, key: string): string
+  piece(address: string, n: number): Found | Promise<Found | undefined> | undefined
+  /** The same for another Mac of the person, which also hears when the file is another one. */
+  part(address: string, n: number): (Found & { stamp: string }) | undefined
   film(address: string, piece: number, ask: FilmAsk): Promise<Found>
 } {
   const addresses = new Map<string, string>()
   const paths = new Map<string, string>()
   const films = new Map<string, Open>()
+  const far = new Map<string, () => FarFile>()
 
   function shut(one: Open) {
     for (const film of [one.film, one.small]) void film?.then(it => it?.close(), () => {})
   }
 
-  function opened(path: string, stamp: string): Open {
+  function opened(path: string, stamp: string, from: Parameters<typeof openPieces>[0] = path): Open {
     let one = films.get(path)
     if (one && one.stamp !== stamp) shut(one)
-    if (!one || one.stamp !== stamp) one = { stamp, film: openPieces(path), cuts: new Map() }
+    if (!one || one.stamp !== stamp) one = { stamp, film: openPieces(from), cuts: new Map() }
     films.delete(path)
     films.set(path, one)
     for (const [old, held] of films) {
@@ -54,8 +60,8 @@ export function openFiles(): {
     return
   }
 
-  async function whole(path: string, stamp: string, i: number, size: FilmAsk["size"]): Promise<{ type: string; bytes: Uint8Array }> {
-    const one = opened(path, stamp), film = await one.film
+  async function whole(path: string, stamp: string, i: number, size: FilmAsk["size"], from?: Parameters<typeof openPieces>[0]): Promise<{ type: string; bytes: Uint8Array }> {
+    const one = opened(path, stamp, from), film = await one.film
     if (size === "about") {
       return { type: "application/json", bytes: Buffer.from(JSON.stringify({ type: film.type, seconds: film.seconds, keys: film.keys, stamp })) }
     }
@@ -80,12 +86,14 @@ export function openFiles(): {
 
   return {
     async film(address, i, { size, part = 0, stamp }) {
-      const path = paths.get(address)
-      const now = path ? stampOf(path) : undefined
-      if (!path || !now || typeOf(path) !== "video/mp4") return no("gone")
+      const lent = far.get(address)?.()
+      const there = await lent?.about().catch(() => undefined)
+      const path = lent ? address : paths.get(address)
+      const now = lent ? there?.stamp : path ? stampOf(path) : undefined
+      if (!path || !now || (there?.type ?? typeOf(path)) !== "video/mp4") return no("gone")
       if (stamp !== undefined && stamp !== now) return no("changed")
       try {
-        const { type, bytes } = await whole(path, now, i, size)
+        const { type, bytes } = await whole(path, now, i, size, lent && { size: there!.size, read: lent.read })
         const from = part * FILM_PART
         return from < bytes.length ? { total: bytes.length, type, bytes: bytes.subarray(from, from + FILM_PART) } : no("broken")
       } catch (error) {
@@ -104,7 +112,19 @@ export function openFiles(): {
       }
       return address
     },
+    lend(file, key) {
+      const address = addresses.get(key) ?? `/file/${randomBytes(32).toString("base64url")}`
+      addresses.set(key, address)
+      far.set(address, file)
+      return address
+    },
+    part(address, n) {
+      const path = paths.get(address), found = path ? this.piece(address, n) as Found | undefined : undefined
+      return found && { ...found, stamp: stampOf(path!)! }
+    },
     piece(address, n) {
+      const lent = far.get(address)?.()
+      if (lent) return lent.about().then(async ({ size, type }) => ({ total: size, type, bytes: await lent.read(n * FILE_PIECE, (n + 1) * FILE_PIECE) })).catch(() => undefined)
       const path = paths.get(address)
       const stat = path ? statSync(path, { throwIfNoEntry: false }) : undefined
       const from = n * FILE_PIECE
@@ -118,25 +138,38 @@ export function openFiles(): {
       const address = (request.url ?? "").split("?")[0]!
       if (!address.startsWith("/file/")) return false
       if (request.method !== "GET" && request.method !== "HEAD") { response.writeHead(405, { allow: "GET, HEAD" }).end(); return true }
+      const lent = far.get(address)?.()
+      if (lent) {
+        void lent.about().then(({ size, type }) => give(request, response, size, type, (from, to) => Readable.from(readAhead(lent, from, to))), () => { response.writeHead(404).end() })
+        return true
+      }
       const path = paths.get(address)
       const stat = path ? statSync(path, { throwIfNoEntry: false }) : undefined
       if (!path || !stat?.isFile()) { response.writeHead(404).end(); return true }
-      const size = stat.size
-      const headers: Record<string, string | number> = { "content-type": typeOf(path), "accept-ranges": "bytes", "cache-control": "private, no-cache" }
-      let from = 0, to = size - 1, status = 200
-      const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "")
-      if (range && (range[1] || range[2])) {
-        from = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
-        to = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
-        if (from > to || from >= size) { response.writeHead(416, { "content-range": `bytes */${size}` }).end(); return true }
-        status = 206
-        headers["content-range"] = `bytes ${from}-${to}/${size}`
-      }
-      headers["content-length"] = size ? to - from + 1 : 0
-      response.writeHead(status, headers)
-      if (request.method === "HEAD" || !size) response.end()
-      else pipeline(createReadStream(path, { start: from, end: to }), response, () => {})
+      give(request, response, stat.size, typeOf(path), (start, end) => createReadStream(path, { start, end }))
       return true
     },
   }
+}
+
+const READ = 4 * FILE_PIECE
+async function* readAhead(file: FarFile, from: number, to: number) {
+  for (let at = from; at <= to; at += READ) yield await file.read(at, Math.min(at + READ, to + 1))
+}
+
+function give(request: IncomingMessage, response: ServerResponse, size: number, type: string, read: (from: number, to: number) => Readable): void {
+  const headers: Record<string, string | number> = { "content-type": type, "accept-ranges": "bytes", "cache-control": "private, no-cache" }
+  let from = 0, to = size - 1, status = 200
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "")
+  if (range && (range[1] || range[2])) {
+    from = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+    to = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+    if (from > to || from >= size) { response.writeHead(416, { "content-range": `bytes */${size}` }).end(); return }
+    status = 206
+    headers["content-range"] = `bytes ${from}-${to}/${size}`
+  }
+  headers["content-length"] = size ? to - from + 1 : 0
+  response.writeHead(status, headers)
+  if (request.method === "HEAD" || !size) response.end()
+  else pipeline(read(from, to), response, () => {})
 }

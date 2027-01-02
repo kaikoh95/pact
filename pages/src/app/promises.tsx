@@ -13,6 +13,7 @@ import { about, day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { byDay, short, type DayRow, type LookRow } from "./promise-days.ts"
+import { OnMac } from "./now.tsx"
 import { PromiseEyes } from "./room-eyes.tsx"
 import { Link } from "./router.tsx"
 
@@ -51,6 +52,7 @@ function OpenRow({ p, uses, currency }: { p: PromiseLine; uses?: string | undefi
         <b>{p.title}</b>
         <State p={p} />
       </span>
+      {p.on && <OnMac on={p.on} />}
       {uses !== undefined && (
         <span className="promise-of">
           <Icon name="layers" size={14} />
@@ -610,7 +612,7 @@ function PromisePage({ id }: { id: string }) {
                   </Fold>
                 </li>
               )}
-              {!over(p) && p.state !== "paused" && !p.does && <PromiseEyes id={p.id} />}
+              {!over(p) && p.state !== "paused" && !p.does && !p.on && <PromiseEyes id={p.id} />}
               <li>
                 <Link className="fold" to={`/job/${p.id}`}>
                   <b>Its job, with the signed record</b>

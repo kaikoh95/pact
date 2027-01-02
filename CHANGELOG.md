@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.43
+
+- Each job ends with one finished video: what you asked, typed or spoken, Pact reaching your Mac, its work on the screen with its trail, and the result. A call about the job is in it too. Replay, Save and the signed proof all use this one video. It shows its progress while it is made, and the separate recordings are deleted once it is ready. If it can't be made, the recordings are kept and signed as before.
+- Your paired Macs show what the portal shows. From one Mac's app you can open another Mac's jobs, play and save their videos, save their proof and forget them, and see its notes, learnings, recipes and promises, each marked with its Mac. A job left and opened again at once no longer stays empty.
+- "Add a device" in the sidebar has three tabs, the same in the app and the portal: a QR code to show, Scan to read one with the camera, and your passport.
+- A call goes on until you end it. After a job finishes you have a minute to say more before it ends by itself. You can also call from Ask Pact and from "Tell Pact more", and the call shows the screen while Pact works.
+- Hold to talk shows that it is listening, sends what you said when you let go, and comes back after the line was lost.
+- Notices fold into Pact's picture at the top, and can be dismissed.
+- Stop ends a job that is running. Clean up closes what a finished job left open. "Afterwards" is now Proof.
+- Long lists in Learnings scroll in their own box, so the field below stays where it is.
+
 ## 0.1.42
 
 - Practice is no longer in the sidebar, which lists only your own rooms. In Rooms it is below a line under them, marked Example.

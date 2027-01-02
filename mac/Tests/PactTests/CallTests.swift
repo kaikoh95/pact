@@ -6,12 +6,12 @@ import Testing
   static let ours = URL(string: "http://127.0.0.1:4180")!
 
   @Test func onlyPactsOwnWindowAtItsOwnAddressMayHear() {
-    #expect(Page.mayHear(.window, host: "127.0.0.1", port: 4180, mainFrame: true, microphone: true, ours: Self.ours))
-    #expect(!Page.mayHear(.window, host: "example.com", port: 4180, mainFrame: true, microphone: true, ours: Self.ours), "another address")
-    #expect(!Page.mayHear(.window, host: "127.0.0.1", port: 4181, mainFrame: true, microphone: true, ours: Self.ours), "another port")
-    #expect(!Page.mayHear(.window, host: "127.0.0.1", port: 4180, mainFrame: false, microphone: true, ours: Self.ours), "a frame inside a page")
-    #expect(!Page.mayHear(.window, host: "127.0.0.1", port: 4180, mainFrame: true, microphone: false, ours: Self.ours), "the camera")
-    #expect(!Page.mayHear(.stage, host: "127.0.0.1", port: 4180, mainFrame: true, microphone: true, ours: Self.ours), "the layer over other apps")
+    #expect(Page.mayUse(.window, host: "127.0.0.1", port: 4180, mainFrame: true, both: false, ours: Self.ours))
+    #expect(!Page.mayUse(.window, host: "example.com", port: 4180, mainFrame: true, both: false, ours: Self.ours), "another address")
+    #expect(!Page.mayUse(.window, host: "127.0.0.1", port: 4181, mainFrame: true, both: false, ours: Self.ours), "another port")
+    #expect(!Page.mayUse(.window, host: "127.0.0.1", port: 4180, mainFrame: false, both: false, ours: Self.ours), "a frame inside a page")
+    #expect(!Page.mayUse(.window, host: "127.0.0.1", port: 4180, mainFrame: true, both: true, ours: Self.ours), "the camera and the microphone together")
+    #expect(!Page.mayUse(.stage, host: "127.0.0.1", port: 4180, mainFrame: true, both: false, ours: Self.ours), "the layer over other apps")
   }
 
   @Test func theMenuBarSaysOnACallWithMuteAndEnd() {

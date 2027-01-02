@@ -1,5 +1,6 @@
 import { CallSound } from "./call.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type VideoHTMLAttributes } from "react"
+import { farOf } from "../../../service/src/mac-id.ts"
 import type { Job, Recording, Step } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { begun, plays, through, unkeep, useFile, wholeFile, type NoFilm } from "../wire.ts"
@@ -13,6 +14,7 @@ import { Scrubber } from "../look/scrubber.tsx"
 import { day, filmName, length, size } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
+import { Making } from "./making.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 
 type Timed = Step & { second: number }
@@ -198,6 +200,8 @@ function Player({ job }: { job: Job }) {
     for (const one of all) Object.assign(document.createElement("a"), { href: one.url, download: one.name }).click()
   }
   const films = job.recordings
+  // Pact, the steps and the call are in the picture and the sound already.
+  const drawn = films.length > 0 && films.every((film) => film.whole)
   const recorded = films.length > 0
   const last = films.at(-1)
   const smallBytes = films.every((film) => film.small) ? films.reduce((sum, film) => sum + film.small!, 0) : 0
@@ -273,8 +277,8 @@ function Player({ job }: { job: Job }) {
               onClick={toggle}
             />
           ))}
-          {me && <OnPicture kind={me.avatar} mood={step?.who === "you" ? "eyes shut" : "working"} spot={step?.who === "you" ? undefined : step?.spot} quiet={!playing} />}
-          {step && (
+          {me && !drawn && <OnPicture kind={me.avatar} mood={step?.who === "you" ? "eyes shut" : "working"} spot={step?.who === "you" ? undefined : step?.spot} quiet={!playing} />}
+          {step && !drawn && (
             <span className="caption gel" data-who={step.who}>
               {who(step)}: {step.words}
             </span>
@@ -330,12 +334,12 @@ function Player({ job }: { job: Job }) {
       <p className="hidden" role="status">
         {step ? `Step ${index + 1} of ${shown.length}: ${spoken}` : ""}
       </p>
-      {recorded ? <CallSound job={job} at={at} playing={playing} onGo={(second) => goTo(second, true)} /> : <CallSound job={job} />}
+      {drawn ? null : recorded ? <CallSound job={job} at={at} playing={playing} onGo={(second) => goTo(second, true)} /> : <CallSound job={job} />}
       {last && (
         <Card className="recording">
           <div>
             <p>
-              <b>Recording on this Mac, {size(films.reduce((sum, film) => sum + film.bytes, 0))}</b>
+              <b>Recording on {job.on?.name ?? "this Mac"}, {size(films.reduce((sum, film) => sum + film.bytes, 0))}</b>
             </p>
             <p className="note">
               {last.ended ? WHY_EARLY[last.ended] : "Only you can delete it"}
@@ -356,9 +360,18 @@ function Player({ job }: { job: Job }) {
                 )}
               </>
             ) : (
-              <Act look="go" icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
-                Show in folder
-              </Act>
+              <>
+                {(films.length > 1 || job.on) && (
+                  <Act look="go" icon="download" onPress={() => send("joinFilm", { job: job.id, keep: true })}>
+                    {films.length > 1 ? "Save as one video" : "Save to this Mac"}
+                  </Act>
+                )}
+                {!job.on && (
+                  <Act look={films.length > 1 ? "plain" : "go"} icon="folder" onPress={() => send("show", { job: job.id, what: "recording" })}>
+                    Show in folder
+                  </Act>
+                )}
+              </>
             )}
             {saved.map((one) => (
               <a key={one.url} className="link" href={one.url} download={one.name}>
@@ -380,7 +393,9 @@ function Player({ job }: { job: Job }) {
               busy={remove.busy}
               onClick={() =>
                 void remove.run(async () => {
-                  await send("tidy", { what: "recordings", ids: [job.id] })
+                  const far = farOf(job.id)
+                  if (far) await send("onOther", { mac: far.mac, do: "tidy", with: { what: "recordings", ids: [far.id] } })
+                  else await send("tidy", { what: "recordings", ids: [job.id] })
                   for (const small of [false, true]) job.recordings.forEach((_, i) => unkeep(partOf(small, i)))
                   setDeleted(true)
                   setAsking(false)
@@ -430,7 +445,7 @@ export function Replay({ id }: { id: string }) {
   return (
     <Page title={job.title || "Untitled"} sub={sub} back={{ to: `/records/history/${id}`, words: "History" }}>
       <div className="replay">
-        <Player job={job} />
+        {job.making ? <Making share={job.making.share} /> : <Player job={job} />}
       </div>
     </Page>
   )

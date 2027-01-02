@@ -20,6 +20,7 @@
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <!-- The pages come from the service on this Mac, over http. -->
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>NSCameraUsageDescription</key><string>Pact looks through the camera only while you scan a code.</string>
   <key>NSMicrophoneUsageDescription</key><string>Pact listens only when you speak to it.</string>
 </dict>
 </plist>

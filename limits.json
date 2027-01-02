@@ -23,6 +23,12 @@
     "lines": 500,
     "letters": 4000
   },
+  "call": {
+    "overSeconds": 60
+  },
+  "film": {
+    "quietSeconds": 60
+  },
   "sharedJob": {
     "devicesAdded": 20,
     "questionsOpen": 10,
@@ -72,6 +78,7 @@
     "unreadBytes": 33554432,
     "updateMegabytes": 500,
     "macAnswerSeconds": 30,
+    "farFiles": 20,
     "unlockSeconds": 10
   },
   "portal": {

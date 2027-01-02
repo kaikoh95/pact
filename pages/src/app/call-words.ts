@@ -1,9 +1,10 @@
+import { limits } from "../../../engine/src/limits.ts"
 import type { Call, CallFile, Caption, Voices } from "../../../service/src/contract.ts"
 
 type On = NonNullable<Call>
 
 export const STATE_WORDS: Record<On["state"] | "muted", string> = {
-  starting: "Starting", listening: "Listening", heard: "Heard you", thinking: "One moment", speaking: "Speaking", away: "Lost the line. Trying again", muted: "Muted",
+  starting: "Starting", listening: "Listening", heard: "Heard you", thinking: "One moment", speaking: "Speaking", away: "Reconnecting…", muted: "Muted",
 }
 export const stateWord = (call: Pick<On, "state" | "muted">) => (call.muted && call.state !== "away" ? STATE_WORDS.muted : STATE_WORDS[call.state])
 
@@ -12,6 +13,9 @@ export function clock(since: number, now: number): string {
   const hours = Math.floor(all / 3600), rest = `${two(Math.floor((all % 3600) / 60))}:${two(all % 60)}`
   return hours ? `${hours}:${rest}` : rest
 }
+
+/** A device whose clock is off never counts past the whole wait. */
+export const overWords = (ends: number, now: number): string => `Say more, or the call ends in ${Math.min(limits.call.overSeconds, Math.max(0, Math.ceil((ends - now) / 1000)))} s.`
 
 export function rings(state: On["state"], level: number, still: boolean): { count: 0 | 1 | 2; scale: number } {
   const count = state === "speaking" ? 2 : state === "listening" || state === "heard" ? 1 : 0

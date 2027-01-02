@@ -7,6 +7,7 @@ const troubles = {
 }
 
 const RATE = 48_000
+const LAST_WORD = 250 // ms
 const LASTS = 20_000 // microseconds of sound in a packet
 const opus = { codec: "opus", sampleRate: RATE, numberOfChannels: 1 }
 
@@ -16,6 +17,8 @@ export function openSound(o: {
   send(packet: Uint8Array): void
   loud(voice: number, level: number): void
   trouble?(words: string): void
+  /** Hold to talk: the microphone gives nothing until `talk(true)`. */
+  hold?: boolean
   taken?(on: boolean): void
 }) {
   let context: AudioContext | undefined
@@ -26,11 +29,13 @@ export function openSound(o: {
   let time = 0
   let before: Uint8Array | undefined
   let muted = false
+  let talks = !o.hold
   let stopped = false
+  let letsGo: ReturnType<typeof setTimeout> | undefined
   const voices = new Map<number, Voice>()
   const fresh = eachOnce()
 
-  const hears = () => microphone?.getAudioTracks().forEach(track => (track.enabled = !muted))
+  const hears = () => microphone?.getAudioTracks().forEach(track => (track.enabled = !muted && talks))
 
   async function listen(context: AudioContext) {
     try {
@@ -132,6 +137,14 @@ export function openSound(o: {
     mute(on: boolean): void {
       muted = on
       hears()
+    },
+
+    talk(on: boolean): void {
+      clearTimeout(letsGo)
+      talks = on || !o.hold || talks
+      hears()
+      // People let go while they finish their last word.
+      if (!on && o.hold) letsGo = setTimeout(() => { talks = false; hears() }, LAST_WORD)
     },
 
     stop(): void {

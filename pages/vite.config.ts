@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
     // Nothing goes inside the code as data: addresses, because the service's security rules don't allow them.
     build: {
       outDir: portal ? `${here}dist-portal` : "dist", emptyOutDir: true, assetsInlineLimit: 0,
-      rollupOptions: { input: portal ? [`${here}portal.html`] : [`${here}index.html`, `${here}stage.html`] },
+      rollupOptions: { input: portal ? [`${here}portal.html`] : [`${here}index.html`, `${here}stage.html`, `${here}film.html`] },
     },
   }
 })

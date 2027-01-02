@@ -13,8 +13,9 @@ export function useShown(from = "") {
 
 type Drawn = { from: number; to: number; columns: number; gap: number; measured: number }
 
-export function Rows<T extends { id: string }>({ items, total, more, label, className, tall, scroll, children }: { items: T[]; total: number; more: () => void; label: string; className: string; tall: number; scroll?: boolean; children: (item: T) => ReactNode }) {
+export function Rows<T extends { id: string }>({ items, total, more, label, className, tall, scroll, box, children }: { items: T[]; total: number; more: () => void; label: string; className: string; tall: number; scroll?: boolean; /** Scrolls in a window of its own, so that what stands below it stays where it is. */ box?: boolean; children: (item: T) => ReactNode }) {
   const list = useRef<HTMLUListElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const heights = useRef<number[]>([])
   const [drawn, setDrawn] = useState<Drawn>({ from: 0, to: LONG, columns: 1, gap: 0, measured: 0 })
   const [held, setHeld] = useState<number>()
@@ -43,7 +44,8 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
       }
     }
     const guess = usual(), all = Math.ceil(items.length / columns)
-    const top = -ul.getBoundingClientRect().top - innerHeight, bottom = top + 3 * innerHeight
+    const view = frame.current ? { top: frame.current.getBoundingClientRect().top, high: frame.current.clientHeight } : { top: 0, high: innerHeight }
+    const top = view.top - ul.getBoundingClientRect().top - view.high, bottom = top + 3 * view.high
     let from = 0, to = all, at = 0
     for (let line = 0; line < all; line++) {
       const end = at + high(line, guess)
@@ -62,13 +64,14 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
   })
   useEffect(() => {
     if (!long) return
-    let frame = 0
-    const moved = () => (frame ||= requestAnimationFrame(() => ((frame = 0), placing.current())))
-    addEventListener("scroll", moved, { passive: true })
+    let next = 0
+    const from = frame.current ?? window
+    const moved = () => (next ||= requestAnimationFrame(() => ((next = 0), placing.current())))
+    from.addEventListener("scroll", moved, { passive: true })
     addEventListener("resize", moved)
     return () => {
-      cancelAnimationFrame(frame)
-      removeEventListener("scroll", moved)
+      cancelAnimationFrame(next)
+      from.removeEventListener("scroll", moved)
       removeEventListener("resize", moved)
     }
   }, [long])
@@ -79,7 +82,7 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
   const rest = total - items.length
   useEffect(() => {
     if (!scroll || rest <= 0 || !end.current) return
-    const watch = new IntersectionObserver((entries) => entries.at(-1)!.isIntersecting && bring.current(), { rootMargin: "0px 0px 400px 0px" })
+    const watch = new IntersectionObserver((entries) => entries.at(-1)!.isIntersecting && bring.current(), { root: frame.current, rootMargin: "0px 0px 400px 0px" })
     watch.observe(end.current)
     return () => watch.disconnect()
   }, [scroll, rest])
@@ -115,7 +118,7 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
     room(next, lines)
   }
 
-  return (
+  const all = (
     <>
       <ul ref={list} className={className} aria-label={label} onFocus={focused} onBlur={left}>
         {rows}
@@ -131,4 +134,5 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
       </p>
     </>
   )
+  return box ? <div ref={frame} className="rows-box" role="region" aria-label={label} tabIndex={0}>{all}</div> : all
 }

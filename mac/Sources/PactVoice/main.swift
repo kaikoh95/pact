@@ -1,5 +1,6 @@
 // Reads frames from the service and writes frames back (see service/src/voice.ts). It opens no microphone and no
 // loudspeaker: sound comes and goes as packets and samples.
+import AppKit
 import AVFoundation
 import Voice
 
@@ -148,6 +149,26 @@ let reading = Thread {
   }
   feed.finish()
 }
+// Once, with what to make on its input, for a job's one video (service/src/filming.ts). No call is begun.
+if CommandLine.arguments.dropFirst().first == "film" {
+  let given = FileHandle.standardInput.readDataToEndOfFile()
+  func stop(_ error: any Error) -> Never {
+    FileHandle.standardError.write(Data("\(error)".utf8))
+    exit(1)
+  }
+  let app = NSApplication.shared
+  app.setActivationPolicy(.prohibited)
+  let busy = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "A job's video")
+  do {
+    let asked = try JSONDecoder().decode(Filming.self, from: given)
+    let plan = try JSONSerialization.data(withJSONObject: (JSONSerialization.jsonObject(with: given) as? [String: Any])?["plan"] ?? [:])
+    let filmer = Filmer(asked, plan: plan, told: { print($0); fflush(stdout) }, done: { if let error = $0 { stop(error) } else { exit(0) } })
+    Task { do { try await filmer.begin() } catch { stop(error) } }
+    app.run()
+    withExtendedLifetime((filmer, busy)) {}
+  } catch { stop(error) }
+}
+
 reading.start()
 
 Task {

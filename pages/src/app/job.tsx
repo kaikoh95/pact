@@ -6,11 +6,9 @@ import { GetHelp, YourList } from "./list.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
-import { Live } from "../live/live.tsx"
 import { send, useView } from "../line.ts"
 import { farOf } from "../../../service/src/mac-id.ts"
 import { away, direct } from "../wire.ts"
-import { Picture } from "./picture.tsx"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
@@ -24,57 +22,18 @@ import { FromRecipe } from "./from-recipe.tsx"
 import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
+import { Seen } from "./seen.tsx"
+import { CleanUp, StopButton, StopDialog } from "./clean-up.tsx"
 import { SaveProof } from "./proof.tsx"
+import { Making } from "./making.tsx"
 import { OfferLine, useOffers } from "./offer.tsx"
 import { OnMac } from "./now.tsx"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends, LetSomeoneIn } from "./friends.tsx"
 
-// A job that has the desktop can be watched before any still of it was kept.
-const pictured = (job: Job) => !job.on && !ended(job.state) && !!(job.picture || job.unlocking || job.desktop) && (job.control !== "you" || away())
-
-const TakeOver = ({ job }: { job: Job }) => (
-  <Act data-turn="take" next="[data-turn]" icon="hand" onPress={() => send("take", { job: job.id })}>
-    Take over
-  </Act>
-)
-
-const EndButton = ({ onEnd }: { onEnd: () => void }) => (
-  <Button look="danger" icon="square" onClick={onEnd}>
-    End
-  </Button>
-)
-
-function EndDialog({ job, onClose }: { job: Job; onClose: () => void }) {
-  const me = useView("me")
-  const { busy, why, run } = useAction()
-  const over = ended(job.state)
-  const pact = me?.pact ?? "Pact"
-  const end = () =>
-    void run(async () => {
-      await send(over ? "close" : "stop", { job: job.id })
-      onClose()
-    })
-  return (
-    <Dialog title={over ? "Close what this job opened?" : "End this job?"} onClose={onClose}>
-      <p>
-        {over ? `The windows and apps ${pact} opened for this job will close` : `${pact} stops working on it, and the windows and apps it opened for this job will close`}, with every tab in those windows. What you had open yourself stays open.
-      </p>
-      <p className="note">{over ? "The job and its result stay in History." : "What was already done isn’t undone. The job stays in History."}</p>
-      <Problem why={why} />
-      <div className="buttons end">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button look="danger" busy={busy} onClick={end}>
-          End
-        </Button>
-      </div>
-    </Dialog>
-  )
-}
-
-function Controls({ job, onEnd }: { job: Job; onEnd: () => void }) {
-  if (ended(job.state)) return <div className="buttons"><EndButton onEnd={onEnd} /></div>
+function Controls({ job, onStop }: { job: Job; onStop: () => void }) {
+  if (ended(job.state)) return <div className="buttons"><CleanUp job={job} /></div>
   // The window of a job on another Mac is on that Mac: here it can be carried on and stopped.
   if (job.on) {
     return (
@@ -84,11 +43,11 @@ function Controls({ job, onEnd }: { job: Job; onEnd: () => void }) {
             Carry on
           </Act>
         )}
-        <EndButton onEnd={onEnd} />
+        <StopButton onStop={onStop} />
       </div>
     )
   }
-  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} onEnd={onEnd} /></div>
+  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} onStop={onStop} /></div>
   return (
     <div className="buttons">
       {job.carry && (
@@ -100,14 +59,14 @@ function Controls({ job, onEnd }: { job: Job; onEnd: () => void }) {
         <Act onPress={() => send("look", {})}>Look again</Act>
       )}
       <LetSomeoneIn job={job.id} />
-      <StopJob job={job} onEnd={onEnd} />
+      <StopJob job={job} onStop={onStop} />
     </div>
   )
 }
 
-function StopJob({ job, onEnd }: { job: Job; onEnd: () => void }) {
+function StopJob({ job, onStop }: { job: Job; onStop: () => void }) {
   const part = usePart(job.part)
-  if (!part.list) return <EndButton onEnd={onEnd} />
+  if (!part.list) return <StopButton onStop={onStop} />
   return (
     <Act look="danger" icon="square" onPress={() => send("help", { room: job.part!.room!, list: part.list!.id, yes: false })}>
       Stop helping
@@ -138,6 +97,28 @@ export function Plan({ plan, goal }: { plan: PlanStep[]; goal?: string }) {
           </li>
         ))}
       </ol>
+    </section>
+  )
+}
+
+function Earlier({ using, over }: { using: NonNullable<Job["using"]>; over: boolean }) {
+  const me = useView("me")
+  return (
+    <section className="panel gel" aria-labelledby="earlier">
+      <h2 id="earlier">From earlier jobs</h2>
+      <p className="note">
+        {me?.pact ?? "Pact"} {over ? "had" : "has"} {using.length === 1 ? "this" : "these"} to help with this job.
+      </p>
+      <ul className="earlier">
+        {using.map((one) => (
+          <li key={one.id}>
+            <Link to={one.kind === "recipe" ? `/records/recipes/${one.id}` : "/records/learnings"}>
+              <span>{one.title}</span>
+              <Icon name="chevron-right" size={16} />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -175,7 +156,7 @@ function Said({ job }: { job: Job }) {
       <Button submit look="go" className="round" busy={busy} aria-label="Send">
         <Icon name="arrow-up" />
       </Button>
-      {open && !job.on && <CallButton job={job.id} />}
+      {!job.on && <CallButton job={job.id} />}
     </form>
   )
   return (
@@ -215,12 +196,6 @@ function Said({ job }: { job: Job }) {
       <CallSound job={job} />
     </section>
   )
-}
-
-function Seen({ job }: { job: Job }) {
-  if (job.on) return ended(job.state) ? null : <p className="note">The picture of this job shows on {job.on.name}.</p>
-  if (!pictured(job)) return null
-  return <Live key={String(job.desktop)} job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} turn={job.control !== "you" && <TakeOver job={job} />} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} />
 }
 
 function Holds({ draft }: { draft: Draft | null | undefined }) {
@@ -312,8 +287,9 @@ function Kept({ job }: { job: Job }) {
   const last = job.recordings.at(-1)
   return (
     <section className="panel gel" aria-labelledby="kept">
-      <h2 id="kept">Afterwards</h2>
-      <div className="buttons">
+      <h2 id="kept">Proof</h2>
+      {job.making && <Making share={job.making.share} />}
+      {!job.making && <div className="buttons">
         {(last || job.steps.length > 0) && (
           <Link className="btn plain" to={`/job/${job.id}/replay`}>
             <Icon name="play" size={18} />
@@ -321,10 +297,10 @@ function Kept({ job }: { job: Job }) {
           </Link>
         )}
         <SaveProof job={job.id} />
-      </div>
-      {last && (
+      </div>}
+      {last && !job.making && (
         <p className="note">
-          Recording on this Mac, {size(job.recordings.reduce((sum, film) => sum + film.bytes, 0))}
+          Recording on {job.on?.name ?? "this Mac"}, {size(job.recordings.reduce((sum, film) => sum + film.bytes, 0))}
           {last.ended && `. ${STOPPED_EARLY[last.ended]}`}
         </p>
       )}
@@ -342,7 +318,7 @@ function Body({ job }: { job: Job }) {
   const me = useView("me")
   const settings = useView("settings")
   const [saving, setSaving] = useState(false)
-  const [ending, setEnding] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const over = ended(job.state)
   const onCall = useCallHere(`/job/${job.id}`)
   const line = useCounted(lineOf(job), job.resumes)
@@ -357,7 +333,7 @@ function Body({ job }: { job: Job }) {
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
-    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={(!over || job.closes) && <Controls job={job} onEnd={() => setEnding(true)} />}>
+    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={(!over || job.closes) && <Controls job={job} onStop={() => setStopping(true)} />}>
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
@@ -404,23 +380,10 @@ function Body({ job }: { job: Job }) {
         </div>
         <div className="job-side">
           <Plan plan={job.plan} goal={job.goal} />
-          {!!job.using?.length && (
-            <p className="note using">
-              Using:{" "}
-              {job.using.map((one, i) => (
-                <span key={one.id}>
-                  {i > 0 && ", "}
-                  <Link className="link" to={one.kind === "recipe" ? `/records/recipes/${one.id}` : "/records/learnings"}>
-                    {one.title}
-                  </Link>
-                </span>
-              ))}
-            </p>
-          )}
+          {!!job.using?.length && <Earlier using={job.using} over={over} />}
           {!over && !job.list && !job.part && !job.on && <GetHelp job={job.id} />}
-          {over && !job.on && <Kept job={job} />}
-          {over && job.on && <p className="note">Its recording and its proof are kept on {job.on.name}.</p>}
-          {over && !job.recipe && !offered && !job.on && (
+          {over && <Kept job={job} />}
+          {over && !job.recipe && !offered && (
             <Button icon="layers" onClick={() => setSaving(true)} hidden={job.state !== "done"}>
               Save as a recipe
             </Button>
@@ -440,7 +403,7 @@ function Body({ job }: { job: Job }) {
         </div>
       </div>
       {saving && <SaveRecipe job={job} onClose={() => setSaving(false)} />}
-      {ending && (!over || job.closes) && <EndDialog job={job} onClose={() => setEnding(false)} />}
+      {stopping && !over && <StopDialog job={job} onClose={() => setStopping(false)} />}
     </Page>
   )
 }

@@ -83,11 +83,12 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { crashed() }
 
   func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
-    Self.mayHear(kind, host: origin.host, port: origin.port, mainFrame: frame.isMainFrame, microphone: type == .microphone, ours: address) ? .grant : .deny
+    Self.mayUse(kind, host: origin.host, port: origin.port, mainFrame: frame.isMainFrame, both: type == .cameraAndMicrophone, ours: address) ? .grant : .deny
   }
 
-  nonisolated static func mayHear(_ kind: PageKind, host: String, port: Int, mainFrame: Bool, microphone: Bool, ours: URL) -> Bool {
-    kind == .window && mainFrame && microphone && host == ours.host() && port == ours.port
+  /// The microphone for a call, or the camera to scan a code. Nothing of Pact asks for both at once.
+  nonisolated static func mayUse(_ kind: PageKind, host: String, port: Int, mainFrame: Bool, both: Bool, ours: URL) -> Bool {
+    kind == .window && mainFrame && !both && host == ours.host() && port == ours.port
   }
 
   func crashed(at now: ContinuousClock.Instant = .now) {

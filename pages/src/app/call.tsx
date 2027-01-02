@@ -30,7 +30,7 @@ export function Clock({ since }: { since: number }) {
 export const callHere = (path: string, call: Pick<NonNullable<Call>, "job" | "room">) =>
   path === "/" || (call.job !== undefined && path === `/job/${call.job}`) || (call.room !== undefined && path === `/room/${call.room}`)
 
-export function CallButton({ job, room, words }: { job?: string; room?: string; words?: string }) {
+export function CallButton({ job, room, words, onStarted }: { job?: string; room?: string; words?: string; onStarted?: () => void }) {
   const voices = useView("voices")
   const call = useView("call")
   const { failed, starting } = useCalling()
@@ -52,6 +52,7 @@ export function CallButton({ job, room, words }: { job?: string; room?: string; 
       setAsking(false)
       const known = voices?.hears.some((one) => one.language === language && one.state === "ready")
       await startCall({ ...(job !== undefined && { job }), ...(room !== undefined && { room }), ...(voices?.hold && { hold: true }), ...(known && { language }) })
+      onStarted?.()
     })
   return (
     <>
@@ -121,7 +122,7 @@ export function useCallNews(path: string, open: (path: string) => void): Told | 
       </>
     ),
     open: () => open("/"),
-    act: calling.here ? { words: "Hang up", ends: true, press: endCall } : { words: "Go on here", press: () => startCall({}, true) },
+    act: calling.here ? { words: "Hang up", ends: true, press: endCall } : { words: "Go on here", press: () => startCall({ hold: call.hold }, true) },
   }
 }
 

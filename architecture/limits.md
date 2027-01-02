@@ -34,6 +34,8 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `room.leftDays` | 30 | Days a room's last words are kept for a Mac that doesn't come. |
 | `chat.lines` | 500 | Lines of a room's chat that a Mac keeps. |
 | `chat.letters` | 4000 | Letters of one line: in a room's chat, in a shared job and on a call. |
+| `call.overSeconds` | 60 | Seconds a call waits for more words after its job is over, before it ends. |
+| `film.quietSeconds` | 60 | Seconds the making of a job's video may show no progress before Pact gives it up and keeps the recording as it is. |
 | `sharedJob.devicesAdded` | 20 | Devices one person adds to a shared job in all, gone ones too. |
 | `sharedJob.questionsOpen` | 10 | Questions of one person open at once. |
 | `sharedJob.questionsPerKey` | 100 | Questions of one person with one Pact key. |
@@ -72,6 +74,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `app.unreadBytes` | 33554432 | Bytes waiting for a window that isn't reading, after which it starts again. |
 | `app.updateMegabytes` | 500 | Megabytes of a newer Pact that a Mac downloads to update itself. A release larger than this is not taken. |
 | `app.macAnswerSeconds` | 30 | Seconds one Mac waits for another Mac of the same person to answer something passed on to it. |
+| `app.farFiles` | 20 | Files of your other Macs, such as a job's video, that are held here for a moment so they needn't be fetched twice. |
 | `app.unlockSeconds` | 10 | Seconds a Mac has to unlock after its person gave the password from their phone, before Pact says that it is still locked. |
 | `portal.browsers` | 100 | Browsers paired with one Mac. |
 | `portal.visitors` | 8 | Browsers of one account that are let in for it at once. |

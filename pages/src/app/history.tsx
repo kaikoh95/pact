@@ -10,11 +10,13 @@ import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
 import { OnMac } from "./now.tsx"
+import { CleanUp } from "./clean-up.tsx"
 import { Dialog } from "./dialog.tsx"
 import { ForgetDialog, ForgetJob, leftWords, type Forgotten, type Left } from "./forget.tsx"
 import { FromRecipe } from "./from-recipe.tsx"
 import { Page } from "./page.tsx"
 import { SaveProof } from "./proof.tsx"
+import { Making } from "./making.tsx"
 import { fromWords, HOW, UNFINISHED } from "./recipe-words.ts"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
@@ -60,20 +62,18 @@ function Picked({ id, alone }: { id: string; alone: boolean }) {
           </Link>
           {job.from && <FromRecipe from={job.from} />}
           <WhyList job={job} />
-          {job.on ? (
-            <p className="note">Its recording and its proof are kept on {job.on.name}.</p>
+          {job.making ? (
+            <Making share={job.making.share} />
           ) : (
-            <>
-              <div className="buttons">
-                <Link className="btn plain" to={`/job/${job.id}/replay`}>
-                  <Icon name="play" size={18} />
-                  Replay
-                </Link>
-                <SaveProof job={job.id} look="go" />
-              </div>
-              <ForgetJob job={job} onDone={() => go(HISTORY)} />
-            </>
+            <div className="buttons">
+              <Link className="btn plain" to={`/job/${job.id}/replay`}>
+                <Icon name="play" size={18} />
+                Replay
+              </Link>
+              <SaveProof job={job.id} look="go" />
+            </div>
           )}
+          <ForgetJob job={job} onDone={() => go(HISTORY)} />
         </>
       )}
     </section>
@@ -181,8 +181,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
   const [making, setMaking] = useState<Forgotten[]>()
   const [left, setLeft] = useState<string>()
   const select = useRef<HTMLButtonElement>(null)
-  // A job on another Mac is forgotten, or made a recipe of, on that Mac.
-  const jobs = (history?.jobs ?? []).filter((job) => !job.on)
+  const jobs = history?.jobs ?? []
   const all = jobs.length > 0 && jobs.every((job) => selected.has(job.id))
   const none = new Map<string, string>()
   const leave = () => {
@@ -304,13 +303,16 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
                   )
                   return selecting ? (
                     <label className="card history-row tick">
-                      <input type="checkbox" disabled={!!job.on} checked={selected.has(job.id)} onChange={(event) => tick(job, event.target.checked)} />
+                      <input type="checkbox" checked={selected.has(job.id)} onChange={(event) => tick(job, event.target.checked)} />
                       {words}
                     </label>
                   ) : (
-                    <Link className="card history-row" to={`${HISTORY}/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
-                      {words}
-                    </Link>
+                    <div className="history-with">
+                      <Link className="card history-row" to={`${HISTORY}/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
+                        {words}
+                      </Link>
+                      <CleanUp job={job} />
+                    </div>
                   )
                 }}
               </Rows>

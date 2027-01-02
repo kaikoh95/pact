@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { farGot, farId, farIn, farJob, farOf, forMacOf, hasOf, lineOf, MAIN, mergeHistory, mergeNow, needsOf, openAllMacs, pickMac, readCard, relayed, seenFrom, type Needs } from "../src/all-macs.ts"
+import { LISTS } from "../src/all-kept.ts"
 import type { Job, JobLine, MacCard, MacLine, Question } from "../src/contract.ts"
 import { reachOf } from "../src/reach.ts"
 
@@ -86,10 +87,10 @@ test("History over all the Macs says which Mac's jobs are missing", () => {
   assert.equal(mergeHistory(own, [{ mac: mini, got: { jobs: [], total: 0 } }], 3).away, undefined)
 })
 
-test("a job of another Mac is shown without what only its own Mac can serve", () => {
+test("a job of another Mac is shown with its recording and picture, at addresses of this Mac", () => {
   const whole = { ...job("j", 1, { picture: "/file/p" }), wish: "w", ai: "", control: "pact", plan: [], steps: [], chat: [], questions: [ask("q", "j", 2)], recordings: [{ url: "/file/r", from: 0, started: 1, seconds: 2, bytes: 3, file: "f" }], why: [], labels: { allowed: "enforced", happened: "claimed" }, proof: { entries: 1, ok: true }, recipe: "r", again: "Try again" } as Job
-  const far = farJob(whole, mac("mini", { name: "Mac mini" }))
-  assert.deepEqual([far.id, far.picture, far.recordings, far.recipe, far.again, far.on], ["mini@j", undefined, [], undefined, undefined, { mac: "mini", name: "Mac mini" }])
+  const far = farJob(whole, mac("mini", { name: "Mac mini" }), (id, url) => `/here/${id}${url}`)
+  assert.deepEqual([far.id, far.picture, far.recordings.map(film => [film.url, film.seconds]), far.recipe, far.again, far.on], ["mini@j", "/here/mini/file/p", [["/here/mini/file/r", 2]], "mini@r", "Try again", { mac: "mini", name: "Mac mini" }])
   assert.deepEqual(far.questions.map(one => [one.id, one.job]), [["mini@q", "mini@j"]])
 })
 
@@ -101,16 +102,19 @@ test("a command about a job of another Mac goes to that Mac, with the id it has 
     [{ words: "mini@j1" }, undefined],
     ["mini@j1", undefined],
   ]
+  assert.deepEqual(farIn({ id: "mini@l1", words: null }, "like"), { mac: "mini", details: { id: "l1", words: null } })
+  assert.deepEqual(farIn({ words: "Gym", recipe: "mini@r1" }, "ask"), { mac: "mini", details: { words: "Gym", recipe: "r1" } })
+  assert.equal(farIn({ id: "me@example.com" }, "invite"), undefined, "an address is no Mac")
   for (const [details, want] of rows) assert.deepEqual(farIn(details), want, JSON.stringify(details))
   assert.deepEqual(farGot({ job: "j9" }, "mini"), { job: "mini@j9" })
   assert.deepEqual(farGot({ promise: "p9", sentence: "s", first: 1 }, "mini"), { promise: "mini@p9", sentence: "s", first: 1 })
   assert.equal(farGot(null, "mini"), null)
 })
 
-test("only a job and History are shown to another Mac", () => {
+test("another Mac is shown the jobs and what is kept, and nothing else", () => {
   const rows: [string, boolean][] = [
     ["job/j1", true], ["history/20", true], ["history/20/gym", true], ["history/0", false], ["job/mini@j1", false], ["job/a/b", false],
-    ["machine", true], ["machine/x", false], ["now", false], ["limits", false], ["browsers", false], ["recipe/r1", false], ["circles", false], ["chat/c", false], ["second", false],
+    ["machine", true], ["machine/x", false], ["now", false], ["limits", false], ["browsers", false], ["recipe/r1", true], ["recipes", true], ["likes", true], ["like/l1", true], ["like/mini@l1", false], ["learnings", true], ["promises", true], ["promises/20", true], ["promise/p1", true], ["draft/j1/exact", true], ["settings", false], ["me", false], ["circles", false], ["chat/c", false], ["second", false],
   ]
   for (const [name, want] of rows) assert.equal(relayed(name), want, name)
 })
@@ -296,4 +300,29 @@ test("an update is passed to the Mac it is for, by another Mac of the person onl
   await assert.rejects(book.pass("mini", "update", { to: "0.1.16" }), /Pact can't reach that Mac right now/, "a Mac that was removed or marked lost is asked nothing")
   assert.equal(ran.length, 3)
   state.line = false
+})
+
+test("left and opened again at once, a job of another Mac is still shown", async () => {
+  const { book, mini, settle } = twoMacs()
+  book.present([{ id: "mini", name: "Mac mini", here: true }])
+  mini.lineBack()
+  const first = book.views.liveJob(() => {}, "job/mini@m1")
+  await settle()
+  assert.equal(book.views.job("job/mini@m1")?.title, "on the Mac mini")
+  first()
+  const again = book.views.liveJob(() => {}, "job/mini@m1")
+  await settle()
+  assert.equal(book.views.job("job/mini@m1")?.title, "on the Mac mini")
+  again()
+})
+
+test("what every Mac keeps is one list, and each thing is called by its Mac", () => {
+  const mini = mac("mini", { name: "Mac mini" }), on = { mac: "mini", name: "Mac mini" }
+  const list = (kind: string, own: unknown, got: unknown, name = kind) => LISTS[kind]!(own as never, [{ mac: mini, got }] as never, name)
+  assert.deepEqual(list("likes", [{ id: "a", words: "x", at: 1 }], [{ id: "b", words: "y", at: 2, job: "j" }]), [{ id: "mini@b", words: "y", at: 2, job: "mini@j", on }, { id: "a", words: "x", at: 1 }])
+  assert.deepEqual(list("learnings", { on: false, lines: [] }, { on: true, lines: [{ id: "h", words: "w", from: "f" }] }), { on: true, lines: [{ id: "mini@h", words: "w", from: "f", on }] })
+  const line = (id: string, at: number) => ({ id, next: { at, why: "" }, room: "r" })
+  assert.deepEqual(list("promises", { open: [line("p", 9)], done: 1, news: 0 }, { open: [line("q", 3)], done: 2, news: 1 }), { open: [{ id: "mini@q", next: { at: 3, why: "" }, on }, line("p", 9)], done: 3, news: 1 })
+  const over = (id: string, at: number) => ({ id, ended: { at, why: "" } })
+  assert.deepEqual(list("promises/", { list: [over("p", 1)], total: 1 }, { list: [over("q", 2), over("s", 0)], total: 2 }, "promises/2"), { list: [{ ...over("q", 2), id: "mini@q", on }, over("p", 1)], total: 3 })
 })

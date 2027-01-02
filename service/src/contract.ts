@@ -31,6 +31,7 @@ export type JobLine = {
   from?: { name: string; how: RunHow; recipe?: string }
   promise?: { what: string; asleep?: true; next?: number; paused?: true; does?: true; last?: number }
   on?: On
+  closes?: true // something it opened is still open
 }
 
 /** On another Mac of the person. The id of such a job or question is that Mac's id here, "@", and its id there. away: as it was last known. */
@@ -110,6 +111,7 @@ export type Recording = {
   small?: number // the bytes of its smaller copy
   file: string
   ended?: "disk" | "sleep" | "turned off" | "cut"
+  whole?: true // the job's one video, with its call, Pact and the steps in the picture
 }
 
 export type Job = JobLine & {
@@ -119,7 +121,6 @@ export type Job = JobLine & {
   resumes?: number // ms since 1970 when Pact carries on by itself, while it counts down to that
   unlocking?: true
   desktop?: true // it has the Mac's desktop
-  closes?: true // something it opened is still open
   queued?: true // another job has the Mac's desktop, and this one waits its turn
   plan: PlanStep[]
   goal?: string
@@ -128,6 +129,7 @@ export type Job = JobLine & {
   chat: Message[]
   questions: Question[]
   result?: string
+  making?: { share?: number } // its one video is being made, or waits for the call to end
   list?: WorkList
   part?: { for: string; room?: string; sent?: string }
   recordings: Recording[]
@@ -189,7 +191,7 @@ export type TaskPart = "when" | "often" | "how" | "budget"
 export type TaskOption = { say: string; by?: number; first?: number; every?: Every; cents?: number }
 export type TaskAsk = { part: TaskPart; label: string; options: [TaskOption, TaskOption, TaskOption]; filled?: true }
 export type TaskPick = { part: TaskPart; label: string; shown: string[]; took?: string; skipped?: true }
-export type Learning = { id: string; words: string; from: string }
+export type Learning = { id: string; words: string; from: string; on?: On }
 
 export type Settings = {
   theme: "light" | "dark" | "system"
@@ -209,6 +211,7 @@ export type Call = {
   muted: boolean; hold: boolean; talking: boolean
   captions: Caption[]
   recording: boolean
+  ends?: number // ms since 1970 when it ends by itself, as its job is over and nobody has said more
   note?: string
   word?: { question: string; word: string }
   heard?: { question: string; until: number }
@@ -224,9 +227,9 @@ export type Voices = {
 export type CallFile = { url: string; started: number; seconds: number; bytes: number; file: string; films: { from: number; started: number; seconds: number }[] }
 
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
-export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind; runs: RecipeRuns; unfinished?: true }
+export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind; runs: RecipeRuns; unfinished?: true; on?: On }
 /** In the list, `title` is what the row is called and `words` one line under it. Read by its id, an entry has its words whole and a title only if it was given one. */
-export type Like = { id: string; words: string; at: number; from?: string; circle?: string; title?: string; where?: string; noted?: true; job?: string; long?: true }
+export type Like = { id: string; words: string; at: number; from?: string; circle?: string; title?: string; where?: string; noted?: true; job?: string; long?: true; on?: On }
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
 
 export type Stage = {
@@ -314,7 +317,7 @@ export type PromiseLine = {
   last?: PromiseLook; next?: { at: number; why: string; clock?: string } // clock: the time of day it is on the Mac
   used?: number; looks: number; missed: number // used: absent until an AI has said how much
   news?: { at: number; words: string }; ended?: { at: number; why: string }; room?: string
-  does?: true; from?: string
+  does?: true; from?: string; on?: On
 }
 export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" | "tip" }
 export type PromiseSighting = { at: number; found: string; where?: string; price?: Money; job: string; title: string; told?: true }
@@ -416,7 +419,8 @@ export type Commands = {
   stop: [{ job: string; leave?: true }, void] // leave: what it opened stays open
   close: [{ job: string }, void]
   closing: [{ ask: "quit" } | { yes: boolean }, { why: "update" | "quit" } | void]
-  call: [{ job?: string; hold?: boolean; room?: string; language?: string }, { call: string }]
+  /** `again` is the call a page was on when its line went: it goes on with that one, and starts no other. */
+  call: [{ job?: string; hold?: boolean; room?: string; language?: string; again?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void]
   hangUp: [Record<string, never>, void]
   voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void]
@@ -441,10 +445,10 @@ export type Commands = {
   changeRecipe: [{ id: string; name?: string; about?: string; remove?: true }, void]
   tidy: [{ what: Machine["kept"][number]["what"]; ids: string[] }, { bytes: number }]
   forget: [{ job: string; record?: boolean }, void]
-  saveProof: [{ job: string } | { room: string } | { room: string; list: string; results?: true }, { file: string }]
+  saveProof: [{ job: string; give?: true } | { room: string } | { room: string; list: string; results?: true }, { file: string; url?: string }] // give: for another Mac of the person, which fetches it and saves it there
   saveCopy: [{ into?: string }, { file: string }]
   show: [{ job: string; what: "recording" }, void]
-  joinFilm: [{ job: string; small?: true }, { url?: string; bytes?: number; stamp?: string }] // url: one file of all the job's recordings. None: they can't go into one as they are
+  joinFilm: [{ job: string; small?: true; keep?: true }, { url?: string; bytes?: number; stamp?: string }] // keep: a copy of it goes beside them, and is shown in Finder. url: one file of all the job's recordings and the sound of its calls. None: they can't go into one as they are
   account: [{ in: true } | { out: true } | { code: string }, { link?: string }]
   door: [Record<string, never>, { address?: string }]
   code: [{ what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string; keep?: true }, { code: string; until: number }]
@@ -497,6 +501,7 @@ export type Commands = {
   updateMac: [{ meet: string }, void] // brings the Pact of a Mac on the same account, not joined yet, to the newest release
   bringMac: [{ meet: string }, void] // makes a Mac on the same account a second Mac of this one
   ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
+  filePart: [{ file: string; part: number }, { total: number; type: string; stamp: string; data: string }] // a part of a file this Mac has shown another Mac of the person
   onMac: [{ mac: string; do: string; with: unknown }, unknown]
   macTells: [{ card: MacCard } | { did: { id: number; ok: boolean; got?: unknown; why?: string } } | { shows: { name: string; all: unknown } }, void]
   till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]

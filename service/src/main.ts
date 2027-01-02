@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import { copyFile } from "node:fs/promises"
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -14,11 +15,13 @@ import { openAis } from "./ais.ts"
 import { aiName } from "./ai-name.ts"
 import { openCalls } from "./call.ts"
 import { openVoice } from "./voice.ts"
-import { openCallFiles } from "./call-files.ts"
+import { openCallFiles, type CallKept } from "./call-files.ts"
 import type { Question } from "./contract.ts"
 import { openRoomCalls, type RoomSaid } from "./room-call.ts"
 import { covers } from "./spoken.ts"
 import { openVoices } from "./voices.ts"
+import { openFilmer } from "./filming.ts"
+import { openFarFiles } from "./far-files.ts"
 import { openBrowsers } from "./browsers.ts"
 import { openCircles } from "./circles.ts"
 import { openMacNews } from "./mac-news.ts"
@@ -58,7 +61,7 @@ import { openProof } from "./proof.ts"
 import { needsSigning } from "./questions.ts"
 import { openRecipes } from "./recipes.ts"
 import { openRecord } from "./record.ts"
-import { openRecordings } from "./recordings.ts"
+import { asRead, day, freeFile, openRecordings, safeName } from "./recordings.ts"
 import { currencyOf, openSettings } from "./settings.ts"
 import pack from "../../package.json" with { type: "json" }
 import { repositoryOf } from "./newer.ts"
@@ -75,6 +78,7 @@ import { openMemberHands } from "./member-hands.ts"
 import { clean, privateNames } from "./private-fields.ts"
 import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
+import { KEPT, LISTS } from "./all-kept.ts"
 import { farGot, farIn, farOf, hasOf, needsOf, openAllMacs, mayPass, ofCard, PASSED, pickMac } from "./all-macs.ts"
 import { NOT_A_MAC, NOT_YOURS, openOwnMacs, updateAsker } from "./own-macs.ts"
 import { socketFrom } from "./mesh.ts"
@@ -171,6 +175,7 @@ export async function start(o: {
     closing.push(() => views.close())
     followStore(views, store, record)
     const kept = storeViews(views, {
+      making: job => recordings?.making(job),
       record, private: store, files, device: id => id === keys.person.device ? keys.person.name : undefined,
       guest: id => store.get("known", `second ${id}`)?.name,
     })
@@ -181,7 +186,7 @@ export async function start(o: {
         `connect-src 'self' ws://127.0.0.1:${port} ws://localhost:${port}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`)
       response.setHeader("x-content-type-options", "nosniff")
       response.setHeader("referrer-policy", "no-referrer")
-      response.setHeader("permissions-policy", "camera=(), microphone=(self), geolocation=()")
+      response.setHeader("permissions-policy", "camera=(self), microphone=(self), geolocation=()")
       try {
         if (!ours(request)) return void response.writeHead(403).end()
         if (!files.serve(request, response)) page(pages, request, response)
@@ -229,7 +234,7 @@ export async function start(o: {
     const picker = openPicker({ ais, later })
     closing.push(() => picker.close())
     let recordings: ReturnType<typeof openRecordings> | undefined
-    let callsOf: ((job: string) => string[]) | undefined, onCall: (() => "listening" | "speaking" | undefined) | undefined
+    let callsOf: ((job: string) => string[]) | undefined, callsFor: ((job: string) => CallKept[]) | undefined, calling: ((job: string) => boolean) | undefined, onCall: (() => "listening" | "speaking" | undefined) | undefined
     const recipes = openRecipes({ record, private: store, views, keys, now })
     closing.push(() => recipes.close())
     const month = () => { const from = new Date(now()); from.setDate(1); from.setHours(0, 0, 0, 0); return from.getTime() }
@@ -335,13 +340,14 @@ export async function start(o: {
     }
     closing.push(views.watch("now", 0, (_, value) => macNews.asks(((value as Seen["now"] | undefined)?.asks ?? []).filter(ask => !ask.entry))))
     closing.push(views.watch("now", 0, () => closingAsk.look()), () => closingAsk.close())
-    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, address: files.address })
+    const films = recordings = openRecordings({ folder, private: store, record, hands, jobs, now, address: files.address, calls: job => callsFor?.(job) ?? [], calling: job => calling?.(job) ?? false,
+      film: openFilmer({ program: voiceProgram, pages, later }), names: () => { const me = store.get("me", "me"); return { kind: me?.avatar ?? "fire", pact: me?.pact ?? "Pact", mac: macName() } } })
     const proof = openProof({
       home, folder, private: store, record, hands, now,
       copies: home === usual ? join(homedir(), "Documents", "Pact copies") : join(home, "copies"),
       settled: job => Promise.all([jobs.settled(job), films.settled(job)]),
       twoStories: room => rooms?.twoStories(room),
-      calls: job => callsOf?.(job) ?? [],
+      calls: job => callsOf?.(job) ?? [], address: files.address,
       roomPart: job => {
         const room = store.get("job", job)?.room
         if (room === undefined) return
@@ -602,6 +608,7 @@ export async function start(o: {
     closing.push(hands.onTold(told => { if (told.told === "awake" && !told.awake) calls.slept() }))
     const callFiles = openCallFiles({ private: store, views, files, record })
     callsOf = job => callFiles.forgotten(job)
+    callsFor = callFiles.of
     const meshOf = (room: string) => {
       const circle = shared.circleOf(room)
       if (circle === undefined) return
@@ -645,7 +652,7 @@ export async function start(o: {
       voice: listener => openVoice({ program: voiceProgram(), ...listener }),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
       record: { on: () => store.get("settings", "settings")?.record ?? false, folder, first: voices.firstRecorded, title: job => store.get("job", job)?.title },
-      speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept,
+      speed: voices.speed, rooms: roomCalls, recorded: callFiles.kept, over: jobs => films.called(jobs),
       spoken: {
         covers: spokenCovers,
         async yes(id) {
@@ -656,6 +663,7 @@ export async function start(o: {
       },
     })
     onCall = calls.stage
+    calling = calls.about
     closing.push(() => void calls.close())
     const jobFloor = (jobs as unknown as { floor: Floor }).floor
     const memberHands = openMemberHands({
@@ -729,6 +737,11 @@ export async function start(o: {
       async newer() { newer?.opened() },
       update: details => updateOn(details),
       onOther: details => onOther(details),
+      async filePart({ file, part }) {
+        const found = Number.isSafeInteger(part) && part >= 0 ? files.part(String(file), part) : undefined
+        if (!found) throw new Sorry("That file isn't there any more.")
+        return { total: found.total, type: found.type, stamp: found.stamp, data: Buffer.from(found.bytes).toString("base64") }
+      },
       async circle(details) {
         if (details.lostMac !== undefined && macs.toMain()) {
           try { return void await macs.askMain("circle", { id: details.id, lostMac: details.lostMac }) } catch {}
@@ -778,9 +791,10 @@ export async function start(o: {
       const found = newer?.newer(), going = update?.view()
       return { version: pack.version, ...(found && { newer: found }), ...(o.update?.able() && { updates: true as const }), ...(going?.at && { at: going.at }), ...(going?.said !== undefined && { said: going.said }) }
     }
+    const ownKept = new Map(KEPT.map(kind => [kind, views.source(kind)!]))
     const everywhere = allMacs = openAllMacs({
       later, main: () => !macs.toMain(), mainName: () => store.get("main", "main")?.name, card,
-      own: name => name === "machine" ? measured : name === "now" ? kept.now() : name.startsWith("job/") ? kept.job(name.slice("job/".length)) : kept.history(name),
+      own: name => name === "machine" ? measured : name === "now" ? kept.now() : name.startsWith("job/") ? kept.job(name.slice("job/".length)) : name.startsWith("history/") ? kept.history(name) : ownKept.get(name.slice(0, name.indexOf("/") + 1) || name)?.work(name) ?? null,
       // What another Mac of the person passes on is done as this Mac's own window would do it, except a yes or no that
       // must be signed: that is signed by the device it was pressed on, and no other Mac can stand in for it.
       async run(what, { mac: _, ...details }) {
@@ -794,18 +808,27 @@ export async function start(o: {
         if (what === "mac") return void later(200, () => void command(details).catch(() => {}))
         return command(details)
       },
-      live: (name, changed) => name === "machine" ? views.watch("machine", 0, changed) : () => {},
+      live: (name, changed) => name === "machine" ? views.watch("machine", 0, changed) : ownKept.get(name.slice(0, name.indexOf("/") + 1) || name)?.live?.(changed, name) ?? (() => {}),
       toMain: { here: macs.here, ask: (what, details) => macs.ask(what, details), watch: macs.watch },
       changed: name => views.changed(name),
+      lend: (mac, url) => lend(mac, url),
     })
+    const farFiles = openFarFiles({ folder: join(home, "far"), part: (mac, file, part) => everywhere.pass(mac, "filePart", { file, part }) })
+    closing.push(farFiles.close)
+    const lend = (mac: string, url: string) => files.lend(() => farFiles.file(mac, url), `${mac} ${url}`)
     closing.push(macs.watch("myMacs", view => everywhere.heardMacs(view)), macs.watch("forMac", slice => everywhere.heardForMac(slice)))
-    closing.push(store.onChange(kind => { if (kind === "job" || kind === "question" || kind === "recipe" || kind === "step" || kind === "message" || kind === "settings" || kind === "promise") stirMacs() }), record.onWrite(stirMacs))
+    closing.push(store.onChange(kind => { if (kind === "job" || kind === "question" || kind === "recipe" || kind === "step" || kind === "message" || kind === "settings" || kind === "promise" || kind === "like" || kind === "learn" || kind === "pick") stirMacs() }), record.onWrite(stirMacs))
     closing.push(hands.onTold(told => { if (told.told === "awake") stirMacs() }), hands.onHere(stirMacs), jobs.onLocked(stirMacs))
     views.provide("myMacs", everywhere.views.myMacs)
     views.provide("allNow", everywhere.views.allNow)
     views.provide("allHistory/", everywhere.views.allHistory, everywhere.views.liveHistory)
     views.provide("job/", name => farOf(name.slice("job/".length)) ? everywhere.views.job(name) : kept.job(name.slice("job/".length)), everywhere.views.liveJob)
     views.provide("at/", everywhere.views.at, everywhere.views.liveAt)
+    for (const kind of KEPT) {
+      const own = ownKept.get(kind)!
+      if (Object.hasOwn(LISTS, kind)) views.provide(kind, name => everywhere.views.list(kind, name), everywhere.views.liveList)
+      else views.provide(kind, name => everywhere.views.one(kind, name), (changed, name) => farOf(name.slice(kind.length)) ? everywhere.views.liveOne(kind, name) : own.live?.(changed, name) ?? (() => {}))
+    }
     views.provide("macMachine/", everywhere.views.machine, everywhere.views.liveMachine)
     closing.push(everywhere.close)
     closing.push(views.watch("me", 0, stirMacs)) // whether Pact opens at login is on this Mac's card
@@ -814,6 +837,8 @@ export async function start(o: {
     // Pact picks the Mac for a new ask, unless the person named one for it. What follows another job, or is for a
     // shared job, stays on the Mac that holds that.
     askOn = async ({ mac, ...details }, here) => {
+      const far = farIn(details, "ask")
+      if (far) return farGot(await everywhere.pass(far.mac, "ask", far.details), far.mac) as Commands["ask"][1]
       const all = everywhere.lines()
       if (mac !== undefined && typeof mac !== "string") throw new Sorry("Pact didn't understand that.")
       if (all.length < 2 || details.room !== undefined || details.after !== undefined) return base.ask!(details)
@@ -833,16 +858,32 @@ export async function start(o: {
       return everywhere.pass(mac, what, details)
     }
     promiseOn = async ({ mac, ...details }) => {
+      const far = farIn(details, "promise")
+      if (far) return farGot(await everywhere.pass(far.mac, "promise", far.details), far.mac) as Commands["promise"][1]
       if (mac === undefined || mac === everywhere.self() || details.see) return base.promise!(details)
       const picked = pickMac(everywhere.lines(), undefined, String(mac))
       if ("no" in picked) throw new Sorry(picked.no)
       return farGot(await everywhere.pass(picked.mac, "promise", details), picked.mac) as Commands["promise"][1]
     }
-    const passing = (commands: Partial<Handlers>): Partial<Handlers> => Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, (details: unknown, ...more: unknown[]) => {
-      const far = farIn(details)
+    const passing = (commands: Partial<Handlers>): Partial<Handlers> => Object.fromEntries(Object.entries(commands).map(([name, command]) => [name, async (details: unknown, ...more: unknown[]) => {
+      const far = farIn(details, name)
+      // Whether Pact learns, and clearing what it learned, is one choice for all Macs of the person that can be reached.
+      if (!far && name === "learn" && ("on" in Object(details) || "clear" in Object(details))) for (const mac of everywhere.lines()) if (!mac.here && mac.reach !== "away") void everywhere.pass(mac.id, "learn", details).catch(() => {})
       if (!far) return (command as (...all: unknown[]) => Promise<unknown>)(details, ...more)
       if (!Object.hasOwn(PASSED, name)) throw new Sorry(`That is done on ${everywhere.nameOf(far.mac)}, where the job is.`)
-      return everywhere.pass(far.mac, name as keyof Commands, far.details).then(got => farGot(got, far.mac))
+      const { keep: saving, ...asked } = far.details
+      const got = await everywhere.pass<unknown>(far.mac, name as keyof Commands, name === "joinFilm" ? asked : name === "saveProof" ? { ...asked, give: true } : far.details)
+      const { url } = Object(got) as { url?: unknown }
+      if (typeof url !== "string") return farGot(got, far.mac)
+      // What is saved from another Mac is saved on this one.
+      if (name !== "saveProof" && saving !== true) return { ...Object(got) as object, url: lend(far.mac, url) }
+      const title = everywhere.views.job(`job/${String((details as { job: string }).job)}`)
+      const into = name === "saveProof" ? join(folder, "Proofs") : folder
+      mkdirSync(into, { recursive: true, mode: 0o700 })
+      const to = freeFile(into, name === "saveProof" ? `Pact proof ${day(title?.started ?? now())}` : `${day(title?.started ?? now())} ${safeName(title?.title ?? "")} video`, name === "saveProof" ? ".json" : ".mp4")
+      await copyFile(await farFiles.file(far.mac, url).whole(), to)
+      await hands.ask("reveal", { file: to }, { ms: 5000 }).catch(() => {})
+      return name === "saveProof" ? { file: asRead(to) } : {}
     }]))
 
     let address = ""

@@ -28,7 +28,7 @@ export function AmongMacs() {
             </p>
           ) : signedIn ? null : (
             <form className="inline second-mac" onSubmit={join}>
-              <p className="note">Or make this Mac a second one: on your main Mac press “Pair a Machine”, copy the link, and paste it here.</p>
+              <p className="note">Or make this Mac a second one: press “Add a device” on your main Mac, and scan its code here or paste its link.</p>
               <label className="labelled">
                 Link from your main Mac
                 <input className="field" value={code} onChange={(event) => setCode(event.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} />

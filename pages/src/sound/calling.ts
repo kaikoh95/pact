@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 import type { Commands } from "../../../service/src/contract.ts"
-import { onSound, send, sendSound } from "../line.ts"
+import { onBack, onSound, send, sendSound } from "../line.ts"
 import { phoneSound, phoneStart } from "../app/call-words.ts"
 import { away } from "../wire.ts"
 import { openSound } from "./call.ts"
@@ -11,6 +11,8 @@ let trouble: string | undefined
 type Start = { job?: string | undefined; room?: string | undefined }
 let starting: Start | undefined
 let failed: string | undefined
+let holds = false
+let offBack: (() => void) | undefined
 let awake: { release(): Promise<void> } | undefined
 let phone = phoneStart
 let unwatch: (() => void) | undefined
@@ -38,7 +40,8 @@ export function stopSound() {
   sound?.stop()
   void awake?.release().catch(() => {})
   unwatch?.()
-  sound = off = awake = trouble = unwatch = undefined
+  offBack?.()
+  sound = off = awake = trouble = unwatch = offBack = undefined
   phone = phoneStart
   levels.clear()
   changed()
@@ -50,7 +53,9 @@ export async function startCall(details: Commands["call"][0], onward = false): P
   let begun = false
   starting = { job: details.job, room: details.room }
   failed = undefined
+  holds = details.hold === true
   const mine = (sound = openSound({
+    hold: holds,
     send: (packet) => void sendSound(packet),
     loud: (voice, level) => (levels.set(voice, level), changed()),
     trouble: (words) => ((trouble = words), changed()),
@@ -73,8 +78,13 @@ export async function startCall(details: Commands["call"][0], onward = false): P
   try {
     // The call moves here only once the sound works here, so that it stays where it is when it doesn't.
     if (onward) await started
-    await send("call", details)
+    const { call } = await send("call", details)
     begun = true
+    if (sound === mine) offBack = onBack(() => void send("call", { again: call }).then(() => mine.resume()).then((on) => {
+      if (on || sound !== mine) return
+      phone = phoneSound(phone, "taken")
+      changed()
+    }, () => {}))
     // Hung up while it was starting: the Mac may have begun it after it heard that.
     if (!sound) return void (await send("hangUp", {}))
     await started
@@ -96,7 +106,7 @@ export async function goOnCall(): Promise<void> {
     phone = phoneSound(phone, "on")
     return changed()
   }
-  await startCall({}, true)
+  await startCall({ hold: holds }, true)
 }
 
 export function readKeepOpen() {
@@ -113,6 +123,11 @@ export async function endCall(): Promise<void> {
 export function muteCall(on: boolean) {
   sound?.mute(on)
   return send("onCall", { muted: on })
+}
+
+export function talkCall(on: boolean) {
+  sound?.talk(on)
+  return send("onCall", { pressed: on })
 }
 
 export const heardTone = () => sound?.tone()

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Circle } from "../../service/src/contract.ts"
-import { newCount, newLines, pill, roomNews } from "../src/app/news.ts"
+import { newCount, newLines, pill, roomNews, stillDismissed } from "../src/app/news.ts"
 
 const room = (id: string, name: string, chat?: Circle["chat"]): Circle => ({ id, name, people: [], starter: "a", invites: [], rooms: [], shows: "plain", ...(chat && { chat }) })
 
@@ -39,6 +39,8 @@ test("news is counted on the avatar, and the words under it stay what Pact is do
   assert.equal(newCount(0), undefined)
   assert.equal(newCount(1), "1 new")
   assert.equal(newCount(12), "12 new")
+  assert.equal(newCount(0, 1), "1 note")
+  assert.equal(newCount(2, 3), "5 notes")
   const idle = { line: "Ask Pact", idle: true }, working = { line: "Working on 3 things", idle: false }
   const cases: [{ line: string; idle: boolean }, string | undefined, ReturnType<typeof pill>][] = [
     [idle, undefined, { line: "Ask Pact", quiet: true }],
@@ -47,4 +49,9 @@ test("news is counted on the avatar, and the words under it stay what Pact is do
     [working, "Ben is watching", { line: "Working on 3 things", quiet: false }],
   ]
   for (const [said, lasting, shown] of cases) assert.deepEqual(pill(said, lasting), shown)
+})
+
+test("what was dismissed comes back only after it was set right and went wrong again, and an offer never does", () => {
+  assert.deepEqual(stillDismissed(["see", "ai", "home"], ["ai"], ["home", "notices"]), ["ai", "home"])
+  assert.deepEqual(stillDismissed(["see"], [""], ["home"]), [])
 })

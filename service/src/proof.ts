@@ -32,6 +32,7 @@ export function openProof(o: {
   roomPart?: (job: Id) => Proof["room"]
   twoStories?: (room: Id) => string | undefined
   calls?(job: string): string[]
+  address?(file: string): string
 }): { handlers: Pick<Handlers, "saveProof" | "saveCopy" | "forget"> } {
   const { private: store, record, hands, now } = o
   const clone = (from: string, to: string) => copyFile(from, to, constants.COPYFILE_FICLONE_FORCE)
@@ -64,6 +65,11 @@ export function openProof(o: {
     const kept = job(details.job)
     if (record.state(kept.id).status === "new") throw new Sorry("Pact no longer has the record of this job.")
     record.seal(kept.id) // a record that was changed is not handed out as proof
+    if (details.give && o.address) {
+      const file = join(folderAt(join(o.home, "given")), `${kept.id}.json`)
+      writeFileSync(file, proof(kept.id), { mode: 0o600 })
+      return { file: "", url: o.address(file) }
+    }
     // not named after the wish, which the proof itself keeps to itself
     const file = freeFile(folderAt(join(o.folder, "Proofs")), `Pact proof ${day(kept.started)}`, ".json")
     write(file, proof(kept.id))
@@ -177,6 +183,7 @@ export function openProof(o: {
     const files = join(o.home, "files"), stills = stillsOf(kept.id)
     for (const name of existsSync(files) ? readdirSync(files) : []) if (name.startsWith(stills)) remove(files, join(files, name))
     if (kept.picture) remove(files, kept.picture)
+    remove(join(o.home, "given"), join(o.home, "given", `${kept.id}.json`))
     const sounds = (o.calls?.(kept.id) ?? []).filter(file => inside(o.folder, file) && existsSync(file))
     if (sounds.length && hands.here) await hands.ask("trash", { files: sounds }, { ms: 5000 }).catch(() => {})
     if (signed) record.drop(kept.id)

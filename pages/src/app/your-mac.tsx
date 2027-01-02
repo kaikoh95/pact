@@ -62,7 +62,7 @@ export function Unlock({ name, onClose, onOpen }: { name: string; onClose: () =>
 /** Never chosen, it is on while a promise is open. */
 export function useDisplayOn(): { on: boolean; promises?: boolean } | undefined {
   const settings = useView("settings"), chosen = settings?.displayOn
-  const promises = useView("promises")?.open.some((one) => one.state !== "paused") ?? false
+  const promises = useView("promises")?.open.some((one) => !one.on && one.state !== "paused") ?? false
   return settings ? { on: chosen ?? promises, promises: chosen === undefined && promises } : undefined
 }
 

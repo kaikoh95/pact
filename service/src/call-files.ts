@@ -6,9 +6,10 @@ import type { openFiles } from "./files.ts"
 import type { Private } from "./private.ts"
 import { day, filePrint, safeName } from "./recordings.ts"
 import type { Ledger } from "./record.ts"
+import type { CallLine } from "./weave.ts"
 import type { Views } from "./views.ts"
 
-export type CallKept = { file: string; started: number; seconds: number; bytes: number; jobs: string[]; prints?: Record<string, string> }
+export type CallKept = { file: string; started: number; seconds: number; bytes: number; jobs: string[]; prints?: Record<string, string>; lines?: CallLine[] }
 declare module "./private.ts" {
   interface Kinds { call: CallKept }
 }
@@ -62,6 +63,7 @@ export function openCallFiles(o: {
   }
 
   return {
+    of: (job: string): CallKept[] => o.private.list("call").filter(call => call.jobs.includes(job)),
     kept(call: CallKept): void {
       if (call.seconds <= 0) return
       o.private.put("call", key(call), call)

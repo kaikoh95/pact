@@ -12,6 +12,8 @@ import { meant, ownWords, wordsFor, type Meant } from "./phrases.ts"
 import { en } from "./phrases/en.ts"
 import { readPacket, writePacket } from "./sound.ts"
 import { openTurns, type Turn } from "./turns.ts"
+import type { CallLine } from "./weave.ts"
+import { limits } from "../../engine/src/limits.ts"
 import { CANT_HEAR, type FromVoice, type Voice } from "./voice.ts"
 import { Sorry } from "./line.ts"
 import type { Views } from "./views.ts"
@@ -28,6 +30,8 @@ const LOOKS_AT_DISK = 10_000
 const YES_SHOWS = 2000
 const TAIL = 2000
 const BEFORE = 15
+const GATHERS = 1200 // what is said in bursts is one thing to ask, not several
+const LETS_GO = 450 // the end of the last word is still on its way when the button comes up
 
 export type Ear = {
   call(on: boolean): void
@@ -62,7 +66,9 @@ export function openCalls(o: {
   speed?(): number
   spoken?: { covers(question: Question): boolean; yes(question: string): Promise<void>; pick?(below: number): number }
   rooms?: Pick<RoomCalls, "join">
-  recorded?(file: { file: string; started: number; seconds: number; bytes: number; jobs: string[] }): void
+  /** A call has ended and all of it is written down. */
+  over?(jobs: string[]): void
+  recorded?(file: { file: string; started: number; seconds: number; bytes: number; jobs: string[]; lines?: CallLine[] }): void
 }) {
   type One = ReturnType<typeof begin>
   let one: One | undefined
@@ -74,8 +80,10 @@ export function openCalls(o: {
     const words = wordsFor(language) ?? en, say = words.call
     const id = newId(), since = o.now()
     const captions: Caption[] = []
+    const lines: CallLine[] = [] // all of them, for the job's one video
     let state: Call extends infer C ? C extends { state: infer S } ? S : never : never = "starting"
-    let ready = false, muted = false, note: string | undefined, talking = false
+    let ready = false, muted = false, note: string | undefined, talking = false, open = !hold
+    let newest = -1, shift = 0, fresh = false
     let toPact = false
     let silent = false
     let quiet = false
@@ -86,8 +94,11 @@ export function openCalls(o: {
     let during: string | undefined
     let someone = false, quietSince = 0
     const stretches = new Map<number, string | undefined>()
+    const wordsDue = new Set<number>()
     let turn: { ids: number[]; done: boolean; acted: boolean; began: number; ended: number; own?: string | undefined } | undefined
     let sorry = -AGAIN_SORRY
+    let ends: number | undefined
+    let gathered: string[] = []
     let seen: Job | undefined, unwatch: (() => void) | undefined
     const yes = o.spoken && room === undefined ? openSpokenYes({ now: o.now, ...(o.spoken.pick && { pick: o.spoken.pick }) }) : undefined
     const reads = new Map<string, string>()
@@ -115,6 +126,7 @@ export function openCalls(o: {
     const caption = (from: "you" | "pact", text: string) => {
       const id = newId()
       if (from === "you") drafted = undefined
+      if (recording) lines.push({ who: from === "you" ? "You" : "Pact", words: text, at: from === "you" ? turn?.began ?? o.now() : o.now() })
       captions.push({ id, who: from, name: from === "you" ? "You" : "Pact", words: text, at: o.now() })
       captions.splice(0, captions.length - CAPTIONS)
       changed()
@@ -168,6 +180,7 @@ export function openCalls(o: {
         return after("next", 0, next)
       }
       saying = { id: ++spoken, line, packets: 0, whole: false }
+      idle()
       lastSaid = line.words
       voice.say({ speak: saying.id, words: line.words, language, speed: o.speed?.() ?? 1 })
       aloud.said(line as Line)
@@ -187,11 +200,13 @@ export function openCalls(o: {
     }
 
     function next() {
-      if (over || !ready || someone || playing() || (turn && !turn.done)) return
+      // What there is to say waits for a line that is gone.
+      if (over || !ready || state === "away" || someone || playing() || (turn && !turn.done)) return
       saying = undefined
       if (state === "speaking") show("listening")
       const wait = quietSince + AFTER_SOMEONE - o.now()
       if (wait > 0) return after("next", wait, next)
+      if (seen && ends === undefined) idle()
       if (quiet) return
       const line = aloud.next()
       if (line && (!leg || line.why === "question")) speak(line)
@@ -222,7 +237,7 @@ export function openCalls(o: {
             renameSync(file, to)
             file = to
           }
-          o.recorded?.({ file, ...message.recorded, jobs: [...jobsOn] })
+          o.recorded?.({ file, ...message.recorded, jobs: [...jobsOn], lines: lines.splice(0) })
         } catch (error) {
           console.error(`Pact couldn't write down a call's sound file: ${error instanceof Error ? error.name : "unknown"}`)
         }
@@ -246,7 +261,9 @@ export function openCalls(o: {
         drafted = { id: drafted?.id ?? newId(), who: "you", name: "You", words, at: o.now(), draft: true }
         changed()
       } else if ("heard" in message) {
-        stretches.set(message.heard, message.words)
+        // The words of the last stretch alone come before those of the whole turn, under the same number.
+        const alone = wordsDue.delete(message.heard) && turn?.done && turn.ids.length > 1 && turn.ids.at(-1) === message.heard
+        if (!alone) stretches.set(message.heard, message.words)
         turns.words(message.heard, message.words)
         understand()
       } else if ("failed" in message) {
@@ -282,16 +299,20 @@ export function openCalls(o: {
         }
         turn = turn && !turn.done ? { ...turn, ids: [...turn.ids, t.began], acted: false } : { ids: [t.began], done: false, acted: false, began: o.now(), ended: 0, own: during }
         drop("sorry")
+        drop("send")
+        idle()
         show("listening")
       } else if ("paused" in t) {
         someone = false
         quietSince = o.now()
         if (!turn) return
         turn.ended = o.now()
+        wordsDue.add(t.paused.at(-1)!)
         voice.say({ end: t.paused.at(-1)! })
       } else if ("done" in t) {
         if (!turn) return
         turn.done = true
+        if (hold && (!leg || toPact)) show("heard")
         if (t.done.length > 1) {
           stretches.delete(t.done.at(-1)!)
           voice.say({ again: t.done })
@@ -299,6 +320,8 @@ export function openCalls(o: {
       } else {
         const short = turn && turn.ended - turn.began < 800
         turn = undefined
+        if (gathered.length) after("send", GATHERS, sendOn)
+        else if (state === "heard") show("listening")
         if (drafted) { drafted = undefined; changed() }
         if (interrupted) {
           aloudAgain()
@@ -362,11 +385,33 @@ export function openCalls(o: {
       interrupted = undefined
       const mine = caption("you", hideText(heard))
       leg?.said(mine, hideText(heard), false)
-      void act(what, hideText(heard)).catch(error => answer(error instanceof Sorry ? error.message : say.failed))
+      const wrong = (error: unknown) => answer(error instanceof Sorry ? error.message : say.failed)
+      if (!what) {
+        gathered.push(hideText(heard))
+        show("heard")
+        return after("send", GATHERS, sendOn)
+      }
+      // Who says stop, no or wait takes back what wasn't sent yet.
+      if (["stop", "no", "wait", "mine"].includes(what)) {
+        const took = gathered.length > 0
+        gathered = []
+        if (took && (!seen || ["done", "stopped", "failed"].includes(seen.state))) return answer(words.stopped)
+      } else if (gathered.length) sendOn()
+      void act(what, hideText(heard)).catch(wrong)
+    }
+
+    function sendOn() {
+      if (!gathered.length) return
+      // What is asked while the one before is still on its way would become a second job.
+      if (pending) return after("send", GATHERS, sendOn)
+      const words = gathered.join(" ")
+      gathered = []
+      void act(null, words).catch(error => answer(error instanceof Sorry ? error.message : say.failed))
     }
 
     function echo() {
       drafted = undefined
+      show("listening")
       echoes++
       if (echoes >= 2) {
         barge = false
@@ -404,7 +449,7 @@ export function openCalls(o: {
         }
       }
       if (what === "again") return answer(lastSaid)
-      if (what === "quiet") return void hush()
+      if (what === "quiet") return hush(), show("listening"), idle()
       if (what === "bye") {
         answer(running ? say.byeOn : say.bye)
         return after("bye", 3000, () => end())
@@ -440,18 +485,31 @@ export function openCalls(o: {
         const word = yes?.current()
         if (word && !now.questions.some(one => one.id === word.question)) yes!.gone(word.question)
         if (heardYes && !now.questions.some(one => one.id === heardYes!.question)) notNow()
+        const before = seen?.state
         seen = structuredClone(now)
-        idle()
+        if (before !== now.state) idle()
         setImmediate(soon)
       })
       changed()
     }
     const soon = () => next()
 
+    /** While its job goes on, or others are on it too, only a person ends a call. */
+    const active = () => room !== undefined || (!!seen && !["done", "stopped", "failed"].includes(seen.state) && !seen.promise?.asleep)
+    const giveUp = (ms: number) => { if (!active()) after("end", ms, () => end()) }
+
     function idle() {
       drop("idle")
       drop("gone")
-      if (seen && ["working", "asking", "yours"].includes(seen.state)) return
+      if (ends !== undefined) { ends = undefined; changed() }
+      if (active()) return drop("end")
+      if (seen) {
+        // Taken up again once it is quiet. A line that is gone hears nothing more.
+        if (state !== "away" && (someone || playing() || (turn && !turn.done))) return
+        ends = o.now() + limits.call.overSeconds * 1000
+        after("gone", limits.call.overSeconds * 1000, () => end())
+        return changed()
+      }
       after("idle", IDLE, () => {
         speak({ words: say.stillThere, why: "asked" })
         after("gone", STILL_THERE, () => end())
@@ -460,17 +518,22 @@ export function openCalls(o: {
 
     function packet(bytes: Uint8Array) {
       const got = readPacket(bytes)
-      if (!got || over || muted || (talking === false && hold)) return
-      if (job && o.jobs.typing(job)) return // nothing of it is heard, written down or recorded
+      if (!got || over) return
       after("away", GONE_QUIET, () => {
         show("away")
-        after("end", AWAY - GONE_QUIET, () => end())
+        giveUp(AWAY - GONE_QUIET)
       })
       drop("end")
       if (state === "away") {
         show("listening")
         speak({ words: say.back(seen ? seen.line : undefined), why: "asked" })
       }
+      // A page that took the call over counts from nothing, and PactVoice would pass over its packets as old ones.
+      if (fresh) { shift = newest + 2 - got.number; fresh = false }
+      got.number += shift
+      newest = Math.max(newest, got.number)
+      if (muted || !open) return
+      if (job && o.jobs.typing(job)) return // nothing of it is heard, written down or recorded
       // The one before comes first: PactVoice passes over what it has had.
       if (got.before) voice.packet(0, got.number - 1, got.before)
       voice.packet(0, got.number, got.opus)
@@ -500,6 +563,7 @@ export function openCalls(o: {
       },
       said(one) {
         if (over) return
+        if (recording) lines.push({ who: one.name, words: one.words, at: one.at })
         captions.push(one)
         captions.splice(0, captions.length - CAPTIONS)
         changed()
@@ -514,6 +578,7 @@ export function openCalls(o: {
     function end() {
       if (over) return
       over = true
+      if (gathered.length) void o.jobs.spoke(seen?.id, gathered.join(" ")).catch(() => {})
       for (const off of timers.values()) off()
       timers.clear()
       unwatch?.()
@@ -524,7 +589,19 @@ export function openCalls(o: {
       ear.listen(() => {})
       if (one === self) one = undefined
       changed()
-      return voice.close()
+      ending.add(self)
+      const closed = voice.close()
+      void Promise.resolve(closed).catch(() => {}).then(() => {
+        ending.delete(self)
+        o.over?.([...jobsOn])
+      })
+      return closed
+    }
+
+    function letGo() {
+      drop("let go")
+      talking = open = false
+      turns.press(false)
     }
 
     const self = {
@@ -539,14 +616,17 @@ export function openCalls(o: {
         if (asked) answer(say.pressIt(asked.yes, who === "mac" ? "mac" : "phone"))
       },
       on: (other: Ear) => other === ear,
+      about: (job: string) => jobsOn.has(job) && file !== undefined,
       end,
       lost() {
+        if (hold) letGo()
         show("away")
-        after("end", AWAY, () => end())
+        giveUp(AWAY)
       },
       view: (): Call => ({
         id, since, language, on: who, state: job && o.jobs.typing(job) ? "listening" : state, muted, hold, talking: leg ? toPact : talking, captions: drafted ? [...captions, drafted] : captions, recording,
         ...(job !== undefined && { job }),
+        ...(ends !== undefined && { ends }),
         ...(room !== undefined && { room, people: leg!.people() }),
         ...(yes?.current() && { word: yes.current()! }),
         ...(heardYes && { heard: heardYes }),
@@ -554,14 +634,26 @@ export function openCalls(o: {
       }),
       set(details: Commands["onCall"][0]) {
         if (details.muted !== undefined) muted = details.muted
-        if (details.pressed !== undefined && hold) { talking = details.pressed; turns.press(details.pressed) }
-        if (details.hold !== undefined) hold = details.hold
+        if (details.pressed !== undefined && hold) {
+          talking = details.pressed
+          if (talking) {
+            drop("let go")
+            open = true
+            turns.press(true)
+          } else if (open) after("let go", LETS_GO, letGo)
+        }
+        if (details.hold !== undefined) {
+          hold = details.hold
+          open = !hold || talking
+        }
         if (details.talking !== undefined && leg) toPact = details.talking === true
         if (details.notNow) notNow()
         if (details.interrupt) { hush(); interrupted = undefined; show("listening") }
         changed()
       },
       move(to: string, next: Ear) {
+        const back = to === who
+        if (hold) letGo()
         hush()
         ear.call(false)
         ear.listen(() => {})
@@ -571,7 +663,10 @@ export function openCalls(o: {
         ear = next
         ear.call(true)
         ear.listen(packet)
-        speak({ words: say.moved, why: "asked" })
+        fresh = true
+        show("listening")
+        idle()
+        speak({ words: back ? say.back(seen ? seen.line : undefined) : say.moved, why: "asked" })
       },
     }
 
@@ -584,14 +679,18 @@ export function openCalls(o: {
     return self
   }
 
+  const ending = new Set<ReturnType<typeof begin>>()
   const invalid = () => new Sorry("Pact couldn't use that. Check what you entered and try again.")
 
   return {
+    /** A recorded call about this job goes on, or its sound is still being written. */
+    about: (job: string): boolean => [one, ...ending].some(call => call?.about(job)),
     window(who: string, ear: Ear) {
       return {
-        async call({ job, hold, room, language }: Commands["call"][0]) {
+        async call({ job, hold, room, language, again }: Commands["call"][0]) {
           if ((job !== undefined && typeof job !== "string") || (room !== undefined && typeof room !== "string")) throw invalid()
           if (language !== undefined && (typeof language !== "string" || !/^[a-z]{2,3}$/.test(language))) throw invalid()
+          if (again !== undefined && (one?.id !== again || one.who !== who)) throw new Sorry("That call has ended, or went on somewhere else.")
           if (one) {
             if (!one.on(ear)) one.move(who, ear)
             else if (job !== undefined) one.follow(job)

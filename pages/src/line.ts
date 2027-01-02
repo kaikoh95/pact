@@ -20,6 +20,7 @@ let tries = 0
 let waiting: number | undefined
 let code: string | undefined
 let asked = ""
+let opened = false
 let last = 0
 
 const views = new Map<string, { data: unknown; v: number }>()
@@ -57,6 +58,12 @@ export const useNoMac = (): { at?: number } | undefined => {
   return on ? { ...(before && { at: before.at }) } : undefined
 }
 export const seenNow = (keep: (name: string) => boolean): Record<string, unknown> => Object.fromEntries([...views].filter(([name, one]) => keep(name) && one.data != null).map(([name, one]) => [name, one.data]))
+const backs = new Set<() => void>()
+/** The line is open again after it was gone. */
+export function onBack(listener: () => void) {
+  backs.add(listener)
+  return () => void backs.delete(listener)
+}
 export const onSeen = (listener: () => void) => subscribe(listener)
 
 const changed = () => listeners.forEach((listener) => listener())
@@ -115,6 +122,8 @@ function connect() {
         line.send(command.message)
         command.sent = true
       }
+      if (opened) backs.forEach((listener) => listener())
+      opened = true
       return
     }
     heard(message)

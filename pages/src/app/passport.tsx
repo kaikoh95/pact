@@ -178,10 +178,10 @@ function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
 
 export const PASSPORT = "/settings/passport"
 
-export function PassportDialog({ onClose }: { onClose: () => void }) {
+export function PassportTab({ onClose }: { onClose: () => void }) {
   const me = useView("me")
   return (
-    <Dialog title="Passport" onClose={onClose}>
+    <>
       {me ? (
         <PassportCard me={me} />
       ) : (
@@ -192,7 +192,7 @@ export function PassportDialog({ onClose }: { onClose: () => void }) {
       <Link className="link passport-more" to={PASSPORT} onClick={onClose}>
         Open Passport
       </Link>
-    </Dialog>
+    </>
   )
 }
 

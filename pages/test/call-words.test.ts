@@ -1,13 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, NEEDS_26, movedWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
+import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, NEEDS_26, movedWords, overWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
 
 test("every state has a word: starting, listening, heard, thinking, speaking, muted, away", () => {
   assert.deepEqual(Object.keys(STATE_WORDS).sort(), ["away", "heard", "listening", "muted", "speaking", "starting", "thinking"])
   for (const words of Object.values(STATE_WORDS)) assert.ok(words.length > 0)
   assert.equal(stateWord({ state: "listening", muted: false }), "Listening")
   assert.equal(stateWord({ state: "speaking", muted: true }), "Muted")
-  assert.equal(stateWord({ state: "away", muted: true }), "Lost the line. Trying again", "that the line is gone matters more")
+  assert.equal(stateWord({ state: "away", muted: true }), "Reconnecting…", "that the line is gone matters more")
 })
 
 test("the time of a call", () => {
@@ -111,4 +111,10 @@ test("on a phone: Keep Pact open is said once when the page comes back, and the 
 test("a Mac before macOS 26 is told plainly that voice needs it", () => {
   assert.deepEqual(hearing({ hears: [], old: true }, "en"), { cannot: NEEDS_26 })
   assert.ok(NEEDS_26.includes("macOS 26"))
+})
+
+test("how long a call waits for more words, never more than the whole wait", () => {
+  assert.equal(overWords(60_000, 15_000), "Say more, or the call ends in 45 s.")
+  assert.equal(overWords(600_000, 0), "Say more, or the call ends in 60 s.")
+  assert.equal(overWords(1000, 5000), "Say more, or the call ends in 0 s.")
 })
