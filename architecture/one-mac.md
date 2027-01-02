@@ -60,6 +60,7 @@ to, whether it shows and its shortcut are settings of that Mac, found only in it
 What opens from it is the panel that opens from the circle in the app and the portal (`pages/src/app/panel.tsx`): a card for
 each job and one for a new one, with one open at a time. What is typed or said in a card goes to that job. Which card opens
 first is in `pages/src/app/cards.ts`. A job's box and its row of buttons (`pages/src/app/job-box.tsx`) is the job page's too,
+where it stays at the bottom of the screen while the job goes on, with the chat folded above it,
 and Now has the same box without a job (`TaskForm` in `pages/src/app/ask-box.tsx`).
 
 ## What a job comes to
@@ -101,6 +102,10 @@ There is one screen, one pointer and one keyboard, so **one job has the desktop 
 
 When you use the Mac, the job stops. It carries on after a few quiet seconds and a short notice. Both times are in
 `limits.json`, as `job.quietSeconds` and `job.noticeSeconds`.
+
+After Take over, Pact waits for Hand back. If there is no sign of you for `job.awaySeconds`, on the Mac or from afar, the job
+says for `job.awayNoticeSeconds` that it is handing back, and then does. Any touch keeps the screen yours. It never does so
+at a step that Pact handed to you, while a private field has the keyboard, or while somebody you let in has control.
 
 Passwords, card numbers and codes are yours to type. Pact hands over, stops looking, and carries on when you hand back.
 

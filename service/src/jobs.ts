@@ -10,7 +10,7 @@ import type { Brain, Got, News, Run, Use } from "./brains/brain.ts"
 import { answers, brief, mayCover, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
 import type { Walk, Found, Box, Commands, Message, Question, Stage } from "./contract.ts"
 import { share } from "./places.ts"
-import { due, endsAfar, standing, turn, yielding, type Screen } from "./desktop.ts"
+import { AWAY_NOTICE, due, endsAfar, leaving, leavesIn, standing, type Away, turn, yielding, type Screen } from "./desktop.ts"
 import { SCREEN, type Made, type Sight, type Told, type Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
 import { limits as platform } from "../../engine/src/limits.ts"
@@ -76,6 +76,9 @@ export type Going = {
   taken: { n: number; why: "taken" | "paused" }
   /** They only used the Mac, and never said they take over: Pact carries on by itself once they are quiet. */
   touched?: true
+  /** They said they take over. Pact carries on only once they are gone. */
+  away?: Away
+  awayTimer?: () => void
   /** They handed back, and Pact has not looked since. */
   covering?: true
   joined: number
@@ -307,11 +310,45 @@ function openFloor(o: Deps) {
     if (line !== undefined) return { line }
   }
 
+  /** Not at what Pact left to them, and not where keys go unheard or somebody they let in has control: there quiet proves nothing. */
+  const mayLeave = (job: Going) => job.you && !job.end && !job.touched && !job.handing && job.kept.theirs === undefined && job.unlock !== "theirs" && !secure && !closing && o.friend?.(job.id) === undefined
+
+  function mind(job: Going) {
+    job.awayTimer?.()
+    delete job.awayTimer
+    if (!mayLeave(job)) return void delete job.away
+    job.away ??= { near: now() }
+    const ms = leavesIn(job.away, now()), at = now() + ms
+    job.awayTimer = o.later(ms, () => {
+      delete job.awayTimer
+      if (!job.away || !mayLeave(job)) return save(job)
+      const next = leaving(job.away, Math.max(now(), at))
+      if (next !== "gone") {
+        const same = next === job.away
+        job.away = next
+        return same ? mind(job) : save(job)
+      }
+      tellStep(job, "pact", "You were away, so Pact carried on")
+      try { handBack(job) } catch (error) {
+        console.error(`Pact couldn't write down that they handed back: ${error instanceof Error ? error.name : "unknown"}`)
+      }
+    })
+  }
+
+  /** A sign of the person who took over. */
+  function near(job: Going | undefined) {
+    if (!job?.away) return
+    const told = job.away.going !== undefined
+    job.away = { near: now() }
+    if (told) save(job)
+  }
+
   function save(job: Going) {
     // one that has ended is only changed where it is kept, by keep(): what this holds of it is old, also once the job was taken up again
     if (job.end ? jobs.get(job.id) !== job : closing) return wake(job)
     settle(job)
     toldActing()
+    mind(job)
     if (!job.end && job.asleep === undefined) askToUnlock(job)
     if (!job.end && job.asleep === undefined) wakeFor(job)
     const hold = job.end ? undefined : stuck(job)
@@ -320,14 +357,15 @@ function openFloor(o: Deps) {
     const friend = job.you && !job.end ? o.friend?.(job.id) : undefined
     job.kept.control = friend !== undefined ? "friend" : job.you ? "you" : "pact"
     job.kept.line = job.end ? wentWords(job.end, job.kept.went, mine()) ?? { done: "Done", ...NOT_DONE }[job.end]
-      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : job.you ? has(job) : hold?.line ?? others ?? job.say ?? "Getting started"
+      : friend !== undefined ? `${friend} has the window` : unlocking(job) ? "You are unlocking your Mac" : job.you ? job.away?.going !== undefined ? "Handing back in a moment" : has(job) : hold?.line ?? others ?? job.say ?? "Getting started"
     if (hold?.carry && !job.you) job.kept.carry = true
     else delete job.kept.carry
     if (hold?.look && !job.you) job.kept.look = true
     else delete job.kept.look
     if (unlocking(job)) job.kept.unlocking = true
     else delete job.kept.unlocking
-    const resumes = !job.end && holds(job) && (!job.you || job.touched) && screen.is === "returning" ? standing({ holds: true, screen, begun: true })!.resumes : undefined
+    const resumes = !job.end && holds(job) && (!job.you || job.touched) && screen.is === "returning" ? standing({ holds: true, screen, begun: true })!.resumes
+      : job.away?.going !== undefined ? job.away.going + AWAY_NOTICE : undefined
     if (resumes !== undefined) job.kept.resumes = resumes
     else delete job.kept.resumes
     if (holds(job)) job.kept.desktop = true
@@ -372,7 +410,7 @@ function openFloor(o: Deps) {
       job: job.id, window: narrow(job) ? job.at ?? SCREEN : SCREEN, ...frameOf(job), line: job.kept.line, control: job.kept.control, recording: o.recording?.(job.id) ?? false, ...(question && { question }),
       ...(job.kept.resumes !== undefined && { resumes: job.kept.resumes }),
       avatar: { at: out ? "out" : "home", ...(out && { spot: job.spot }), ...(out && job.used && { used: true as const }), mood: job.you ? "eyes shut" : question && !question.waiting ? "asking" : question || stuck(job) ? "resting" : "working" },
-      bar: job.you ? { words: "You're in control", why: "Pact can't see your screen" }
+      bar: job.you ? { words: job.away?.going !== undefined ? job.kept.line : "You're in control", why: "Pact can't see your screen" }
         : question?.kind === "yours" ? { words: "Waiting for you" }
         : job.say === undefined ? null : { words: job.say, ...(job.because !== undefined && { why: job.because }) },
     }
@@ -468,6 +506,7 @@ function openFloor(o: Deps) {
 
   /** The person did something at the Mac, or time went by with nothing from them. */
   function turned(news: { input?: "move" | "use"; afar?: boolean }, due = 0) {
+    if (news.input) near(jobs.get(holding ?? ""))
     const was = screen
     screen = yielding(was, { at: Math.max(now(), due), ...news, secure })
     if (screen === was) return quiet ? undefined : wait()
@@ -499,6 +538,7 @@ function openFloor(o: Deps) {
     secure = on
     if (on) turned({})
     else wait()
+    for (const job of jobs.values()) if (job.you) save(job)
   }
 
   /** by "front": the window only came to the front. */
@@ -1433,6 +1473,7 @@ function openFloor(o: Deps) {
       if (kept && goesOn(kept)) return void takeUp(kept, said)
       if (kept && over(kept.state)) return { job: create({ words: said, after: id, ...(kept.room !== undefined && !o.mayWork?.(kept.room) && { room: kept.room }) }) }
       const job = live(id)
+      near(job)
       const question = questions.of(job.id)
       if (question?.kind === "open") return answer({ question: question.id, words: said })
       if (job.kept.promise && floor.promise?.steer) return void await floor.promise.steer(job.id, said)
@@ -1442,6 +1483,7 @@ function openFloor(o: Deps) {
     async answer(details) { answer(details) },
     async take({ job: id }) {
       const job = live(id), was = job.touched
+      near(job)
       take(job, "chose")
       if (was) save(job)
     },
@@ -1696,10 +1738,11 @@ function openFloor(o: Deps) {
     shared: (job: Id) => { const going = jobs.get(job); return going && shared(going) },
     narrow: (job: Id) => { const going = jobs.get(job); return !!going && narrow(going) },
     desktop: (job: Id) => { const going = jobs.get(job); return !!going && holds(going) },
-    /** The person's own hand on the Mac from afar, which the Mac itself takes for Pact's. After they chose to take over nothing hands back by itself. */
+    /** The person's own hand on the Mac from afar, which the Mac itself takes for Pact's. After they chose to take over it is only a sign that they are there. */
     used(id: Id, input: "move" | "use" = "use") {
       const job = jobs.get(id)
       if (!job?.you || job.touched) turned({ input, afar: id === YOUR_MAC })
+      else near(job)
     },
     secure: setSecure,
     note(job: Id, words: string) { const going = jobs.get(job); if (going?.you && !going.end) note(going, words) },
@@ -1743,6 +1786,7 @@ function openFloor(o: Deps) {
       clearStills(Infinity)
       for (const job of jobs.values()) {
         job.expiry?.()
+        job.awayTimer?.()
         job.cut.abort()
         stopRun(job)
         wake(job)

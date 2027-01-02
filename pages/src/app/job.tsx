@@ -26,6 +26,7 @@ import { Page, PageSkeleton } from "./page.tsx"
 import { KnewCard } from "./run-path.tsx"
 import { Seen } from "./seen.tsx"
 import { CleanUp, StopDialog } from "./clean-up.tsx"
+import { lastSaid } from "./cards.ts"
 import { JobBox } from "./job-box.tsx"
 import { SaveProof } from "./proof.tsx"
 import { Making } from "./making.tsx"
@@ -92,19 +93,29 @@ function Said({ job, onStop }: { job: Job; onStop: () => void }) {
   const lines = useRef<HTMLDivElement>(null)
   const answer = useRef<HTMLLIElement>(null)
   const newest = useRef(true)
+  const [shown, setShown] = useState(false)
   const said = job.result && !job.chat.some((message) => message.about === "result") ? [...job.chat, { id: "result", from: "pact" as const, words: job.result, at: job.ended ?? job.started, about: "result" as const }] : job.chat
   const laid = job.found && said.findLast((message) => message.about === "result")
   useLayoutEffect(() => {
     if (!newest.current || !lines.current) return
     // A finished job opens at the start of what Pact answered, not at its last line.
     lines.current.scrollTop = !open && answer.current ? answer.current.offsetTop - 12 : lines.current.scrollHeight
-  }, [said.length, open])
+  }, [said.length, open, shown])
   const form = <JobBox job={job} call={<CallButton job={job.id} />} onStop={onStop} offers={offers} onSaid={(started) => started !== undefined && go(`/job/${started}`)} />
   return (
-    <section aria-labelledby="said">
+    <section aria-labelledby="said" className={open ? "job-dock" : undefined}>
       <h2 id="said" className="hidden">What was said</h2>
       <Card className="said">
-        <div ref={lines} className="said-lines" role="region" aria-labelledby="said" tabIndex={0} onScroll={({ currentTarget: at }) => (newest.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}>
+        {open && (
+          <button type="button" className="link-head" aria-expanded={shown} aria-controls="said-lines" onClick={() => setShown(!shown)}>
+            <span className="list-head">
+              <b>Chat</b>
+              {!shown && <span className="list-state">{lastSaid(job) ?? job.wish}</span>}
+            </span>
+            <Icon name="chevron-down" size={16} />
+          </button>
+        )}
+        <div ref={lines} id="said-lines" className="said-lines" hidden={open && !shown} role="region" aria-labelledby="said" tabIndex={0} onScroll={({ currentTarget: at }) => (newest.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}>
           <ol className="chat">
             <li data-from="you">
               <span className="hidden">You asked: </span>
@@ -273,10 +284,19 @@ function Body({ job }: { job: Job }) {
   const over = ended(job.state)
   const onCall = useCallHere(`/job/${job.id}`)
   const line = useCounted(lineOf(job), job.resumes)
+  const leaving = job.control === "you" && !over && job.resumes !== undefined && job.line.startsWith("Handing back")
+  useEffect(() => {
+    if (!leaving) return
+    // Taking over again is a sign that they are there, and changes nothing else.
+    const here = (event: Event) => !(event.target as Element).closest?.("[data-turn=back]") && void send("take", { job: job.id }).catch(() => {})
+    const signs = ["pointerdown", "keydown"] as const
+    for (const sign of signs) addEventListener(sign, here, true)
+    return () => { for (const sign of signs) removeEventListener(sign, here, true) }
+  }, [leaving, job.id])
   const sub = (
     <div className="job-sub">
       <Chip tone={job.state === "done" ? "good" : job.state === "failed" ? "bad" : job.state === "asking" || job.state === "yours" ? "warm" : "soft"}>{STATES[job.state]}</Chip>
-      <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : line}</span>
+      <span>{over ? `${day(job.ended ?? job.started)}${job.cents !== undefined && job.currency ? `, ${written({ cents: job.cents, currency: job.currency }, me?.currency ?? "")}` : ""}` : job.control === "you" ? leaving ? `${line}. Touch anywhere to keep the screen` : `${me?.pact ?? "Pact"} can’t see the screen until you hand back` : line}</span>
       {job.part && <ForWhom part={job.part} />}
       {job.from && <FromRecipe from={job.from} />}
       {job.on && <OnMac on={job.on} />}
@@ -285,11 +305,6 @@ function Body({ job }: { job: Job }) {
   const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
     <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={(!over || job.closes) && <Controls job={job} />}>
-      {job.control === "you" && !over && (
-        <Card className="notice">
-          <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
-        </Card>
-      )}
       {!over && <Friends job={job.id} />}
       {offered && (
         <Card className="notice">
@@ -308,7 +323,7 @@ function Body({ job }: { job: Job }) {
           ))}
           {job.list?.you === "asker" && <YourList list={job.list} />}
           {job.part && <YourPart job={job} />}
-          <Said job={job} onStop={() => setStopping(true)} />
+          {over && <Said job={job} onStop={() => setStopping(true)} />}
           {job.again && (
             <div className="buttons">
               <Act look="go" onPress={async () => go(`/job/${(await send("ask", { words: job.wish, after: job.id })).job}`)}>
@@ -348,6 +363,7 @@ function Body({ job }: { job: Job }) {
           )}
         </div>
       </div>
+      {!over && <Said job={job} onStop={() => setStopping(true)} />}
       {saving && <SaveRecipe job={job} onClose={() => setSaving(false)} />}
       {stopping && !over && <StopDialog job={job} onClose={() => setStopping(false)} />}
     </Page>

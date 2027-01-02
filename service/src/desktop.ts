@@ -40,6 +40,18 @@ export function due(screen: Screen, at: number): number | undefined {
   if (screen.is === "returning") return Math.max(0, screen.from + NOTICE - at)
 }
 
+export const AWAY = seconds(limits.job.awaySeconds), AWAY_NOTICE = seconds(limits.job.awayNoticeSeconds)
+
+/** near: the last sign of the person who took over. going: since when the job says it is handing back. */
+export type Away = { near: number; going?: number }
+
+/** What time alone makes of a person who took over. "gone": they are away, and were told. */
+export function leaving(was: Away, at: number): Away | "gone" {
+  if (was.going !== undefined) return at - was.going >= AWAY_NOTICE ? "gone" : was
+  return at - was.near >= AWAY ? { ...was, going: at } : was
+}
+export const leavesIn = (away: Away, at: number): number => Math.max(0, away.going === undefined ? away.near + AWAY - at : away.going + AWAY_NOTICE - at)
+
 /** What a job that could go, and doesn't, shows for it. resumes: when Pact carries on by itself, for the countdown.
  *  after: the title of the job that has the desktop. begun: it has done something already. */
 export function standing(o: { holds: boolean; after?: string; screen: Screen; begun: boolean }): { line: string; resumes?: number } | undefined {

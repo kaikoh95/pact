@@ -4,8 +4,9 @@ import { limits } from "../../../engine/src/limits.ts"
 /** A job's line, with the seconds left while it counts down to going on by itself. A device whose clock is off never counts past the notice. */
 export function counted({ line, resumes }: { line: string; resumes?: number | undefined }, now: number): string {
   if (resumes === undefined) return line
-  const left = Math.min(limits.job.noticeSeconds, Math.ceil((resumes - now) / 1000))
-  const does = line.startsWith("Starting") ? "Starting" : "Carrying on"
+  const away = line.startsWith("Handing back")
+  const left = Math.min(away ? limits.job.awayNoticeSeconds : limits.job.noticeSeconds, Math.ceil((resumes - now) / 1000))
+  const does = away ? "Handing back" : line.startsWith("Starting") ? "Starting" : "Carrying on"
   return left > 0 ? `${does} in ${left}` : `${does} now`
 }
 

@@ -19,7 +19,7 @@ const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends nu
   watch: ["letters", "words", "perPerson", "tipHours"],
   graph: ["offered", "placeNotes", "unhelpful", "tasks"],
   promise: ["whatLetters", "beatSeconds", "daysAfter"],
-  job: ["visitMinutes", "recipeSteps", "quietSeconds", "noticeSeconds"],
+  job: ["visitMinutes", "recipeSteps", "quietSeconds", "noticeSeconds", "awaySeconds", "awayNoticeSeconds"],
   app: ["codeSeconds", "codes", "windows", "commandsAtOnce", "saidBytes", "unreadBytes", "updateMegabytes", "macAnswerSeconds", "farFiles", "unlockSeconds"],
   portal: ["browsers", "visitors", "codes", "codeSeconds", "homeCodeMinutes", "askSeconds", "savingDays"],
   relay: ["passes", "turnedAway", "packetBytes", "signInMinutes", "wrongCodes", "requests", "requestsSeconds"],

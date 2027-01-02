@@ -37,6 +37,16 @@ struct AfarTests {
     while posted().last != .leftMouseUp { try await Task.sleep(for: .milliseconds(10)) }
   }
 
+  @Test func theEdgesAreOnTheScreenAndArePushedAgainst() {
+    let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+    #expect(Whole.place([1, 1], on: screen) == CGPoint(x: 1727, y: 1116) && Whole.place([0.5, 0], on: screen) == CGPoint(x: 864, y: 0))
+    let low = CGPoint(x: 864, y: 1116), middle = CGPoint(x: 864, y: 500)
+    #expect(Whole.push(from: low, to: low, on: screen) == (0, 20))
+    #expect(Whole.push(from: middle, to: low, on: screen) == (0, 616))
+    #expect(Whole.push(from: middle, to: CGPoint(x: 860, y: 503), on: screen) == (-4, 3))
+    #expect(Whole.push(from: middle, to: CGPoint(x: 864, y: 0), on: screen) == (0, -500))
+  }
+
   @Test func modifiers() throws {
     #expect(try Shortcut.flags("") == [] && Shortcut.flags("cmd+shift") == [.maskCommand, .maskShift])
     #expect(throws: (any Error).self) { try Shortcut.flags("cmd+x") }

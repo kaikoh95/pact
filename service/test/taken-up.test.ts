@@ -1,4 +1,4 @@
-import { NOTICE } from "../src/desktop.ts"
+import { AWAY, AWAY_NOTICE, NOTICE } from "../src/desktop.ts"
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -18,7 +18,7 @@ import { openViews } from "../src/views.ts"
 
 const T = new Date(2026, 11, 1, 9, 0).getTime()
 
-function world(t: TestContext) {
+function world(t: TestContext, time: { now(): number; later: typeof soon } = { now: () => T, later: soon }) {
   const home = mkdtempSync(join(tmpdir(), "pact-taken-up-"))
   mkdirSync(join(home, "files"))
   const store = openPrivate(home), views = openViews(), keys = openKeys(home, "Mac"), record = openRecord(home, keys, () => T)
@@ -35,7 +35,7 @@ function world(t: TestContext) {
     ask: async what => (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : {}) as never,
   }
   const jobs = openJobs({
-    home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), onPause: () => () => {},
+    home, record, private: store, hands, views, keys, ais, now: time.now, later: time.later, looked: Promise.resolve(), onPause: () => () => {},
   })
   t.after(() => { jobs.close(); views.close(); record.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   const started = async (n: number) => { for (let i = 0; i < 200 && runs.length < n; i++) await new Promise(setImmediate) }
@@ -130,5 +130,67 @@ test("End on Your Mac lets the job go on at once, but not one they took over", a
   jobs.used(YOUR_MAC)
   await jobs.handlers.back({ job: YOUR_MAC })
   assert.equal(jobs.acting(job), false)
+  await jobs.handlers.stop({ job })
+})
+
+function clock() {
+  let at = T
+  const timers = new Set<{ at: number; done: () => void }>()
+  return {
+    now: () => at,
+    later(ms: number, done: () => void) { const one = { at: at + ms, done }; timers.add(one); return () => { timers.delete(one) } },
+    async pass(ms: number) {
+      for (const end = at + ms; ;) {
+        const next = [...timers].filter(one => one.at <= end).sort((a, b) => a.at - b.at)[0]
+        at = next ? Math.max(at, next.at) : end
+        if (!next) break
+        timers.delete(next)
+        next.done()
+        await new Promise(setImmediate)
+      }
+    },
+  }
+}
+
+test("who took over and is gone hands back after the wait and a countdown, and any sign of them keeps it theirs", async t => {
+  const time = clock(), { jobs, store, started } = world(t, time)
+  const { job } = await jobs.handlers.ask({ words: "Find a lamp" })
+  await time.pass(NOTICE)
+  await started(1)
+  const seen = () => { const { control, line, resumes } = store.get("job", job)!; return [control, line, resumes === undefined ? undefined : resumes - time.now()] }
+  await jobs.handlers.take({ job })
+  await time.pass(AWAY - 1000)
+  assert.deepEqual(seen(), ["you", "You have the screen", undefined])
+  jobs.used(job, "move")
+  await time.pass(AWAY - 1000)
+  assert.deepEqual(seen(), ["you", "You have the screen", undefined], "a touch starts the wait again")
+  await time.pass(1000)
+  assert.deepEqual(seen(), ["you", "Handing back in a moment", AWAY_NOTICE])
+  await time.pass(AWAY_NOTICE - 1)
+  await jobs.handlers.take({ job })
+  assert.deepEqual(seen(), ["you", "You have the screen", undefined], "a sign during the countdown calls it off")
+  jobs.secure(true)
+  await time.pass(AWAY * 3)
+  assert.equal(seen()[0], "you", "not while keys go unheard")
+  jobs.secure(false)
+  await time.pass(AWAY + AWAY_NOTICE - 1)
+  assert.equal(seen()[0], "you", "the whole wait starts after that")
+  await time.pass(1)
+  assert.equal(seen()[0], "pact")
+  assert.equal(store.list("step", job).filter(step => step.words === "You were away, so Pact carried on").length, 1)
+  await jobs.handlers.stop({ job })
+})
+
+test("a step that Pact left to the person is never handed back by itself", async t => {
+  const time = clock(), { jobs, store, runs, started } = world(t, time)
+  const { job } = await jobs.handlers.ask({ words: "Find a lamp" })
+  await time.pass(NOTICE)
+  await started(1)
+  void runs[0]!.use("hand_over", { what: "password", say: "Sign in" }, new AbortController().signal).catch(() => {})
+  await new Promise(setImmediate)
+  await jobs.handlers.take({ job })
+  assert.equal(store.get("job", job)!.theirs, "password")
+  await time.pass(AWAY * 5)
+  assert.equal(store.get("job", job)!.control, "you")
   await jobs.handlers.stop({ job })
 })

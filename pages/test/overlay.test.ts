@@ -16,6 +16,7 @@ test("a paused job counts down to going on by itself", () => {
     ["You have the screen", 1000, "Carrying on in 1"],
     ["Carrying on in a moment", 0, "Carrying on now"],
     ["Carrying on in a moment", 90_000, `Carrying on in ${most}`],
+    ["Handing back in a moment", 90_000, `Handing back in ${limits.job.awayNoticeSeconds}`],
   ]
   for (const [line, left, says] of rows) assert.equal(counted({ line, resumes: left === undefined ? undefined : 5000 + left }, 5000), says, `${line} ${left}`)
 })

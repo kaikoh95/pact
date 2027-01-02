@@ -63,7 +63,7 @@ function Avatar({ job }: { job: string }) {
 
 const OLD_TAP = "The picture is old, so nothing was pressed. Try again when it moves."
 const NOTHING_COPIED = "Nothing is copied on your Mac yet. Copy something there first."
-const NO_WRITE = "This browser didn’t let Pact put it on your clipboard. Press Copy from Mac."
+const NO_WRITE = "This browser didn’t let Pact put it on your clipboard. Press Keyboard, Shortcuts, then Copy from Mac."
 const NO_READ = "This browser didn’t let Pact read your clipboard. Allow pasting and try again."
 
 /** Begun inside the press, with the text still on its way: Safari on an iPhone lets a page write to the clipboard only like that. */
@@ -149,7 +149,7 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
       pad: padding, hovers: () => hovers.current, pressed: () => press.current(),
       get at() { return spot.current },
       set at(at) { spot.current = at },
-      drawn: (x, y) => { if (pointer.current) pointer.current.style.transform = `translate(${x}px,${y}px)` },
+      drawn: (x, y) => { if (pointer.current) pointer.current.style.transform = `translate(${box.offsetLeft + x}px,${box.offsetTop + y}px)` },
       steer: steer(async (finger) => {
         if (waits.current && "press" in finger) return setWhy(OLD_TAP)
         const sent = send("touch", { job, picture: shown(), finger })
@@ -185,21 +185,21 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
     }))
   }
   useEffect(() => { if (what) setFull(false) }, [what])
+  // Focused straight from the tap, or iOS shows no keyboard.
+  const ownKeys = () => (field.current!.focus(), setFull(false))
 
   if (bare) return <Problem why={why} />
   return (
     <>
       <textarea ref={field} className="live-keys" aria-label="Keyboard for the Mac" aria-description="Every key goes to your Mac. Press Control, Option and Escape together to leave." onFocus={() => ((box.dataset.typing = ""), setTyping(true))} onBlur={() => (delete box.dataset.typing, setTyping(false))} autoCapitalize="off" autoCorrect="on" />
-      <div className="buttons">
-        {/* Focused straight from the tap, or iOS shows no keyboard. */}
-        <Button icon="keyboard" aria-pressed={typing} onClick={() => field.current!.focus()}>
+      <div className="buttons live-tools">
+        <Button icon="keyboard" aria-pressed={full || typing} onClick={sign ? ownKeys : () => {
+          if (!full) typeHere(undefined)
+          if (coarse()) field.current!.blur()
+          setFull(!full)
+        }}>
           Keyboard
         </Button>
-        {!sign && (
-          <Button icon="keyboard" aria-pressed={full} onClick={() => (full || typeHere(undefined), setFull(!full))}>
-            Full keyboard
-          </Button>
-        )}
         {!sign && canFill() && (
           <Button icon="keyboard" aria-pressed={filling} onClick={fill}>
             {filling ? "Leave full screen" : "Full screen, all keys"}
@@ -215,36 +215,38 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
         )}
         {!sign && (
           <Button icon="lock" aria-pressed={!!what} onClick={() => typeHere(what ? undefined : job)}>
-            Private field
-          </Button>
-        )}
-        {!sign && (
-          <Button icon="copy" onClick={copy}>
-            Copy from Mac
-          </Button>
-        )}
-        {!sign && (
-          <Button icon="clipboard" onClick={() => paste()}>
-            Paste to Mac
+            Private
           </Button>
         )}
       </div>
-      {filling && <p className="note">Shortcuts go to the other Mac. Hold Escape to leave. Cmd+V pastes what you copied here. Your own Mac may keep Cmd+Tab and Cmd+Space: press those on Full keyboard.</p>}
+      {filling && <p className="note">Shortcuts go to the other Mac. Hold Escape to leave. Cmd+V pastes what you copied here. Your own Mac may keep Cmd+Tab and Cmd+Space: press those on Keyboard.</p>}
       {padding && <p className="note">Slide to move the pointer, tap to click. Two fingers scroll, tap with two for the other button, and hold, then slide, to drag.</p>}
       {padding && createPortal(
         <span ref={pointer} className="live-pointer" aria-hidden="true">
           {cursor ? <img src={cursor.src} alt="" style={{ width: cursor.size[0], height: cursor.size[1], margin: `${-cursor.spot[1]}px 0 0 ${-cursor.spot[0]}px` }} />
             : <svg width="16" height="20" viewBox="0 0 16 20"><path d={ARROW} fill="#111" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" /></svg>}
-        </span>, box)}
-      {full && !what && <FullKeyboard say={type} after={(keys) => (keys.key === "cmd+c" || keys.key === "cmd+x") && copy()} />}
+        </span>, box.parentElement!)}
+      {full && !what && <FullKeyboard say={type} after={(keys) => (keys.key === "cmd+c" || keys.key === "cmd+x") && copy()} shortcuts={<>
+        <Button icon="copy" onClick={copy}>
+          Copy from Mac
+        </Button>
+        <Button icon="clipboard" onClick={() => paste()}>
+          Paste to Mac
+        </Button>
+        {(coarse() || !mouse) && (
+          <Button icon="keyboard" onClick={ownKeys}>
+            {coarse() ? "Phone keyboard" : "Type from here"}
+          </Button>
+        )}
+      </>} />}
       {done && !why && <p className="note" role="status">{done}</p>}
       <Problem why={why} />
     </>
   )
 }
 
-/** bare: only the picture and taps on it, for where something else has the typing. */
-export function Live({ job, line: words, still, control, sign, shown: toFriend = false, mac = false, bare = false, turn, no }: { job: string; line: string; still: ReactNode; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined; mac?: boolean; bare?: boolean; turn?: ReactNode; no?: (why: string | undefined) => void }) {
+/** line: what the job is at, for where the circle doesn't say it. bare: only the picture and taps on it, for where something else has the typing. */
+export function Live({ job, line: words, still, control, sign, shown: toFriend = false, mac = false, bare = false, turn, no }: { job: string; line?: string; still: ReactNode; control: "pact" | "you"; sign?: Sign; whole?: boolean | undefined; shown?: boolean | undefined; mac?: boolean; bare?: boolean; turn?: ReactNode; no?: (why: string | undefined) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
@@ -254,11 +256,10 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
   useEffect(() => (fingering ? () => typeHere(undefined) : undefined), [fingering])
   const line = useLine()
   const shown = useSyncExternalStore(watch, visible)
-  const [paused, setPaused] = useState(false)
   const [drawn, setDrawn] = useState(false)
   const [old, setOld] = useState(false)
   const can = typeof VideoDecoder !== "undefined"
-  const on = can && shown && !paused && line === "open"
+  const on = can && shown && line === "open"
 
   useEffect(() => {
     if (!on) return
@@ -292,8 +293,8 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
       <div ref={box} className="live-screen" data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={afar(job) && control === "pact" && !sign ? () => setOffer(true) : undefined} onLoad={shape}>
         {!drawn && still}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
-        {drawn && !paused && !toFriend && !mac && <Avatar job={job} />}
-        {drawn && (old || line !== "open") && !paused && <p className="live-old" role="status">Seeing what was there a moment ago</p>}
+        {drawn && !toFriend && !mac && <Avatar job={job} />}
+        {drawn && (old || line !== "open") && <p className="live-old" role="status">Seeing what was there a moment ago</p>}
       </div>
       {offer && control === "pact" && (
         <div className="live-offer" role="status">
@@ -307,17 +308,8 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
       )}
       {fingering && drawn && <Hands mac={mac} bare={bare} job={job} box={box.current!} canvas={canvas.current!} shown={() => showing.current} sign={sign} old={old || line !== "open"} />}
       {fingering && what && <PrivateField job={job} what={what} />}
-      {drawn && !mac && <Bar job={job} line={words} />}
-      {(turn || drawn) && !bare && (
-        <div className="buttons">
-          {turn}
-          {drawn && (
-            <Button aria-pressed={paused} onClick={() => setPaused(!paused)}>
-              {paused ? "Go on with the picture" : "Pause picture"}
-            </Button>
-          )}
-        </div>
-      )}
+      {drawn && !mac && words !== undefined && <Bar job={job} line={words} />}
+      {turn && !bare && <div className="buttons">{turn}</div>}
     </div>
   )
 }

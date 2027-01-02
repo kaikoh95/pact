@@ -14,5 +14,5 @@ const TakeOver = ({ job }: { job: Job }) => (
 /** A job's screen as it works. turn: with Take over, where no box of the job's has it. */
 export function Seen({ job, turn }: { job: Job; turn?: true }) {
   if (!pictured(job)) return null
-  return <Live key={String(job.desktop)} job={job.id} control={job.control === "you" ? "you" : "pact"} line={job.line} turn={turn && job.control !== "you" && <TakeOver job={job} />} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} />
+  return <Live key={String(job.desktop)} job={job.id} control={job.control === "you" ? "you" : "pact"} turn={turn && job.control !== "you" && <TakeOver job={job} />} still={job.picture ? <Picture address={job.picture} /> : <p className="note">The picture is on its way.</p>} />
 }

@@ -90,7 +90,9 @@
     "visitMinutes": 240,
     "recipeSteps": 200,
     "quietSeconds": 5,
-    "noticeSeconds": 3
+    "noticeSeconds": 3,
+    "awaySeconds": 300,
+    "awayNoticeSeconds": 10
   },
   "app": {
     "codeSeconds": 120,

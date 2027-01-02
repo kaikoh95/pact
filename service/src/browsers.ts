@@ -300,7 +300,7 @@ export function openBrowsers(o: {
   // Which ways in belong to a Mac on the account this one is signed in to. Kept in memory only, and checked against the
   // account each time, so that signing out ends it.
   const proven = new Map<string, string>()
-  const proved = new Set<string>()
+  const proved = new Set<string>(), PROVING = ", proving"
   const sameAs = (way: string) => { const mine = account.id(); return mine !== undefined && proven.get(way) === mine }
   const account = openAccount({
     home: o.home, at, now: o.now, later,
@@ -309,6 +309,8 @@ export function openBrowsers(o: {
       async admit(said) {
         const way = portal.macWith(said.print, said.key)
         if (way === undefined) {
+          // Its pairing has ended meanwhile, as when it was revoked: a proof never makes another.
+          if (said.name.endsWith(PROVING)) return
           const id = await portal.admit(said)
           if (id !== undefined) o.mine.wider?.("signIn", id)
           return id
@@ -842,7 +844,7 @@ export function openBrowsers(o: {
       if (mine === undefined) return false
       if (!again && proved.has(mark)) return true
       if (!account.others().some(one => one.meet === meet && one.line === line)) return false
-      if (!await account.enter(meet, { print: printOf(paired.pass), key, sign: (paired.sign ?? newSigning()).key, name: (o.mine.macName?.() ?? "Mac").slice(0, 60) || "Mac" })) return false
+      if (!await account.enter(meet, { print: printOf(paired.pass), key, sign: (paired.sign ?? newSigning()).key, name: `${(o.mine.macName?.() ?? "Mac").slice(0, 60)}${PROVING}` })) return false
       proved.add(mark)
       return true
     },

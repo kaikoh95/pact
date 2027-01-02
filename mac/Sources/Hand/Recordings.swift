@@ -12,6 +12,8 @@ actor Recordings {
   private let seen = OSAllocatedUnfairLock(initialState: Listener())
   private var all: [String: Recording] = [:]
   private var windowOf: [String: CGWindowID] = [:]
+  /// A job that is carried on may be filmed to the same name again, once its video has taken the place of the first film.
+  private var ended: Set<String> = []
   private var closed = false
   private var changed: @Sendable () async -> Void = {}
 
@@ -31,7 +33,7 @@ actor Recordings {
   func start(_ window: Seen, file: String) async throws -> Double {
     guard !closed else { throw Sorry("Pact is quitting.") }
     guard file.hasPrefix("/") else { throw Sorry("A recording needs the whole path of its file.") }
-    guard all[file] == nil else { throw Sorry("That recording is already under way.") }
+    guard all[file] == nil || ended.remove(file) != nil else { throw Sorry("That recording is already under way.") }
     let seen = seen
     let recording = Recording(file: URL(fileURLWithPath: file), limits: limits, frames: window.id == Lock.window ? display : make) { id, sample in
       seen.withLock { $0.told }(id, sample)
@@ -82,6 +84,7 @@ actor Recordings {
   }
 
   private func over(_ file: String) async {
+    if all[file] != nil { ended.insert(file) }
     guard windowOf.removeValue(forKey: file) != nil else { return }
     await changed()
   }

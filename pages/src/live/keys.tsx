@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
+import { TabList } from "../app/tabs.tsx"
 
 type Held = "ctrl" | "alt" | "cmd" | "shift"
 type Layer = "letters" | "digits" | "signs" | "more"
@@ -61,10 +62,11 @@ function struck(key: Key, held: ReadonlySet<Held>): Struck {
 }
 
 /** `after`: told once more inside the click that ends a press. Only there does a phone's browser let a page write to the clipboard. */
-export function FullKeyboard({ say, after }: { say: (keys: Struck) => void; after?: (keys: Struck) => void }) {
+export function FullKeyboard({ say, after, shortcuts }: { say: (keys: Struck) => void; after?: (keys: Struck) => void; shortcuts: ReactNode }) {
   const [held, setHeld] = useState<ReadonlyMap<Held, "once" | "locked">>(new Map())
   const [layer, setLayer] = useState<Layer>("letters")
   const [desk, setDesk] = useState(false)
+  const [tab, setTab] = useState<"keys" | "shortcuts">("keys")
   const fit = useRef<HTMLDivElement>(null)
   const tapped = useRef<{ hold: Held; at: number }>(undefined)
   const pointed = useRef<Element>(undefined)
@@ -138,8 +140,12 @@ export function FullKeyboard({ say, after }: { say: (keys: Struck) => void; afte
   )
   return (
     <div ref={fit} className="board-fit">
-      <div className="board gel" role="group" aria-label="Full keyboard" data-desk={desk || undefined} onContextMenu={(event) => event.preventDefault()}>
-        {desk ? DESK.map((keys, i) => row(keys, i, !i)) : [row(BAR, -1, true), ...THUMBS[layer].map((keys, i) => row(keys, i))]}
+      <TabList id="board-" label="Keyboard" at={tab} tabs={[["keys", "Keys"], ["shortcuts", "Shortcuts"]]} onPick={setTab} />
+      <div className="board-tabs" role="tabpanel" id="board-panel" aria-labelledby={`board-${tab}`}>
+        <div className="board gel" role="group" aria-label="Keys" data-desk={desk || undefined} data-off={tab !== "keys" || undefined} onContextMenu={(event) => event.preventDefault()}>
+          {desk ? DESK.map((keys, i) => row(keys, i, !i)) : [row(BAR, -1, true), ...THUMBS[layer].map((keys, i) => row(keys, i))]}
+        </div>
+        <div className="board-shortcuts" data-off={tab !== "shortcuts" || undefined}>{shortcuts}</div>
       </div>
     </div>
   )

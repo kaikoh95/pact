@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -245,6 +246,16 @@ test("a Mac that is off when it is revoked is off the others at once, and loses 
   await until("it is to come back", () => main.stamps().revoked[0]?.back)
   await mini.on()
   await joined(main, mini)
+})
+
+test("a proof of a pairing that has ended lets nothing in, as a new browser on the account is", async t => {
+  const portal = await accounts(t), main = await mac(t, portal, "MacBook", ANA)
+  const { meet } = await until("it is on the account", () => portal.macs()[0]), key = () => randomBytes(32).toString("base64url")
+  const comes = (name: string) => portal.enter(tokenOf(ANA), { meet, print: key(), key: key(), sign: randomBytes(32).toString("hex"), name } as { meet: string })
+  assert.equal(await comes("Mini, proving"), false)
+  assert.deepEqual(main.own.views.browsers.list, [])
+  assert.equal(await comes("Phone"), true)
+  await until("the browser is listed", () => main.own.views.browsers.list.length === 1)
 })
 
 test("the only Mac gets a new stamp at once, and stays usable", async t => {

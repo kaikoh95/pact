@@ -307,7 +307,7 @@ export function YourMac({ mac }: { mac?: string | undefined }) {
         <>
           {!me.mac.awake && (
             <p className="note" role="status">
-              {name} is asleep or locked. To unlock it, press Private field and type your Mac’s password. Pact doesn’t see or keep it.
+              {name} is asleep or locked. To unlock it, press Private and type your Mac’s password. Pact doesn’t see or keep it.
             </p>
           )}
           <JobNow at={at} />

@@ -12,8 +12,19 @@ enum Whole {
 
   static func place(_ at: [Double], on screen: CGRect) -> CGPoint? {
     guard at.count == 2, at.allSatisfy({ $0 >= 0 && $0 <= 1 }) else { return nil }
-    return CGPoint(x: screen.minX + at[0] * screen.width, y: screen.minY + at[1] * screen.height)
+    // The far edges themselves are already outside the screen.
+    return CGPoint(x: min(screen.minX + at[0] * screen.width, screen.maxX - 1), y: min(screen.minY + at[1] * screen.height, screen.maxY - 1))
   }
+
+  /// A mouse at an edge goes on pushing against it, which is what a hidden Dock waits for.
+  static func push(from: CGPoint?, to at: CGPoint, on screen: CGRect) -> (x: Int64, y: Int64) {
+    func one(_ now: CGFloat, _ was: CGFloat?, _ least: CGFloat, _ most: CGFloat) -> Int64 {
+      let by = Int64((now - (was ?? now)).rounded())
+      return now <= least ? min(by, -pushes) : now >= most ? max(by, pushes) : by
+    }
+    return (one(at.x, from?.x, screen.minX, screen.maxX - 1), one(at.y, from?.y, screen.minY, screen.maxY - 1))
+  }
+  private static let pushes: Int64 = 20
 
   private static func mouse(_ type: CGEventType, at place: CGPoint) async throws {
     Touch.mouse(type, at: place, count: 1)

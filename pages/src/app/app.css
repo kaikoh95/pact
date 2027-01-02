@@ -231,11 +231,21 @@ textarea.like-text { resize: vertical }
 .live-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 .live > .buttons > .btn[aria-pressed="true"] { color: #2b2524; background: linear-gradient(#ffe2a6, #ffc95c) }
 .live-screen[data-typing]::after { content: ""; position: absolute; inset: 0; border-radius: 20px; box-shadow: inset 0 0 0 3px #ffc95c; pointer-events: none }
-.live-pointer { position: absolute; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)) }
+/* Beside the picture and not in it, or at the lowest line nothing of it would show. */
+.live { position: relative }
+.live-pointer { position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)) }
 .live-pointer > * { display: block; max-width: none }
 .live-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px }
-.board-fit { justify-self: stretch; min-width: 0; scroll-margin-block: 12px calc(14px + env(safe-area-inset-bottom)) }
-.board { display: flex; flex-direction: column; max-width: 32rem; margin-inline: auto; padding: 3px 2px; border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+@media (max-width: 30em) { .live-tools { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 8px; justify-self: stretch } .live-tools > button { padding-inline: 8px; gap: 6px; font-size: .9375rem; white-space: nowrap } }
+.board-fit { display: grid; gap: 10px; justify-self: stretch; min-width: 0; scroll-margin-block: 12px calc(14px + env(safe-area-inset-bottom)) }
+.board { display: flex; flex-direction: column; width: 100%; max-width: 32rem; margin-inline: auto; padding: 3px 2px; border-radius: 18px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+.board-fit > .tab-list { justify-self: center }
+/* One on the other, so that the page stays as tall whichever tab is open. */
+.board-tabs { display: grid; min-width: 0 }
+.board-tabs > * { grid-area: 1 / 1; min-width: 0 }
+.board-tabs > [data-off] { visibility: hidden }
+.board-shortcuts > button { padding-inline: 12px; white-space: nowrap }
+.board-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: 10px; align-content: start; width: 100%; max-width: 32rem; margin-inline: auto }
 .board-row { display: flex }
 .board-key { position: relative; flex: 1 1 0; min-width: 0; height: 52px; touch-action: none; -webkit-tap-highlight-color: transparent }
 .board-cap { position: absolute; inset: 3px 2px; display: grid; place-items: center; border-radius: 9px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 0 1px var(--line); font-size: .8125rem; font-weight: 650; color: var(--soft) }
@@ -250,7 +260,7 @@ textarea.like-text { resize: vertical }
 .board-key:focus-visible { outline: 0 }
 .board-key:focus-visible .board-cap { outline: 3px solid var(--ink); outline-offset: -3px }
 @media (pointer: coarse) { .board-key[data-letter][data-down] .board-cap { z-index: 1; translate: 0 -50px; scale: 1.25; background: var(--warm); color: var(--on-warm); box-shadow: 0 0 0 1px var(--line), 0 8px 18px -6px light-dark(rgba(90, 60, 50, .5), rgba(0, 0, 0, .8)) } }
-@media (max-width: 32em) { .board { margin-inline: calc(50% - 50vw); border-radius: 14px } }
+@media (max-width: 32em) { .board { width: auto; margin-inline: calc(50% - 50vw); border-radius: 14px } }
 .board[data-desk] { max-width: 46rem; padding: 6px }
 .board[data-desk] .board-key { height: 46px; touch-action: none }
 .board[data-desk] .board-row[data-bar] .board-key { flex-basis: 0; flex-shrink: 1; height: 38px }
@@ -261,6 +271,20 @@ textarea.like-text { resize: vertical }
 .live-bar { display: flex; align-items: center; gap: 10px; width: 100%; font-size: .9375rem }
 .said { display: flex; flex-direction: column }
 .said-lines { position: relative; display: flex; flex-direction: column; max-height: min(30rem, 60dvh); overflow-y: auto; overscroll-behavior: contain; padding: 16px 14px 8px; border-radius: 20px 20px 0 0 }
+.said-lines[hidden] { display: none }
+/* Over what scrolls, so that Pact can be told and stopped from anywhere on the page. */
+.page > .job-dock { position: sticky; z-index: 7; bottom: max(12px, env(safe-area-inset-bottom)); width: min(100%, 44rem); margin-inline: auto }
+/* The full keyboard takes the lower half itself. */
+.page:has(.board-fit) > .job-dock { position: static }
+.job-dock > .card { box-shadow: 0 0 0 1px var(--line), 0 16px 40px -12px light-dark(rgba(120, 66, 44, .45), rgba(0, 0, 0, .85)) }
+.job-dock .task-box { min-height: 46px }
+@media (min-width: 62.01em) { .page > .job-dock { width: calc(100% - 20rem - 24px); margin-inline: 0 } }
+.job-dock .link-head { min-height: 44px; padding: 6px 16px }
+.job-dock .link-head[aria-expanded="false"] > svg { rotate: 180deg }
+.job-dock .link-head[aria-expanded="true"] > svg { rotate: none }
+.job-dock > .card { max-height: 60dvh }
+.job-dock .said-lines { flex: 0 1 auto; min-height: 0; max-height: none }
+.job-dock .said > :not(.said-lines) { flex: none }
 .said-lines:focus-visible { outline-offset: -3px }
 .said-lines .chat { margin-top: auto }
 .said-lines > .note { margin: auto; text-align: center }

@@ -31,6 +31,20 @@ private final class Camera: Sendable {
 }
 
 struct LiveTests {
+  @Test(.timeLimit(.minutes(1))) func aJobCarriedOnIsFilmedToANameThatIsFreeAgain() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "pact-\(UUID().uuidString).mp4").path
+    defer { try? FileManager.default.removeItem(atPath: file) }
+    let window = Seen(id: 7, pid: 0, bundle: "", frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+    let recordings = Recordings(frames: Camera(fails: 0).make) { _ in }
+    _ = try await recordings.start(window, file: file)
+    await #expect(throws: Sorry.self) { try await recordings.start(window, file: file) }
+    _ = try await recordings.end(file)
+    try FileManager.default.removeItem(atPath: file)
+    _ = try await recordings.start(window, file: file)
+    await #expect(throws: Sorry.self) { try await recordings.start(window, file: file) }
+    _ = try await recordings.end(file)
+  }
+
   private func live(_ camera: Camera, places: @escaping Live.Places = { _, _, _, _ in [] }) -> (Live, AsyncStream<Data>) {
     let (pictures, sent) = AsyncStream<Data>.makeStream()
     let live = Live(make: camera.make, find: { _ in Seen(id: 7, pid: 0, bundle: "", frame: CGRect(x: 0, y: 0, width: 320, height: 200)) },

@@ -85,6 +85,8 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `job.recipeSteps` | 200 | Steps of a recipe that someone else shared. |
 | `job.quietSeconds` | 5 | Seconds without a touch of the mouse or keyboard after which a job that stopped for its person gets ready to carry on. |
 | `job.noticeSeconds` | 3 | Seconds a job says that it is about to carry on, before it does. |
+| `job.awaySeconds` | 300 | Seconds without a sign of a person who pressed Take over, after which the job gets ready to carry on. |
+| `job.awayNoticeSeconds` | 10 | Seconds the job then says so, before it does. |
 | `app.codeSeconds` | 120 | Seconds a code for one of the Mac's own windows works. |
 | `app.codes` | 20 | Such codes at once. |
 | `app.windows` | 100 | Windows on the Mac that are remembered. |

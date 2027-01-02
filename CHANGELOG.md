@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.47
+
+- While a job runs, its chat stays at the bottom of the screen with the history folded, so the Mac's screen and its buttons are near the top. Open the chat and it scrolls by itself.
+- Under a Mac's screen there is one row: Keyboard, Touchpad and Private. Keyboard has two tabs, Keys and Shortcuts. Copy, paste and your phone's own keyboard are in Shortcuts. Pause picture is gone.
+- If you take over a job and go away, Pact carries on by itself after five minutes, with ten seconds' notice. Touch anywhere to keep the screen.
+- With Touchpad the pointer can be seen right up to the edges of the screen, and pushes against them, which is what a hidden Dock waits for.
+- A job that is carried on after it ended is recorded again.
+- A Mac you revoked can't come back in with its old pairing. Before, one on your own account now and then could.
+
 ## 0.1.46
 
 - A job's page no longer shows a call's sound by itself, since the job's video has the call in it. The sound is shown there only when nothing was recorded, and in Replay for a call that came after the video was made.

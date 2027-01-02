@@ -74,6 +74,11 @@ final class Afar: Sendable {
     let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: one.type, mouseCursorPosition: one.at, mouseButton: one.right ? .right : .left)
     event?.flags = one.flags
     if one.type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: one.count) }
+    if [.mouseMoved, .leftMouseDragged, .rightMouseDragged].contains(one.type) {
+      let by = Whole.push(from: CGEvent(source: nil)?.location, to: one.at, on: CGDisplayBounds(CGMainDisplayID()))
+      event?.setIntegerValueField(.mouseEventDeltaX, value: by.x)
+      event?.setIntegerValueField(.mouseEventDeltaY, value: by.y)
+    }
     Touch.post(event)
   }
 
