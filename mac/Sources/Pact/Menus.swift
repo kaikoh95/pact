@@ -36,9 +36,12 @@ import AppKit
     return bar
   }
 
-  static func bar(target: AnyObject?, open: Selector, stop: Selector, call: (muted: Bool, mute: Selector, end: Selector)? = nil,
+  /// floating: whether it shows. Nil while Pact isn't up.
+  static func bar(target: AnyObject?, open: Selector, floating: (shown: Bool, turn: Selector)? = nil, pause: (on: Bool, turn: Selector), call: (muted: Bool, mute: Selector, end: Selector)? = nil,
                   guests: (all: [(id: String, line: String)], end: Selector)? = nil) -> NSMenu {
-    menu("Pact", callItems(call, target) + guestItems(guests, target) + [item("Open Pact", open, "", target), item("Stop everything", stop, "", target), .separator(),
+    menu("Pact", callItems(call, target) + guestItems(guests, target) + [item("Open Pact", open, "", target)]
+      + (floating.map { [item($0.shown ? "Hide Floating Pact" : "Show Floating Pact", $0.turn, "", target)] } ?? [])
+      + [item(pause.on ? "Resume Pact" : "Pause Pact", pause.turn, "", target), .separator(),
                                            item("Quit Pact", #selector(NSApplication.terminate(_:)))])
   }
 

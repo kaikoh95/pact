@@ -37,13 +37,17 @@ export function openOwnMacs(o: {
   lose(circle: Id, mac: Id): void
   onCard(circle: Id, mac: Id): boolean | undefined
 }) {
+  /** but: the card it is off already. */
+  function offCards(browser: string, but?: Id): void {
+    for (const one of o.kept.list().filter(one => one.browser === browser)) {
+      o.kept.remove(one.id)
+      if (one.id !== but) try { o.lose(one.circle, one.id) } catch { /* that circle is gone, or the Mac is off it already */ }
+    }
+  }
   function lost(mac: Id): void {
     const browser = o.kept.list().find(one => one.id === mac)?.browser
     if (browser === undefined) return
-    for (const one of o.kept.list().filter(one => one.browser === browser)) {
-      o.kept.remove(one.id)
-      if (one.id !== mac) try { o.lose(one.circle, one.id) } catch { /* that circle is gone, or the Mac is off it already */ }
-    }
+    offCards(browser, mac)
     o.end(browser)
   }
   return {
@@ -58,5 +62,6 @@ export function openOwnMacs(o: {
       o.kept.put(mac, { id: mac, circle, browser })
     },
     lost,
+    offCards,
   }
 }

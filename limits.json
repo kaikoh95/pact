@@ -25,7 +25,8 @@
     "letters": 4000
   },
   "call": {
-    "overSeconds": 60
+    "overSeconds": 60,
+    "forPactSeconds": 4
   },
   "found": {
     "blocks": 12,

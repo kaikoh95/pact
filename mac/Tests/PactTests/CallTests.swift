@@ -17,12 +17,13 @@ import Testing
   @Test func theMenuBarSaysOnACallWithMuteAndEnd() {
     #expect(Menus.titles(muted: false) == ["On a call", "Mute", "End"])
     #expect(Menus.titles(muted: true) == ["On a call, muted", "Unmute", "End"])
-    let plain = Menus.bar(target: nil, open: #selector(App.openPact), stop: #selector(App.stopEverything))
-    let onCall = Menus.bar(target: nil, open: #selector(App.openPact), stop: #selector(App.stopEverything), call: (false, #selector(App.muteCall), #selector(App.endCall)))
-    #expect(plain.items.map(\.title) == ["Open Pact", "Stop everything", "", "Quit Pact"])
-    #expect(onCall.items.map(\.title) == ["On a call", "Mute", "End", "", "Open Pact", "Stop everything", "", "Quit Pact"])
+    let plain = Menus.bar(target: nil, open: #selector(App.openPact), pause: (false, #selector(App.turnPause)))
+    let onCall = Menus.bar(target: nil, open: #selector(App.openPact), floating: (true, #selector(App.turnFloating)), pause: (true, #selector(App.turnPause)), call: (false, #selector(App.muteCall), #selector(App.endCall)))
+    #expect(plain.items.map(\.title) == ["Open Pact", "Pause Pact", "", "Quit Pact"])
+    #expect(onCall.items.map(\.title) == ["On a call", "Mute", "End", "", "Open Pact", "Hide Floating Pact", "Resume Pact", "", "Quit Pact"])
     #expect(FromApp.call(.mute).detail["call"] as? String == "mute")
     #expect(FromApp.call(.end).detail["call"] as? String == "end")
+    #expect(FromApp.call(.start, job: "j1").detail["job"] as? String == "j1")
   }
 
   @Test func theAppsOwnLineReadsTheCallWholeAndAsItChanges() {

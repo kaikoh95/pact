@@ -18,7 +18,7 @@ export const VIEWS: Record<string, boolean> = {
   stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
   second: true, friends: true, visit: true, closing: true,
   update: true,
-  "sharing/": true, theirs: true, macs: true, myMacs: true, allNow: true, "allHistory/": true, forMac: true, "on/": true, "my/": true,
+  "sharing/": true, theirs: true, macs: true, myMacs: true, allNow: true, "allHistory/": true, forMac: true, stamps: true, "on/": true, "my/": true,
   voices: true, "calls/": true, "roomCall/": true,
   account: true, known: true, invites: true, asked: true,
   "chat/": true,
@@ -30,7 +30,7 @@ export const VIEWS: Record<string, boolean> = {
 }
 
 export const COMMANDS: Record<keyof Commands, true> = {
-  ask: true, say: true, answer: true, take: true, back: true, stop: true, close: true, carryOn: true, pause: true, resetPassport: true, me: true, ai: true,
+  ask: true, say: true, answer: true, take: true, back: true, stop: true, close: true, carryOn: true, pause: true, stamp: true, resetPassport: true, me: true, ai: true,
   look: true, settings: true, newer: true, like: true, saveRecipe: true, changeRecipe: true, tidy: true, forget: true, saveProof: true, saveCopy: true, joinFilm: true, browser: true,
   switch: true, login: true, door: true,
   update: true,
@@ -85,40 +85,43 @@ const second = (id: string): Reach => ({
 })
 
 type Details = Record<string, unknown>
-const DEVICES = "The person's own devices are let in and taken off where they are kept, never by another Mac."
+const DEVICES = "The person's own devices are let in and taken off where they are kept, or from a Mac on the same account."
 const THIRD = "It would go on to a third Mac."
 const BY_MAIN = "It is said over the line to the main Mac, which knows which Mac says it."
-const AT_IT = "It is for who sits at that Mac."
+const AT_IT = "It is for who sits at that Mac, or is signed in to its account."
 /**
  * What another Mac of the person may not do here, and why. Everything else it may, as a browser paired with this Mac.
  * but: what of it is allowed all the same. friend: whether an id is a friend's visit, or a friend asking to come in.
+ * same: what of it a Mac may that this one knows to be on its own account, as the portal signed in to it may.
  */
-export const NOT_FROM_A_MAC: Partial<Record<keyof Commands, { why: string; but?: (details: Details, friend: (id: unknown) => boolean) => boolean }>> = {
-  pair: { why: DEVICES, but: ({ id }, friend) => friend(id) },
-  browser: { why: DEVICES, but: ({ id }, friend) => friend(id) },
-  code: { why: DEVICES, but: ({ what }) => what === "friend" },
-  circle: { why: DEVICES, but: ({ phone, lostMac }) => phone === undefined && lostMac === undefined },
-  door: { why: DEVICES },
-  account: { why: DEVICES },
-  notices: { why: DEVICES },
+export const NOT_FROM_A_MAC: Partial<Record<keyof Commands, { why: string; but?: (details: Details, friend: (id: unknown) => boolean) => boolean; same?: (details: Details) => boolean }>> = {
+  pair: { why: DEVICES, but: ({ id }, friend) => friend(id), same: () => true },
+  browser: { why: DEVICES, but: ({ id }, friend) => friend(id), same: () => true },
+  code: { why: DEVICES, but: ({ what }) => what === "friend", same: () => true },
+  circle: { why: DEVICES, but: ({ phone, lostMac }) => phone === undefined && lostMac === undefined, same: ({ phone }) => phone === undefined },
+  door: { why: DEVICES, same: () => true },
+  account: { why: DEVICES, same: () => true },
+  notices: { why: "Each device is sent its own notices." },
   second: { why: "A second yes is another person's, said in their own browser." },
-  invitePeople: { why: "Who says a second yes is chosen at the Mac or in a browser paired with it.", but: ({ second }) => second === undefined },
-  invitation: { why: "It could let in who says a second yes.", but: ({ back }) => back === true },
-  resetPassport: { why: "It gives that Mac's Pact another key, and can't be undone." },
-  mac: { why: "Which Macs are one Pact is settled by the Mac that joins or leaves.", but: ({ main, ...more }) => main === true && !Object.keys(more).length },
+  invitePeople: { why: "Who says a second yes is chosen at the Mac, in a browser paired with it or on its account.", but: ({ second }) => second === undefined, same: () => true },
+  invitation: { why: "It could let in who says a second yes.", but: ({ back }) => back === true, same: () => true },
+  stamp: { why: "A Mac's key is taken back by the person's own devices.", but: ({ do: what }) => what === "pause" || what === "resume", same: ({ do: what }) => what !== "off" },
+  resetPassport: { why: "It gives that Mac's Pact another key, and can't be undone.", same: () => true },
+  mac: { why: "Which Macs are one Pact is settled by the Mac that joins or leaves.", but: ({ main, ...more }) => main === true && !Object.keys(more).length, same: details => !("by" in details) && !("both" in details) },
   bringMac: { why: THIRD }, updateMac: { why: THIRD }, onOther: { why: THIRD }, onMac: { why: THIRD },
   update: { why: "It goes by the main Mac, so that a Mac whose Pact is older than this line can be updated too." },
   letMac: { why: BY_MAIN }, macTells: { why: BY_MAIN }, ownMac: { why: BY_MAIN }, till: { why: BY_MAIN }, work: { why: BY_MAIN },
-  show: { why: AT_IT }, closing: { why: AT_IT },
+  show: { why: AT_IT, same: () => true }, closing: { why: AT_IT, same: () => true },
 }
 // Views over all the Macs and of another one would come from a third. The rest is for one window or one device.
-const NOT_TO_A_MAC = new Set(["my/", "on/", "myMacs", "allNow", "allHistory/", "forMac", "second", "account", "macs"])
+const NOT_TO_A_MAC = new Set(["my/", "on/", "myMacs", "allNow", "allHistory/", "forMac", "stamps", "second", "account", "macs"])
 
 /** my/<view>: that view of this Mac alone, for another Mac of the person. */
 export const MY = "my/"
 const keyOf = (name: string) => { const slash = name.indexOf("/"); return slash < 0 ? name : name.slice(0, slash + 1) }
 
-export const ownMac = (friend: (id: unknown) => boolean): Reach => ({
+/** same: whether this Mac knows that the other one is on its own account. It is asked each time, as either can sign out. */
+export const ownMac = (friend: (id: unknown) => boolean, same: () => boolean = () => false): Reach => ({
   ends: true,
   view(name) {
     if (name === "browsers") return true
@@ -129,9 +132,10 @@ export const ownMac = (friend: (id: unknown) => boolean): Reach => ({
   may(command, details) {
     if (!Object.hasOwn(COMMANDS, command) || !ownPhone(details, undefined)) return false
     if (!Object.hasOwn(NOT_FROM_A_MAC, command)) return true
-    return NOT_FROM_A_MAC[command]!.but?.(Object(details) as Details, friend) ?? false
+    const { but, same: too } = NOT_FROM_A_MAC[command]!, asked = Object(details) as Details
+    return but?.(asked, friend) === true || (too?.(asked) === true && same())
   },
-  no: () => "That can't be done from another Mac.",
+  no: () => "That can't be done from another Mac, unless both are signed in to the same account.",
 })
 
 export const reachOf = (who: "mine" | Browser): Reach => {

@@ -55,7 +55,7 @@ export const zh: Language = {
   done: "完成了。", stopped: "已停止。", failed: "没有成功。", rest: "其余的在聊天里。", screen: "其余内容在屏幕上。",
   call: {
     hi: doing => doing ? `你好。现在：${doing}。` : "你好。需要我做什么？",
-    oneMoment: "稍等。", sorry: "什么？", failed: "没有成功。你可以打字。",
+    oneMoment: "稍等。", sorry: "什么？", forMe: "这是对我说的吗？", failed: "没有成功。你可以打字。",
     waiting: "我等着。准备好了就说继续。", yoursNow: "交给你了。要我接着做就说继续。", goingOn: "继续。", wont: "好的，我不做。",
     pressIt: (button, on) => `请在你的${on === "mac" ? "电脑" : "手机"}上按${button}。`,
     bye: "再见。", byeOn: "再见。我接着做。",

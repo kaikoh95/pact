@@ -2,7 +2,7 @@
 // that a film of 1280 across lies on the Mac's screen dot for dot.
 import type { VideoSample } from "mediabunny"
 import type { FilmPlan } from "../../../service/src/filming.ts"
-import type { Scene } from "../../../service/src/weave.ts"
+import type { ChatLine, Scene } from "../../../service/src/weave.ts"
 import { HUE, light } from "../../../site/src/journey/light.ts"
 import { clamp, curve, mix, pop, smooth, soft, type Curve, type Point } from "../../../site/src/journey/path.ts"
 import logoFile from "../../../site/public/assets/logo.webp?url"
@@ -141,7 +141,7 @@ export async function openStage(plan: FilmPlan, level: (t: number) => number) {
     return { x: cx - across / 2, y: cy - across / shape / 2, w: across, h: across / shape }
   }
   const small = (shape: number) => fit(shape, 640, 400, 450, 281)
-  const large = (shape: number) => fit(shape, 640, 382, w / SCALE, h / SCALE)
+  const talk = plan.chat, large = (shape: number) => talk ? fit(shape, 824, 376, 832, 640) : fit(shape, 640, 382, w / SCALE, h / SCALE)
   const aside = (shape: number) => fit(shape, 367, 436, 563, 352)
   const between = (a: Rect, b: Rect, k: number): Rect => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), w: mix(a.w, b.w, k), h: mix(a.h, b.h, k) })
   const mac = (at: Rect, picture: VideoSample | undefined, lit: number, alpha = 1) => faded(alpha, () => {
@@ -187,6 +187,98 @@ export async function openStage(plan: FilmPlan, level: (t: number) => number) {
     }
     routes.set(key, stops)
     return stops
+  }
+
+  const CHAT = { x: 24, y: 28, w: 344, h: 744 }, LINE = 25, FIELD = 62, MOST = 12
+  const SENT = 0.3
+  type Bubble = { one: ChatLine; rows: string[]; wide: number; high: number; shown: number }
+  let bubbles: Bubble[] | undefined
+  const bubblesOf = () => bubbles ??= (talk ?? []).map((one) => {
+    let rows = wrap((one.who === "pact" ? plain(one.words) : [one.words]).join(" "), 236, measure(19, 550))
+    if (rows.length > MOST) rows = [...rows.slice(0, MOST - 1), `${rows[MOST - 1]}…`]
+    return { one, rows, wide: Math.max(0, ...rows.map(measure(19, 550))) + 34, high: rows.length * LINE + 24, shown: one.at + (one.typed && one.who === "you" ? one.long : 0) }
+  }).filter((bubble) => bubble.rows.length)
+  const isTalking = (one: ChatLine, t: number) => !one.typed && one.long > 0 && t >= one.at && t < one.at + one.long + 0.2
+  const chatMoves = (t: number) => bubblesOf().some(({ one, shown }) => one.at > 0 && t >= one.at - 0.05 && t < Math.max(shown + SENT, one.at + one.long) + 0.3)
+
+  function chat(t: number, alpha: number) {
+    if (!talk || alpha < 0.004) return
+    const { x, y, w: wide, h: high } = CHAT, field = y + high - FIELD - 14, left = x + 16, right = x + wide - 16
+    const writing = bubblesOf().find(({ one, shown }) => one.typed && one.who === "you" && t >= one.at && t < shown && one.at > 0), talking = talk.findLast((one) => isTalking(one, t))
+    faded(alpha, () => {
+      pane(x, y, wide, high, 30, "#2a2029", "#221a22", 30)
+      g.save()
+      g.beginPath()
+      g.roundRect(x + 1, y + 1, wide - 2, field - y - 11, [29, 29, 0, 0])
+      g.clip()
+      let bottom = field - 14
+      for (const { one, rows, wide: across, high: tall, shown } of bubblesOf().toReversed()) {
+        if (t < shown) continue
+        const k = one.at ? smooth((t - shown) / SENT) : 1, top = bottom - tall * k, mine = one.who === "you", from = mine ? right - across : left
+        if (bottom < y) break
+        faded(k, () => {
+          g.beginPath()
+          g.roundRect(from, top, across, tall, mine ? [20, 20, 6, 20] : [20, 20, 20, 6])
+          g.fillStyle = mine ? "#4a361c" : "#3a2f39"
+          g.fill()
+          const all = rows.join(" ").split(" ").length
+          let word = 0
+          rows.forEach((row, i) => {
+            let at = from + 17
+            for (const part of row.split(" ")) {
+              const comes = one.at + (one.long * 0.88 * word++) / all
+              write(part, at, top + 32 + i * LINE, 19, { weight: 550, align: "left", color: mine ? "#ffe0a3" : INK, alpha: one.typed || !one.long ? 1 : soft(t, comes - 0.05, comes + 0.2) })
+              at += measure(19, 550)(`${part} `)
+            }
+          })
+        })
+        bottom = top - 10 * k
+      }
+      const fade = g.createLinearGradient(0, y, 0, y + 44)
+      fade.addColorStop(0, "#2a2029")
+      fade.addColorStop(1, "rgba(42, 32, 41, 0)")
+      g.fillStyle = fade
+      g.fillRect(x + 2, y + 2, wide - 4, 44)
+      g.restore()
+
+      g.beginPath()
+      g.roundRect(x + 12, field, wide - 24, FIELD, FIELD / 2)
+      g.fillStyle = "#352a33"
+      g.fill()
+      g.strokeStyle = writing || talking ? tint(0.7) : "rgba(255, 255, 255, .12)"
+      g.lineWidth = 1.5
+      g.stroke()
+      const middle = field + FIELD / 2
+      if (writing) {
+        const letters = Array.from(writing.one.words.replace(/\s+/g, " ")), n = Math.ceil(letters.length * clamp((t - writing.one.at) / (writing.one.long * 0.88)))
+        const words = letters.slice(0, n).join(""), long = measure(19, 550)(words), room = wide - 68
+        g.save()
+        g.beginPath()
+        g.rect(x + 32, field, room + 6, FIELD)
+        g.clip()
+        write(words, x + 34 - Math.max(0, long - room), middle + 7, 19, { weight: 550, align: "left" })
+        g.fillStyle = GOLD
+        g.fillRect(x + 36 + Math.min(long, room), middle - 12, 2.5, 24)
+        g.restore()
+      } else if (talking) {
+        for (let i = 0; i < 27; i++) {
+          const d = Math.abs(i - 13) / 13, loud = 6 + 34 * level(t - d * 0.1) * (1 - d * 0.8) * (0.55 + 0.45 * Math.abs(Math.sin(t * 9 + i * 1.7)))
+          g.beginPath()
+          g.roundRect(x + wide / 2 - 133 + i * 10, middle - loud / 2, 6, loud, 3)
+          g.fillStyle = talking.who === "you" ? GOLD : tint(1)
+          g.fill()
+        }
+      } else write(`Tell ${plan.pact} more`, x + 34, middle + 7, 19, { weight: 550, align: "left", color: SOFT })
+    })
+  }
+
+  /** What is said or typed while nothing of the screen was filmed: the Mac stays, with its last picture. */
+  function betweenFilms(t: number, picture: VideoSample | undefined, shape: number) {
+    const at = large(shape), home = homeOf(at), v = level(t) * (talk?.some((one) => isTalking(one, t)) ? 1 : 0)
+    mac(at, picture, 1)
+    glow(home.cx, home.cy, home.r * 2.4, v * 0.8)
+    disc(home.cx, home.cy, home.r)
+    pact(t, home.cx, home.cy, home.r * 1.8 * (1 + v * 0.05))
   }
 
   function opening(t: number, alpha: number, y: number, r: number, since: number) {
@@ -333,12 +425,12 @@ export async function openStage(plan: FilmPlan, level: (t: number) => number) {
     }
     if (step) {
       const next = plan.steps[n + 1]?.at ?? ends, finished = t > Math.min(next, ends) - 0.45 && next - step.at > 0.9, who = step.who === "pact" ? "" : step.who === "you" ? "You: " : "Someone you let in: "
-      const rows = wrap(`${who}${step.words}`, 820, measure(21, 600)), words = rows.length > 1 ? `${rows[0]}…` : rows[0]!, wide = measure(21, 600)(words) + 78
+      const rows = wrap(`${who}${step.words}`, Math.min(820, at.w - 78), measure(21, 600)), words = rows.length > 1 ? `${rows[0]}…` : rows[0]!, wide = measure(21, 600)(words) + 78, side = at.x + at.w / 2 - wide / 2, low = talk ? at.y + at.h + 34 : 742
       faded(soft(t, scene.at, scene.at + 0.3) * (1 - soft(t, ends - 0.3, ends)), () => {
-        pane(640 - wide / 2, 742, wide, 48, 24, "#3a2e38", "#2a212b", 20)
-        if (finished) tick(640 - wide / 2 + 32, 766, 14)
-        else { g.beginPath(); g.arc(640 - wide / 2 + 32, 766, 7 + 1.5 * Math.sin(t * 6), 0, 7); g.fillStyle = GOLD; g.fill() }
-        write(words, 640 - wide / 2 + 56, 773, 21, { align: "left" })
+        pane(side, low, wide, 48, 24, "#3a2e38", "#2a212b", 20)
+        if (finished) tick(side + 32, low + 24, 14)
+        else { g.beginPath(); g.arc(side + 32, low + 24, 7 + 1.5 * Math.sin(t * 6), 0, 7); g.fillStyle = GOLD; g.fill() }
+        write(words, side + 56, low + 31, 21, { align: "left" })
       })
     }
     return !settled || t > ends - 0.9 || t < scene.at + 0.4
@@ -434,20 +526,26 @@ export async function openStage(plan: FilmPlan, level: (t: number) => number) {
       const n = Math.max(0, plan.scenes.findLastIndex((scene) => scene.at <= t + 0.001)), scene = plan.scenes[n]!, next = plan.scenes[n + 1], before = plan.scenes[n - 1]
       const ends = scene.at + scene.seconds, leaving = 1 - soft(t, ends - 0.35, ends)
       let moving = true
-      if (scene.what === "typed" || scene.what === "said") {
+      const connected = plan.scenes.slice(0, n).some((one) => one.what === "reach")
+      if (scene.what === "said" && connected) moving = (betweenFilms(t, picture, shape), true)
+      else if (scene.what === "typed" || scene.what === "said") {
         // On the way to the Mac the avatar stays, and only the words go.
-        const stays = next?.what === "reach" || next?.what === "said", come = before?.what === "film" ? soft(t, scene.at, scene.at + 0.3) : 1
-        opening(t, come * (stays ? 1 : leaving), 280, 138, before?.what === "said" ? -9 : scene.at)
+        const stays = next?.what === "reach" || next?.what === "said"
+        opening(t, stays ? 1 : leaving, 280, 138, before?.what === "said" ? -9 : scene.at)
         if (scene.what === "typed") typed(scene, t, leaving)
-        else said(scene, t, come * leaving * soft(t, scene.at, scene.at + 0.3))
+        else said(scene, t, leaving * soft(t, scene.at, scene.at + 0.3))
       } else if (scene.what === "reach") reach(scene, t, picture, shape)
       else if (scene.what === "film") moving = working(scene, t, picture, shape)
       else if (scene.what === "result") result(scene, t, picture, shape, leaving)
       else ending(scene, t)
+      if (scene.what === "reach") chat(t, soft(t, ends - 0.5, ends))
+      else if (scene.what === "film" || (scene.what === "said" && connected)) chat(t, 1)
+      else if (scene.what === "result") chat(t, 1 - soft(t, scene.at, scene.at + 0.35))
+      moving ||= chatMoves(t)
       g.setTransform(1, 0, 0, 1, 0, 0)
       g.drawImage(glass, 0, 0)
       const film = films.find((one) => one.at > t + 0.001)
-      const stop = Math.min(ends, film?.at ?? Infinity, ...plan.steps.filter((one) => one.at > t + 0.001).slice(0, 1).map((one) => one.at))
+      const stop = Math.min(ends, film?.at ?? Infinity, ...plan.steps.filter((one) => one.at > t + 0.001).slice(0, 1).map((one) => one.at), ...(talk ?? []).filter((one) => one.at > t + 0.001).slice(0, 1).map((one) => one.at))
       return Math.max(0.01, Math.min(moving ? FAST : CALM, stop - t > 0.01 ? stop - t : FAST))
     },
   }

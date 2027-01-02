@@ -10,6 +10,9 @@ final class Panel: NSPanel {
   override var canBecomeMain: Bool { false }
   override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
 
+  /// Over an app that fills the screen only while Pact works there or was asked for, never over their film.
+  var overFull = false { didSet { if overFull { collectionBehavior.insert(.fullScreenAuxiliary) } else { collectionBehavior.remove(.fullScreenAuxiliary) } } }
+
   static func make() -> Panel {
     let panel = Panel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.title = "Pact layer"
@@ -21,7 +24,7 @@ final class Panel: NSPanel {
     panel.isReleasedWhenClosed = false
     panel.animationBehavior = .none
     panel.ignoresMouseEvents = true
-    panel.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
+    panel.collectionBehavior = [.ignoresCycle]
     return panel
   }
 }

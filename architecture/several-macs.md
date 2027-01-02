@@ -26,9 +26,25 @@ would. One line carries what every page shows. A page that watches, controls or 
 1. It asks for a way in. The main Mac passes that on and says which Mac is asking, so no Mac can ask in another's name.
 2. The other Mac gives a code that works once. Nothing has to be compared, as both are yours already.
 3. Over this line it may do what a paired browser may, except what `NOT_FROM_A_MAC` in `service/src/reach.ts` lists with a
-   reason for each, such as pairing, removing devices or resetting the passport. It can't go on to a third Mac.
+   reason for each. What is left depends on [whether both are on one account](#on-the-same-account). It can't go on to a
+   third Mac.
 4. A yes that has to be signed is signed by the Mac you are at. From your phone it is signed by the phone first, and
    checked before it goes on.
+
+### On the same account
+
+**A Mac on the same account may do there what the portal signed in to it may:** add and remove phones and browsers, and
+revoke Macs. A Mac that was only paired with a code can't, and isn't shown that Mac's devices. Another person's second yes
+stays theirs either way.
+
+The Mac that is asked finds out by itself, and never takes the other's word for it:
+
+1. The Mac that asks comes to it a second time, through the portal, the way a browser that signed in does. It gives the
+   same keys as its way in, and its own sign-in.
+2. The Mac that is asked has the sign-in server say whose sign-in that is. Only if it is its own account does it mark that
+   way in.
+3. The mark is in memory only and is looked at each time something is asked. It ends with the way in, and when the Mac that
+   is asked signs out.
 
 The way in is kept in memory only, and isn't shown under Pairings. **When you remove a Mac, its ways in end at once**, with
 anything that is open.
@@ -49,8 +65,33 @@ a password typed to unlock passes through that Mac on its way. It is never kept.
 The main Mac is the one you chose last with "Make main". If you never chose, it is the first that signed in. A Mac only joins one
 that comes before it in that order, so two Macs can't each follow the other.
 
-A Mac you take off, or use by itself, stays off until you press "Join again". Without an account, you can add a Mac with a
-pairing code.
+A Mac you revoke, or use by itself, stays off until you press "Stamp again" or "Join again". Without an account, you can add
+a Mac with a pairing code.
+
+## One passport, a stamp for each Mac
+
+You have one passport, and each Mac is a stamp in it (`service/src/stamps.ts`). A stamp shows the number of that Mac's own
+key. The key is made on that Mac and never leaves it.
+
+- **Pause** stops everything on one Mac, or on all of them, until you resume. Every Mac keeps what was last said of each,
+  with the time it was said, and **the later one counts**. So a Mac that was off catches up, whichever Mac it hears it
+  from, and an older pause never undoes a newer resume.
+- **Revoke** takes a Mac off. What runs there stops, it makes another key, and it is by itself from then on. Its history
+  stays, and can be checked with the old key.
+- **Stamp again** lets it back in, with its new key.
+
+The main Mac keeps which ones are revoked and tells the others. From that moment a revoked Mac is told only that it is
+revoked, and can see and do nothing more. If it is off, it is off your other Macs at once, and the rest happens when it is
+back.
+
+| You revoke | What happens |
+| --- | --- |
+| The only Mac | It gets a new key at once, and you go on using it. |
+| The Mac you are at | It goes on by itself, with a new key. |
+| The main Mac | Another Mac on the account that is on becomes the main one. With none on, Pact says so and does nothing. |
+| A Mac that was paired with a code | It leaves, and its jobs go on, as it may be on somebody else's account. It gets a new key when you add it again. |
+
+Two times come from two clocks. A Mac whose clock is ahead can win over one that spoke a little later.
 
 ## Limits and spending
 

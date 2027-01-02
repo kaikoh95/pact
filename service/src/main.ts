@@ -70,6 +70,7 @@ import { repositoryOf } from "./newer.ts"
 import { FROM_MAC, openUpdate } from "./update.ts"
 import { macUpdate } from "./update-mac.ts"
 import { get as askRelease, openNewer, type Get } from "./newer-ask.ts"
+import { answered, asking, SYSTEM as FOR_PACT } from "./for-pact.ts"
 import { openPicker } from "./picker.ts"
 import { openSuggest } from "./suggest.ts"
 import { followStore, openViews, storeViews } from "./views.ts"
@@ -80,6 +81,7 @@ import { openMemberHands } from "./member-hands.ts"
 import { clean, privateNames } from "./private-fields.ts"
 import { shown } from "./tools.ts"
 import { openMacs } from "./macs.ts"
+import { openStamps } from "./stamps.ts"
 import { KEPT, LISTS } from "./all-kept.ts"
 import { farGot, farIn, farOf, hasOf, needsOf, openAllMacs, pickMac } from "./all-macs.ts"
 import { NOT_A_MAC, NOT_YOURS, openOwnMacs, updateAsker } from "./own-macs.ts"
@@ -154,7 +156,9 @@ export async function start(o: {
 }): Promise<{ address: string; code: string; close(): Promise<void> }> {
   const now = Date.now
   // Its server keeps Pact running. A wait that is left when it quits must not.
-  const later = (ms: number, done: () => void) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) }
+  // Nor may it go on once all is closed, as there is nothing left to read or write.
+  let ended = false
+  const later = (ms: number, done: () => void) => { const timer = setTimeout(() => { if (!ended) done() }, ms).unref(); return () => clearTimeout(timer) }
   const home = o.home
   const folder = home === usual ? join(homedir(), "Movies", "Pact") : join(home, "recordings")
   const pages = fileURLToPath(new URL("../../pages/dist/", import.meta.url))
@@ -250,6 +254,7 @@ export async function start(o: {
     const month = () => { const from = new Date(now()); from.setDate(1); from.setHours(0, 0, 0, 0); return from.getTime() }
     let ownCircles: (() => void) | undefined
     let allMacs: ReturnType<typeof openAllMacs> | undefined, hops: Hops | undefined
+    let stamps: ReturnType<typeof openStamps> | undefined
     let ledBy = store.get("main", "main")?.paired.meet
     let stirring = false
     const stirMacs = () => {
@@ -257,7 +262,6 @@ export async function start(o: {
       stirring = true
       later(0, () => { stirring = false; if (!ended) allMacs?.stir() })
     }
-    let ended = false
     closing.push(() => { ended = true }) // a line that closes with the rest stirs once more, when nothing can be read
     const macs = openMacs({
       at: o.portal, name: macName, now, later, socket: o.portal ? socketFrom(o.portal) : undefined,
@@ -269,9 +273,14 @@ export async function start(o: {
       alone: () => till.alone(),
       was: { get: () => store.get("wasMain", "wasMain"), put: value => store.put("wasMain", "wasMain", value), remove: () => store.remove("wasMain", "wasMain") },
       both: { get: () => store.get("both", "both"), put: value => store.put("both", "both", value), remove: () => store.remove("both", "both") },
+      async revoke(paired, tell) {
+        if (!await browsers?.prove(paired, true)) throw new Error("away")
+        await tell("stamp", { do: "off" })
+      },
       settled: as => {
         const { off: _, chosen: _c, ...rest } = store.get("together", "together") ?? { id: "together" as const }
         store.put("together", "together", { ...rest, ...as === "off" ? { off: true as const } : as === "main" && { chosen: now() } })
+        if (as === "second") stamps?.joined()
       },
     })
     closing.push(() => macs.close())
@@ -419,6 +428,9 @@ export async function start(o: {
         promise: details => promiseOn(details),
         voice: details => voices.handlers.voice(details),
         forMac: mac => forMac(mac),
+        revoked: mac => stamps?.revoked(mac) === true,
+        stamp: details => base.stamp!(details),
+        stampOff: () => stamps!.replaced(),
         elsewhere: (what, details) => { const far = farIn(details, what); return far && allMacs!.pass(far.mac, what, far.details) },
         // A yes that this browser signs as spoken counts only if the call on it heard that yes. No window can claim one.
         answer: (details, from) => {
@@ -457,17 +469,21 @@ export async function start(o: {
     ownCircles = () => circles.fromMain(macs.ask)
     ownCircles()
     let paired: Set<string> | undefined
-    closing.push(views.watch("browsers", 0, (_, value) => {
+    const pairedNow = (value: unknown) => {
       const list = (value as { list?: { id: string; what: string }[] } | null | undefined)?.list
       if (!list) return
       const now = new Set(list.filter(one => one.what === "mine").map(one => one.id))
-      allMacs?.present((list as Browser[]).filter(one => one.what === "mine" && one.mac).map(one => ({ id: one.id, name: one.name, here: one.here, ...(one.paired !== undefined && { paired: one.paired }) })))
+      const others = (list as Browser[]).filter(one => one.what === "mine" && one.mac)
+      stamps?.paired(others)
+      allMacs?.present(others.filter(one => !stamps?.revoked(one.id)).map(one => ({ id: one.id, name: one.name, here: one.here, ...(one.paired !== undefined && { paired: one.paired }) })))
       const removed = [...paired ?? []].filter(id => !now.has(id))
       paired = now
       if (removed.length) {
         circles.unphone(removed)
       }
-    }))
+    }
+    const repair = () => pairedNow(views.value("browsers"))
+    closing.push(views.watch("browsers", 0, (_, value) => pairedNow(value)))
     const shared = rooms = openRooms({ circles, private: store, now, jobs: kept.jobsIn, keeps: copy => record.keepRoom(copy), currency: () => store.get("limits", "limits")!.currency })
     closing.push(() => shared.close())
     // Pact up to 0.1.34 had a real room for Practice, and could start real jobs from it.
@@ -660,7 +676,10 @@ export async function start(o: {
     views.provide("roomCall/", name => roomCalls.view(name.slice("roomCall/".length)))
     const spokenCovers = (question: Question | undefined) => !!question && question.kind === "yes" && !question.waiting && !!question.sign && !question.sign.over &&
       covers(store.get("limits", "limits")!.spoken, record.state(question.sign.log).deeds[question.sign.action], store.get("limits", "limits")!.currency)
+    const forPact = openPicker({ ais, later, system: FOR_PACT })
+    closing.push(() => forPact.close())
     const calls = openCalls({
+      forPact: { warm: forPact.warm, ask: async (heard, signal) => answered(await forPact.ask(asking(heard), signal)) },
       jobs, views: { ...views, changed: name => { views.changed(name); if (name === "call") { views.changed("stage"); views.changed(OWN_CALL) } } }, now, later,
       voice: listener => openVoice({ program: voiceProgram(), ...listener }),
       model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
@@ -750,6 +769,10 @@ export async function start(o: {
       async macTells() { throw new Sorry(NOT_A_MAC) },
       async newer() { newer?.opened() },
       update: details => updateOn(details),
+      async stamp(details) {
+        if (!stamps) throw new Sorry("Pact is still starting. Try again.")
+        return stamps.handler(details)
+      },
       onOther: details => onOther(details),
       async filePart({ file, part }) {
         const found = Number.isSafeInteger(part) && part >= 0 ? files.part(String(file), part) : undefined
@@ -799,7 +822,7 @@ export async function start(o: {
       const now = kept.now()
       return {
         name: macName(), awake: jobs.awake(), locked: jobs.locked(), hands: hands.here, has: hasOf(store.list("recipe")),
-        ...(opened.meet() !== undefined && { meet: opened.meet()! }), pact: pactOf(), display: displayNow(), ...(settings.login() !== undefined && { login: settings.login()! }), jobs: now.jobs, asks: now.asks,
+        ...(opened.meet() !== undefined && { meet: opened.meet()! }), pact: pactOf(), stamp: settings.stamp(), ...(stamps && { pauses: stamps.pauses() }), display: displayNow(), ...(settings.login() !== undefined && { login: settings.login()! }), jobs: now.jobs, asks: now.asks,
       }
     }
     const pactOf = (): MacPact => {
@@ -830,6 +853,8 @@ export async function start(o: {
       changed: name => {
         if (name === "myMacs") {
           notes.stir()
+          stamps?.look()
+          views.changed("stamps")
           const main = store.get("main", "main")?.paired.meet, now = main === ledBy ? allMacs?.far.macs()?.map(one => one.id) : []
           ledBy = main
           if (now) { browsers.onlyMacs(now); hops?.only(now) }
@@ -838,11 +863,39 @@ export async function start(o: {
         views.changed(name)
       },
       lend: (mac, url) => lend(mac, url),
+      kept: mac => stamps?.kept(mac), paused: mac => stamps?.paused(mac) === true,
+      pauses: said => stamps?.heard(said), off: (mac, said) => stamps?.told(mac, said),
     })
+    const stamped = stamps = openStamps({
+      private: store, now, later, main: () => !macs.toMain(), lines: everywhere.lines, known: () => everywhere.far.macs() !== undefined, meet: opened.meet, own: settings.stamp,
+      pause: pause => settings.handlers.pause!(pause),
+      async stop() {
+        for (const job of store.list("job")) if (!["done", "stopped", "failed"].includes(job.state)) await several.handlers.stop!({ job: job.id }).catch(() => {})
+      },
+      renew: () => settings.handlers.resetPassport!({}),
+      account: opened.account, onAccount: opened.onAccount,
+      skipped: () => {
+        const skip = store.get("together", "together")?.skip ?? []
+        return ((views.value("account") as Seen["account"])?.macs ?? []).filter(one => skip.includes(one.meet)).map(({ meet, name }) => ({ meet, name }))
+      },
+      pass: (mac, what, details) => everywhere.pass(mac, what, details), toMain: said => macs.ask("macTells", said),
+      offCards: mac => ownMacs?.offCards(mac), takeOff: opened.takeOff, bring: opened.bring,
+      async leave() {
+        await macs.handlers.mac({ leave: true })
+        const { skip: _, ...rest } = store.get("together", "together") ?? { id: "together" as const }
+        store.put("together", "together", rest)
+        opened.letGo()
+      },
+      replace: macs.replace,
+      changed: () => { if (ended) return; views.changed("stamps"); repair(); stirMacs() },
+    })
+    closing.push(() => stamped.close())
+    views.provide("stamps", stamped.view)
+    closing.push(views.watch("account", 0, () => { views.changed("stamps"); stirMacs() }))
     const farFiles = openFarFiles({ folder: join(home, "far"), part: (mac, file, part) => everywhere.pass(mac, "filePart", { file, part }) })
     closing.push(farFiles.close)
     const lend = (mac: string, url: string) => files.lend(() => farFiles.file(mac, url), `${mac} ${url}`)
-    closing.push(macs.watch("myMacs", view => everywhere.heardMacs(view)), macs.watch("forMac", slice => everywhere.heardForMac(slice)))
+    closing.push(macs.watch("myMacs", view => everywhere.heardMacs(view)), macs.watch("forMac", slice => { everywhere.heardForMac(slice); stamped.fromMain(slice) }))
     closing.push(store.onChange(kind => { if (kind === "job" || kind === "question" || kind === "recipe" || kind === "step" || kind === "message" || kind === "settings" || kind === "promise" || kind === "like" || kind === "learn" || kind === "pick") stirMacs() }), record.onWrite(stirMacs))
     closing.push(hands.onTold(told => { if (told.told === "awake") stirMacs() }), hands.onHere(stirMacs), jobs.onLocked(stirMacs))
     views.provide("myMacs", everywhere.views.myMacs)
@@ -867,11 +920,13 @@ export async function start(o: {
       signedBy: (browser, event): event is Event => browsers.signedBy(browser, event),
       callAt: () => ownCall.work("call") ? undefined : everywhere.callThere()?.mac,
       self: everywhere.self,
+      prove: paired => opened.prove(paired),
       there: mac => everywhere.lines().some(one => one.id === mac && !one.here && one.reach !== "away"),
     }) : undefined
     closing.push(() => hops?.close())
+    repair() // the Macs that are paired already, which may all be off: nothing else says so then
     closing.push(views.watch("me", 0, stirMacs)) // whether Pact opens at login is on this Mac's card
-    views.provide("forMac", everywhere.views.forMac)
+    views.provide("forMac", () => stamped.forMac(everywhere.views.forMac()))
 
     // Pact picks the Mac for a new ask, unless the person named one for it. What follows another job, or is for a
     // shared job, stays on the Mac that holds that.

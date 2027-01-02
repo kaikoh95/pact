@@ -14,6 +14,7 @@ import { ThemeButton } from "../look/theme.tsx"
 import { day, percent, time } from "../look/words.ts"
 import { Account } from "./account.tsx"
 import { Dialog } from "./dialog.tsx"
+import { Floating } from "./floating.tsx"
 import { LinesSkeleton, Page, PanelSkeleton } from "./page.tsx"
 import { NoticesSetting, useNotices } from "./notices.tsx"
 import { useAllNotes } from "./notes.tsx"
@@ -154,7 +155,7 @@ function Look() {
 
 type Choice = "stillness" | "largerText" | "readAloud" | "record"
 
-function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
+export function SwitchRow({ name, about, on, onChange }: { name: string; about?: string | undefined; on: boolean; onChange: () => Promise<unknown> }) {
   const { why, run } = useAction()
   return (
     <li>
@@ -264,9 +265,9 @@ function Data() {
   )
 }
 
-const SECTIONS = ["ai", "look", "easier", "jobs", "notices", "voice", "screen", "account", "data"] as const
+const SECTIONS = ["ai", "look", "easier", "jobs", "notices", "voice", "screen", "floating", "account", "data"] as const
 type Section = (typeof SECTIONS)[number]
-export const isSection = (name: string | undefined): name is Section | undefined => name === undefined || SECTIONS.some((one) => one === name)
+export const isSection = (name: string | undefined): name is Section | undefined => name === undefined || (SECTIONS.some((one) => one === name) && (name !== "floating" || inApp))
 const BACK = { to: "/settings", words: "Settings" }
 
 export function Ais({ mac }: { mac?: string }) {
@@ -295,9 +296,9 @@ export function Ais({ mac }: { mac?: string }) {
 }
 
 function One({ section }: { section: Section }) {
-  const settings = useView("settings")
-  const titles: Record<Section, string> = { ai: "AI", look: "Look", easier: "Easier to use", jobs: "Jobs", notices: "Notices", voice: "Voice", screen: "Screen", account: "Account", data: "Your data" }
-  const waits = section === "easier" || section === "jobs" || section === "screen"
+  const settings = useView("settings"), me = useView("me")
+  const titles: Record<Section, string> = { ai: "AI", look: "Look", easier: "Easier to use", jobs: "Jobs", notices: "Notices", voice: "Voice", screen: "Screen", floating: "Floating Pact", account: "Account", data: "Your data" }
+  const waits = section === "easier" || section === "jobs" || section === "screen" || section === "floating"
   return (
     <Page title={titles[section]} back={BACK}>
       {waits && !settings && (
@@ -313,6 +314,7 @@ function One({ section }: { section: Section }) {
         {section === "notices" && <NoticesSetting />}
         {section === "voice" && <VoiceSettings />}
         {section === "screen" && <Screen />}
+        {section === "floating" && settings && <Floating settings={settings} mac={me?.mac.name ?? "your Mac"} />}
         {section === "account" && <Account />}
         {section === "data" && <Data />}
       </div>
@@ -332,7 +334,7 @@ export function Settings({ section, update }: { section?: Section | undefined; u
   const cards: (CardLine | false | null | undefined)[] = [
     { to: "/settings/mac", icon: "laptop", name: "Pairings", about: "Your machines and browsers" },
     account && { to: "/settings/account", icon: "user", name: "Account", about: "Signing in, so your browsers reach this Mac" },
-    { to: "/settings/passport", icon: "id-card", name: "Passport", about: "Pause everything at once, your name and your key" },
+    { to: "/settings/passport", icon: "id-card", name: "Passport", about: "Pause all your Macs at once, or revoke one" },
     { to: "/settings/limits", icon: "sliders-horizontal", name: "Limits", about: "What Pact may spend and send without asking" },
     { to: "/settings/ai", icon: "bot", name: "AI", about: "Which AI does the work" },
     { to: "/settings/look", icon: "sun", name: "Look", about: "Theme, avatar and your Pact’s name" },
@@ -341,6 +343,7 @@ export function Settings({ section, update }: { section?: Section | undefined; u
     notices && { to: "/settings/notices", icon: "message-circle", name: "Notices", about: "When Pact or a room needs you" },
     voices && { to: "/settings/voice", icon: "mic", name: "Voice", about: "Talking with your Pact on a call" },
     { to: "/settings/screen", icon: "monitor", name: "Screen", about: "What Pact may see and do on your Mac" },
+    inApp && { to: "/settings/floating", icon: "keyboard", name: "Floating Pact", about: "Pact over your other apps, and its shortcut" },
     { to: "/settings/data", icon: "download", name: "Your data", about: "Save a copy of everything" },
   ]
   return (

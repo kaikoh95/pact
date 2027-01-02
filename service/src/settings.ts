@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import pack from "../../package.json" with { type: "json" }
 import { canon } from "../../engine/src/canon.ts"
 import type { Limits } from "../../engine/src/types.ts"
-import type { Commands, Like, Me, Settings, Stopped, Switches } from "./contract.ts"
+import type { Commands, Like, MacStamp, Me, Settings, Stopped, Switches } from "./contract.ts"
 import type { Hands } from "./hands.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { likeShown, likesShown, MOST_TITLE, MOST_WHERE, placeNamed } from "./likes.ts"
@@ -41,8 +41,11 @@ const list = (item: Check): Check => value => Array.isArray(value) && value.leng
 const only = (value: unknown, shape: Record<string, Check>): boolean =>
   typeof value === "object" && value !== null && !Array.isArray(value) && Object.entries(value).every(([key, part]) => Object.hasOwn(shape, key) && shape[key]!(part))
 
-const meShape = { name: text(100), avatar: oneOf("fire", "water", "grass"), pact: text(60), setUp: oneOf("avatar", "ai", "switches", "done") }
-const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, displayOn: bool }
+const meShape = { name: text(100), avatar: oneOf("fire", "water", "grass"), pact: text(60), setUp: oneOf("avatar", "ai", "switches", "floating", "done") }
+const settingsShape = { theme: oneOf("light", "dark", "system"), stillness: bool, largerText: bool, readAloud: bool, record: bool, offerRecipes: bool, displayOn: bool, floating: bool,
+  floatingAt: (value: unknown) => Array.isArray(value) && value.length === 2 && value.every(share => typeof share === "number" && share >= 0 && share <= 1),
+  floatingKeys: (value: unknown) => typeof value === "string" && /^(?:(?:ctrl|alt|shift|cmd)\+)*[^\s+]{1,20}$/.test(value),
+}
 const freeShape = { what: oneOf("book", "send", "delete", "share", "sign_in"), where: text(200), until: whole }
 const limitsShape = {
   currency: (value: unknown) => typeof value === "string" && /^[A-Z]{3}$/.test(value),
@@ -70,7 +73,7 @@ export function openSettings(o: {
   newer?: () => string | undefined
   updates?: () => boolean
 }): {
-  handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; limitsPutBack(): boolean
+  handlers: Partial<Handlers>; onPause(listen: (on: boolean) => void): () => void; stamp(): MacStamp; limitsPutBack(): boolean
   /** Whether Pact opens at login. undefined: not known here. */
   login(): boolean | undefined
   limits(details: Commands["limits"][0], from?: string): Promise<void>
@@ -187,7 +190,7 @@ export function openSettings(o: {
   }
 
   views.provide("me", (): Me => {
-    const { paused: stopped, ...rest } = me()
+    const { paused: stopped, pausedAt: _, ...rest } = me()
     const second = o.second?.(), newer = o.newer?.()
     return { ...rest, ...(second && !second.here && { lost: second.name }), you: "mine", paused: stopped, switches, ...(login !== undefined && { login }), print: printed(), currency: store.get("limits", "limits")!.currency, mac: { id: keys.person.device, name: hands.mac?.name || o.macName(), awake, hands: hands.here, mouse: true as const, version: pack.version, ...(newer && { newer }), ...(o.updates?.() && { updates: true as const }) } }
   })
@@ -224,6 +227,8 @@ export function openSettings(o: {
     show()
     if (here && store.get("limits", "limits")!.off.length) void lookForApps()
     if (here) hands.ask("switches", {}).then(now => { switches = { see: now.see, click: now.click, mic: now.mic }; show() }, () => {})
+    const keys = store.get("settings", "settings")!.floatingKeys
+    if (here && keys) hands.ask("shortcut", { keys }).catch(error => console.error(`Pact didn't get its shortcut: ${error instanceof Error ? error.message : "unknown"}`))
     if (here) hands.ask("login", {}).then(now => { login = now.on; show() }, () => {})
   })
   hands.onTold(told => {
@@ -248,7 +253,13 @@ export function openSettings(o: {
       if (next.setUp === "done") passport()
     },
     async settings(details) {
-      store.put("settings", "settings", { ...store.get("settings", "settings")!, ...checked(details, settingsShape) })
+      const orNone = (check: Check): Check => value => value === null || check(value)
+      const change = checked(details, { ...settingsShape, floatingAt: orNone(settingsShape.floatingAt), floatingKeys: orNone(settingsShape.floatingKeys) })
+      const keys = change.floatingKeys
+      // The Mac says first whether it lets Pact have them.
+      if (keys !== undefined) await hands.ask("shortcut", { keys })
+      const next = { ...store.get("settings", "settings")!, ...change }
+      store.put("settings", "settings", Object.fromEntries(Object.entries(next).filter(([, value]) => value !== null)) as Settings)
     },
     limits: details => changeLimits(details),
     async like(details) {
@@ -278,8 +289,11 @@ export function openSettings(o: {
       show()
     },
     async pause(details) {
-      const { on } = checked(details, { on: bool })
+      const { on, at: said } = checked(details, { on: bool, at: whole })
+      const before = me().pausedAt ?? 0, at = said ?? Math.max(o.now(), before + 1)
       if (typeof on !== "boolean") throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
+      // What was said elsewhere can come late. What was said after it stays.
+      if (at <= before) return
       // Stopping reaches whoever runs the jobs first, even if nothing can be written. Going on again is written first.
       const news = me().paused !== on
       const tell = () => { for (const listen of paused) listen(on) }
@@ -296,7 +310,7 @@ export function openSettings(o: {
         if (job.state === "done" || job.state === "stopped" || job.state === "failed" || !differs(job.id)) continue
         try { record.write(job.id, "person", body) } catch (error) { if (!(error instanceof Refused)) throw error }
       }
-      store.put("me", "me", { ...me(), paused: on })
+      store.put("me", "me", { ...me(), paused: on, pausedAt: at })
       if (news && !on) tell()
     },
     async resetPassport(details) {
@@ -320,6 +334,7 @@ export function openSettings(o: {
       return () => void changedSecond.delete(listen)
     },
     handlers,
+    stamp: () => ({ print: printed(), on: me().paused, at: me().pausedAt ?? 0 }),
     login: () => login,
     limitsPutBack() {
       prove()

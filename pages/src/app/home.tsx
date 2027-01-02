@@ -1,32 +1,20 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import type { Room, RoomLine, Views } from "../../../service/src/contract.ts"
-import { send, useView } from "../line.ts"
+import type { Room, RoomLine } from "../../../service/src/contract.ts"
+import { useView } from "../line.ts"
 import { useNarrow } from "../look/narrow.ts"
-import { Circle, TaskList, type Presence } from "../look/circle.tsx"
+import { Circle, type Presence } from "../look/circle.tsx"
 import type { Mood } from "../look/face.tsx"
-import { ended } from "../look/words.ts"
+import { useNewTask } from "./ask-box.tsx"
 import { CallButton } from "./call.tsx"
 import { useCircles } from "./circles.tsx"
 import { useNews } from "./circle-news.tsx"
 import { newCount, pill } from "./news.ts"
 import { dismiss, useNotes } from "./notes.tsx"
 import { useGroupAsks } from "./group-asks.ts"
+import { TaskList } from "./panel.tsx"
+import { saying } from "./saying.ts"
 import { back } from "./shared.tsx"
 import { go, usePath } from "./router.tsx"
-
-export function saying(now: Views["allNow"] | null | undefined, paused: boolean, group = 0): { line: string; needs: boolean; mood: Mood; small: boolean; idle?: true } {
-  if (paused) return { line: "Paused", needs: false, mood: "resting", small: true }
-  const carried = now?.jobs.filter((job) => job.carry && job.state === "waiting") ?? []
-  const waiting = new Set([...(now?.asks.map((ask) => ask.job) ?? []), ...carried.map((job) => job.id)])
-  if (waiting.size + group > 1) return { line: `${waiting.size + group} need you`, needs: true, mood: "asking", small: false }
-  const ask = now?.asks[0]
-  if (ask) return { line: ask.kind === "yes" ? "Waiting for your yes" : ask.kind === "open" ? "Has a question" : "Your turn", needs: true, mood: "asking", small: false }
-  if (carried.length || group) return { line: group ? "Waiting for your yes" : "Waiting for you", needs: true, mood: "asking", small: false }
-  const running = now?.jobs.filter((job) => !ended(job.state) && job.state !== "waiting") ?? []
-  if (running.length === 1) return { line: running[0]!.line || "Working", needs: false, mood: running[0]!.state === "yours" ? "eyes shut" : "working", small: false }
-  if (running.length) return { line: `Working on ${running.length} things`, needs: false, mood: "working", small: false }
-  return { line: "Ask Pact", needs: false, mood: "resting", small: true, idle: true }
-}
 
 function inRoom(room: Room): { line: string; needs: boolean } {
   const asked = room.steps.find((step) => step.state === "waiting")
@@ -130,7 +118,8 @@ export function useScrolledDown() {
 export function Home() {
   const me = useView("me")
   const now = useView("allNow")
-  const call = useView("call")
+  const fresh = useNewTask()
+  const [, first, id] = usePath().split("/"), job = first === "job" ? id : undefined
   const [open, setOpen] = useState(false)
   const [presence, front] = usePresence()
   const shownLarge = useSyncExternalStore(subscribe, () => large)
@@ -139,7 +128,8 @@ export function Home() {
   useEffect(() => {
     if (presence === "behind") setOpen(false)
   }, [presence])
-  const news = useNews(usePath(), (path) => (setOpen(false), go(path)))
+  const leave = (path: string) => (setOpen(false), go(path))
+  const news = useNews(usePath(), leave)
   const notes = useNotes()
   if (!me || !said || shownLarge) return null
   const words = pill(said, news.lasting ?? notes.find((note) => note.stops)?.words)
@@ -148,19 +138,16 @@ export function Home() {
       {open && (
         <TaskList
           jobs={now?.jobs ?? []}
+          asks={now?.asks ?? []}
+          here={job}
           rooms={said.rooms}
           news={news.list}
           notes={notes}
+          fresh={fresh}
           onDismiss={dismiss}
-          call={!call && <CallButton onStarted={() => (setOpen(false), go("/"))} />}
           onLeave={() => setOpen(false)}
-          onRoom={(id) => (setOpen(false), go(`/room/${id}`))}
-          onJob={(id) => (setOpen(false), go(`/job/${id}`))}
-          onAsk={async (words) => {
-            const { job } = await send("ask", { words })
-            setOpen(false)
-            go(`/job/${job}`)
-          }}
+          call={(job) => <CallButton {...(job !== undefined && { job })} onStarted={() => leave(job === undefined ? "/" : `/job/${job}`)} />}
+          go={leave}
         />
       )}
     </Circle>

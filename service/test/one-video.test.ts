@@ -76,3 +76,13 @@ test("a job carried on while its video is made keeps its recordings", async t =>
   await films.idle()
   assert.deepEqual([job().recordings!.map(one => one.file), signed.length], [raw, 0])
 })
+
+test("what was typed meanwhile goes to the one who draws the video, without what is hidden", async t => {
+  let plan: Parameters<Filmer>[0]["plan"] | undefined
+  const { films, store } = pact(t, asked => { plan = asked.plan; return makes(asked, () => {}) })
+  for (const [id, from, words, at] of [["m", "you", "My card is 4242 4242 4242 4242", 4000], ["n", "pact", "Here it is.", 39_000]] as const) store.put("message", id, { id, from, words, at: T + at, ...(from === "pact" && { about: "result" }) } as never, "j")
+  await films.idle()
+  const film = plan!.scenes.find(scene => scene.what === "film")!
+  assert.deepEqual(plan!.chat!.map(one => [one.who, one.at]), [["you", 0], ["you", film.at + 3]])
+  assert.ok(!JSON.stringify(plan).includes("4242 4242"))
+})

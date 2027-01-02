@@ -15,15 +15,22 @@ export type Event =
   | { clicked: "page" | "outside" }
   | { keyboard: boolean }
   | { line: true } | { circle: true } | { escape: true } | { elsewhere: true }
-  | { steered: true } | { tookOver: true } | { handedBack: true }
+  | { tookOver: true } | { handedBack: true }
   | { asked: string | null }
+  | { summoned: boolean }
 
 export const start: Presence = { front: true, list: false, card: null, asking: null, pointer: null, keyboard: false }
 
 const forward = (state: Presence): Presence => ({ ...state, front: true, card: state.asking })
 const back = (state: Presence): Presence => ({ ...state, front: false, list: false })
 
+/** The box that had the keyboard goes with the list, and a page isn't told of that. */
 export function presence(state: Presence, event: Event): Presence {
+  const next = after(state, event)
+  return state.list && !next.list ? { ...next, keyboard: false } : next
+}
+
+function after(state: Presence, event: Event): Presence {
   if ("pointer" in event) return { ...state, pointer: event.pointer }
   if ("keyboard" in event) return { ...state, keyboard: event.keyboard }
   if ("asked" in event) {
@@ -31,23 +38,25 @@ export function presence(state: Presence, event: Event): Presence {
     return { ...state, asking: event.asked, card: state.front ? event.asked : null }
   }
   if ("clicked" in event) return event.clicked === "page" ? back(state) : { ...forward(state), list: false }
-  if ("steered" in event || "tookOver" in event) return back(state)
+  if ("summoned" in event) return event.summoned ? { ...forward(state), list: true } : { ...state, list: false }
+  if ("tookOver" in event) return back(state)
   if ("handedBack" in event) return forward(state)
   if ("escape" in event || "elsewhere" in event) return state.list ? { ...state, list: false } : state
-  return state.front ? { ...state, list: !state.list } : forward(state)
+  return state.front ? { ...state, list: !state.list } : { ...forward(state), list: true }
 }
 
 const on = (pieces: Rect[], [x, y]: [number, number]) => pieces.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h)
 
-export function look(state: Presence, own: Rect[]): "solid" | "see" | "behind" {
-  if (!state.front) return "behind"
-  return state.pointer && !state.keyboard && !state.list && !on(own, state.pointer) ? "see" : "solid"
+/** Solid while Pact works. Only while the person has the screen is it see-through, and solid again under their pointer. */
+export function look(state: Presence, own: Rect[], control: "pact" | "you" | "friend" | undefined): "solid" | "see" | "behind" {
+  if (control === "pact" || state.keyboard || state.list || (state.pointer && on(own, state.pointer))) return "solid"
+  return state.front ? "see" : "behind"
 }
 
-export type Pieces = { circle?: Rect; line?: Rect; card?: Rect; list?: Rect; bar?: Rect; guests?: Rect }
+export type Pieces = { circle?: Rect; line?: Rect; card?: Rect; list?: Rect; guests?: Rect }
 
 export function clickable(state: Presence, pieces: Pieces): [number, number, number, number][] {
-  const taking = state.front ? [pieces.circle, pieces.line, pieces.card, state.list ? pieces.list : undefined, pieces.bar, pieces.guests] : [pieces.line, pieces.bar, pieces.guests]
+  const taking = state.front ? [pieces.circle, pieces.line, pieces.card, state.list ? pieces.list : undefined, pieces.guests] : [pieces.circle, pieces.line, pieces.guests]
   return taking.filter((r) => r !== undefined).map((r) => [Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)])
 }
 

@@ -13,6 +13,10 @@ struct BridgeTests {
     #expect(read(#"{"go":"/job/abc"}"#) == .go("/job/abc"))
     #expect(read(#"{"typing":true}"#) == .typing(true))
     #expect(read(#"{"typing":false}"#) == .typing(false))
+    #expect(read(#"{"open":true}"#) == .open(true))
+    #expect(read(#"{"call":true}"#) == .call(nil))
+    #expect(read(#"{"call":"j1"}"#) == .call("j1"))
+    #expect(read(#"{"call":""}"#) == nil && read(#"{"call":false}"#) == nil)
   }
   @Test func leavesAloneWhatItCannotRead() {
     for odd in [#"{}"#, #""drag""#, #"{"areas":[[1,2,3]]}"#, #"{"areas":[["a",2,3,4]]}"#, #"{"areas":4}"#, #"{"drag":false}"#, #"{"go":4}"#, #"{"typing":"yes"}"#] {
@@ -32,7 +36,7 @@ struct BridgeTests {
   }
   @Test func eachPageMaySayOnlyWhatIsItsOwn() {
     #expect(ToApp.drag.allowed(from: .window) && !ToApp.drag.allowed(from: .stage))
-    for one in [ToApp.areas([]), .go("/"), .typing(true)] { #expect(one.allowed(from: .stage) && !one.allowed(from: .window)) }
+    for one in [ToApp.areas([]), .go("/"), .typing(true), .open(true), .call(nil)] { #expect(one.allowed(from: .stage) && !one.allowed(from: .window)) }
   }
   @Test func writesWhatTheAppSays() throws {
     func text(_ one: FromApp) throws -> String {
@@ -42,6 +46,7 @@ struct BridgeTests {
     #expect(try text(.pointer(nil)) == #"{"pointer":null}"#)
     #expect(try text(.clicked(.page)) == #"{"clicked":"page"}"#)
     #expect(try text(.clicked(.outside)) == #"{"clicked":"outside"}"#)
+    #expect(try text(.summon(true)) == #"{"summon":true}"#)
     #expect(try text(.go("/job/1")) == #"{"go":"/job/1"}"#)
   }
 }

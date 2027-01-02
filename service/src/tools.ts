@@ -357,6 +357,7 @@ export function openTools(floor: Floor, actor: Actor) {
       case "look": {
         if (floor.at(job) === undefined) return { words: answers.nothingOpen }
         const sight = await actor.look(job, signal, { all: d.all, picture: d.picture })
+        if (sight) actor.reads(job, sight)
         return sight ? answer(job, { sight }, { all: d.all }) : answer(job, { words: answers.nothingOpen })
       }
       case "wait": return wait(job, d, signal)

@@ -72,62 +72,38 @@ struct OwnLine: Sendable {
     return calls
   }
 
-  func guests() -> AsyncStream<[Guest]> {
-    let (guests, tell) = AsyncStream<[Guest]>.makeStream()
-    let task = Task {
-      let last = Mutex<Seen>(Seen(nil))
-      _ = await talk(#"{"watch":{"friends":0}}"#, within: nil) { said -> Bool? in
-        guard said["view"] as? String == "friends" else { return nil }
-        let now = last.withLock { seen -> [Guest] in
-          seen = Seen(Self.applied(said, to: seen.value))
-          return Self.guests(in: seen.value)
-        }
-        tell.yield(now)
-        return nil
-      }
-      tell.finish()
-    }
-    tell.onTermination = { _ in task.cancel() }
-    return guests
-  }
-
+  func guests() -> AsyncStream<[Guest]> { following("friends", Self.guests) }
+  func news() -> AsyncStream<[Notice]> { following("macNews", Self.notices) }
   /// Nil: nothing is asked. False: it waits for the person's answer. True: they said yes, so Pact closes.
-  func closings() -> AsyncStream<Bool?> {
-    let (closings, tell) = AsyncStream<Bool?>.makeStream()
-    let task = Task {
-      let last = Mutex<Seen>(Seen(nil))
-      _ = await talk(#"{"watch":{"closing":0}}"#, within: nil) { said -> Bool? in
-        guard said["view"] as? String == "closing" else { return nil }
-        let now = last.withLock { seen -> Bool? in
-          seen = Seen(Self.applied(said, to: seen.value))
-          return Self.closing(in: seen.value)
-        }
-        tell.yield(now)
-        return nil
-      }
-      tell.finish()
+  func closings() -> AsyncStream<Bool?> { following("closing", Self.closing) }
+  func floats() -> AsyncStream<Bool> { following("settings") { ($0 as? [String: Any]).map { $0["floating"] as? Bool != false } ?? false } }
+  func own() -> AsyncStream<Own> { following("me") { Own(in: $0) } }
+
+  struct Own: Sendable, Equatable {
+    var ready = false, paused = false
+    init() {}
+    init(in view: Any?) {
+      let me = view as? [String: Any]
+      (ready, paused) = (me?["setUp"] as? String == "done", me?["paused"] as? Bool == true)
     }
-    tell.onTermination = { _ in task.cancel() }
-    return closings
   }
 
-  func news() -> AsyncStream<[Notice]> {
-    let (news, tell) = AsyncStream<[Notice]>.makeStream()
+  private func following<T: Sendable>(_ view: String, _ read: @escaping @Sendable (Any?) -> T) -> AsyncStream<T> {
+    let (stream, tell) = AsyncStream<T>.makeStream()
     let task = Task {
       let last = Mutex<Seen>(Seen(nil))
-      _ = await talk(#"{"watch":{"macNews":0}}"#, within: nil) { said -> Bool? in
-        guard said["view"] as? String == "macNews" else { return nil }
-        let now = last.withLock { seen -> [Notice] in
+      _ = await talk(#"{"watch":{"\#(view)":0}}"#, within: nil) { said -> Bool? in
+        guard said["view"] as? String == view else { return nil }
+        tell.yield(last.withLock { seen in
           seen = Seen(Self.applied(said, to: seen.value))
-          return Self.notices(in: seen.value)
-        }
-        tell.yield(now)
+          return read(seen.value)
+        })
         return nil
       }
       tell.finish()
     }
     tell.onTermination = { _ in task.cancel() }
-    return news
+    return stream
   }
 
   static func notices(in view: Any?) -> [Notice] {

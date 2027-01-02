@@ -87,6 +87,7 @@ const OF_A_WHOLE_MAC = ["ai", "look", "switch", "pause", "login", "settings", "t
 const BY_ANOTHER_WAY: Record<string, string> = {
   onCall: "the call it is about is the one the window is on", hangUp: "the call it is about is the one the window is on",
   note: "every Mac copies the others' notes by itself", filePart: "a file is fetched when it is shown",
+  stamp: "it names the Mac itself, and goes by the main Mac", door: "a browser opens on that Mac", account: "each Mac signs in for itself", resetPassport: "a stamp does it", show: "it opens something on that Mac", closing: "it is asked on the Mac that closes",
   limits: "the main Mac keeps them for all", newer: "every Mac looks for itself", suggest: "it is about what is being written in this window",
   update: "it names the Mac itself, and goes by the main Mac",
   newCircle: "a room is on every Mac", invite: "a room is on every Mac", joinCircle: "a room is on every Mac", stopJoining: "a room is on every Mac", comeIn: "a room is on every Mac",
@@ -101,8 +102,8 @@ test("every command can be done on another Mac of the person, or there is a reas
     const not = NOT_FROM_A_MAC[name]
     if (not) assert.ok(not.why.length > 10, name)
     if (!not) assert.equal(ways(name), 1, `${name}: does it name a thing (NAMED), is it about a whole Mac, or is there a reason?`)
-    if (not?.but) assert.equal(ways(name), 1, `${name}: a part of it is allowed, so there has to be a way to ask for it`)
-    if (not && !not.but && name !== "update") assert.equal(ways(name), 0, name)
+    if (not?.but || not?.same) assert.equal(ways(name), 1, `${name}: a part of it is allowed, so there has to be a way to ask for it`)
+    if (not && !not.but && !not.same && name !== "update") assert.equal(ways(name), 0, name)
   }
   for (const name of [...Object.keys(NAMED), ...OF_A_WHOLE_MAC, ...Object.keys(BY_ANOTHER_WAY)]) assert.ok(Object.hasOwn(COMMANDS, name), name)
 })
@@ -120,4 +121,26 @@ test("another Mac of the person may do here what a browser paired with this Mac 
   for (const [name, details, may] of rows) assert.equal(far.may(name, details), may, JSON.stringify([name, details]))
   for (const name of ["my/recipes", "my/job/j", "my/history/20/gym", "my/notes", "my/me", "browsers"]) assert.ok(far.view(name), name)
   for (const name of ["recipes", "job/j", "my/job/mini@j", "my/my/job/j", "my/on/mini/me", "my/myMacs", "my/allNow", "my/account", "my/second", "my/macs", "my/", "my/passwords", "forMac"]) assert.ok(!far.view(name), name)
+})
+
+test("a Mac that this one knows to be on its own account may do here what the portal signed in to it may", () => {
+  let signedIn = true
+  const far = ownMac(id => id === "kim", () => signedIn), portal = reachOf("mine")
+  // On a third Mac, by way of the main Mac, for one device only, or another person's yes.
+  const never = ["bringMac", "updateMac", "onOther", "onMac", "update", "letMac", "macTells", "ownMac", "till", "work", "notices", "second"]
+  for (const name of Object.keys(COMMANDS) as (keyof Commands)[]) assert.equal(far.may(name, {}), portal.may(name, {}) && !never.includes(name), name)
+  const rows: [keyof Commands, object, boolean, boolean][] = [
+    // details, on the same account, paired with a code only
+    ["pair", { id: "phone", yes: true }, true, false], ["browser", { id: "phone", end: true }, true, false], ["code", { what: "mine" }, true, false],
+    ["circle", { id: "c", lostMac: "m" }, true, false], ["circle", { id: "c", phone: { id: "p", key: "k" } }, false, false],
+    ["invitePeople", { to: "a@example.com", second: 100 }, true, false], ["invitation", { id: "i", let: true }, true, false],
+    ["mac", { leave: true }, true, false], ["mac", { main: true }, true, true], ["mac", { join: "x", by: {} }, false, false], ["mac", { both: "Mac" }, false, false],
+    ["resetPassport", {}, true, false], ["stamp", { mac: "m", do: "revoke" }, true, false], ["stamp", { mac: "m", do: "again" }, true, false], ["stamp", { mac: "m", do: "pause" }, true, true], ["stamp", { do: "off" }, false, false],
+    ["second", { id: "q", yes: true }, false, false], ["onOther", { mac: "third", do: "stop" }, false, false],
+  ]
+  for (const yes of [true, false]) {
+    signedIn = yes
+    for (const [name, details, same, code] of rows) assert.equal(far.may(name, details), yes ? same : code, `${yes ? "same account" : "code"} ${JSON.stringify([name, details])}`)
+  }
+  assert.ok(!far.view("my/stamps") && !far.view("my/myMacs"))
 })

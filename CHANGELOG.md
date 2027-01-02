@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.45
+
+- Pact's panel has a card for each job and one for a new job, the same in the app, the portal, on a phone and over your other apps. What you type or say in a card goes to that job. An open card shows the plan, what Pact said last, and Take over, Stop, Call and Send in one row, as the job page now does.
+- Pact floats over your other apps whenever you aren't in its own window, with or without a job. Drag it where you like. Hide it from the menu bar or in Settings, Floating Pact, and set a shortcut there that opens it ready to type. Setting up Pact offers the shortcut too. The bar at the bottom of the screen is gone.
+- You have one passport, with a stamp for each of your Macs. Pause all of them at once or one by one, or revoke a Mac: it leaves your Pact and its old key never comes back. Stamp it again to let it in with a new key. A Mac that is off catches up when it is back.
+- Macs signed in to the same account can do for each other what the portal can, such as adding and removing phones and browsers. Macs paired only with a code keep to what they could do before.
+- On an open call Pact tells words meant for it from other talk in the room, and asks when it can't tell.
+- Pact stays solid while it works, and its trail on your Mac's screen also follows opening, scrolling and reading.
+- A job's video shows the chat beside the screen where more was said after it began. The side panel in History has the job's title, and Clean up no longer moves under the pointer.
+- The menu bar has Pause Pact in place of Stop everything, and Hide or Show Floating Pact.
+
 ## 0.1.44
 
 - Your Macs work from each other the way they do from the portal. From one Mac's app you can watch and use another Mac's screen, unlock it, let friends in, get help on a job and share its recipes. Each Mac's card has its AI, screen and click switches, Pause and Save a copy. A Mac on an older version can be updated from there, and used once it is.

@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import type { Me } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
+import { inApp } from "../bridge.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
 import { Row, Skeleton } from "../look/skeleton.tsx"
@@ -10,14 +11,15 @@ import { Icon } from "../look/icon.tsx"
 import { ThemeButton } from "../look/theme.tsx"
 import { AccountOffer } from "./account.tsx"
 import { useTitle } from "./page.tsx"
+import { Shortcut } from "./floating.tsx"
 import { go } from "./router.tsx"
 import { AVATARS, OPENS_ON_MAC, SWITCHES, useAvatar } from "./settings.tsx"
 
-const STEPS = ["avatar", "ai", "switches"] as const
+const STEPS = ["avatar", "ai", "switches", ...(inApp ? (["floating"] as const) : [])]
 
 function Step({ step, title, back, go, waiting, note, children }: { step: Me["setUp"]; title: string; back?: Me["setUp"]; go: () => unknown; waiting?: boolean; note?: ReactNode; children: ReactNode }) {
   const { busy, why, run } = useAction()
-  const at = STEPS.indexOf(step as (typeof STEPS)[number])
+  const at = (STEPS as string[]).indexOf(step)
   useTitle(title)
   return (
     <main className="setup">
@@ -32,7 +34,7 @@ function Step({ step, title, back, go, waiting, note, children }: { step: Me["se
         )}
         <ThemeButton />
       </div>
-      <div className="dots" role="img" aria-label={`Step ${at + 1} of 3`}>
+      <div className="dots" role="img" aria-label={`Step ${at + 1} of ${STEPS.length}`}>
         {STEPS.map((one, i) => (
           <span key={one} data-on={i === at || undefined} />
         ))}
@@ -152,17 +154,32 @@ function Ai() {
   )
 }
 
+const finish = async () => {
+  await send("me", { setUp: "done" })
+  go("/", true)
+}
+
+function Floats({ me }: { me: Me }) {
+  const settings = useView("settings")
+  return (
+    <Step step="floating" title={`Call up ${me.pact} anywhere`} back="switches" go={finish} note={<p className="note">You can skip this, or change it later in Settings.</p>}>
+      <Face kind={me.avatar} mood="working" size={150} />
+      <p className="note">{me.pact} floats over your other apps. Drag it where you want it, tap it to ask for something, or press a shortcut of your own.</p>
+      {settings && <Shortcut card keys={settings.floatingKeys} />}
+    </Step>
+  )
+}
+
 function Switches({ me }: { me: Me }) {
   const { why, run } = useAction()
   // A guard of its own: the last switch may still be answering when the view says it is on.
   const carry = useAction()
   const both = me.switches.see && me.switches.click
-  const done = async () => {
-    await send("me", { setUp: "done" })
-    go("/", true)
-  }
+  // Who comes back to this step finds them on already, and stays.
+  const had = useRef(both)
+  const next = () => (inApp ? send("me", { setUp: "floating" }) : finish())
   useEffect(() => {
-    if (both) void carry.run(done)
+    if (both && !had.current) void carry.run(next)
   }, [both])
   return (
     <Step
@@ -170,12 +187,12 @@ function Switches({ me }: { me: Me }) {
       title="Configure Pact’s switches"
       back="ai"
       waiting={!both}
-      go={done}
+      go={next}
       note={
         !me.mac.hands ? (
           <>
             <p className="note">Open the Pact app on {me.mac.name} to turn these on.</p>
-            <button type="button" className="link" onClick={() => void run(done)}>
+            <button type="button" className="link" onClick={() => void run(finish)}>
               Do this later
             </button>
           </>
@@ -212,5 +229,6 @@ function Switches({ me }: { me: Me }) {
 export function SetUp({ me }: { me: Me }) {
   if (me.setUp === "avatar") return <Avatar />
   if (me.setUp === "ai") return <Ai />
+  if (me.setUp === "floating") return <Floats me={me} />
   return <Switches me={me} />
 }

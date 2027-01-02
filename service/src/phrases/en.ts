@@ -52,7 +52,7 @@ export const en: Language = {
   done: "Done.", stopped: "Stopped.", failed: "That didn't work.", rest: "The rest is in the chat.", screen: "The rest is on your screen.",
   call: {
     hi: doing => doing ? `Hi. I'm ${lower(doing)}.` : "Hi. What can I do for you?",
-    oneMoment: "One moment.", sorry: "Sorry?", failed: "That didn't work. You can type it.",
+    oneMoment: "One moment.", sorry: "Sorry?", forMe: "Was that for me?", failed: "That didn't work. You can type it.",
     waiting: "I'm waiting. Say go on when you're ready.", yoursNow: "It's yours. Say go on when I should carry on.", goingOn: "Going on.", wont: "OK, I won't.",
     pressIt: (button, on) => `Please press ${button} on your ${on === "mac" ? "Mac" : "phone"}.`,
     bye: "Bye.", byeOn: "Bye. I'll carry on.",

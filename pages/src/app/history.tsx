@@ -33,7 +33,6 @@ const when = (job: JobLine, currency: string) => {
 function PickedSkeleton() {
   return (
     <>
-      <Line w="50%" />
       <WhySkeleton />
       <div className="buttons">
         <Pill w="calc(50% - 5px)" />
@@ -48,7 +47,16 @@ function Picked({ id, job, alone }: { id: string; job: Job | null | undefined; a
   const mac = useView(far ? "myMacs" : undefined)?.macs.find((one) => one.id === far!.mac)?.name
   return (
     <section className="history-why panel gel" aria-labelledby="why">
-      <h2 id="why">Why?</h2>
+      <h2 id="why">
+        {job === undefined && <Line w="9em" />}
+        {job === null && (far ? "Out of reach" : "Gone")}
+        {job && (
+          <Link to={`/job/${job.id}`}>
+            <span>{alone ? "See the whole job" : job.title || "Untitled"}</span>
+            <Icon name="chevron-right" size={20} />
+          </Link>
+        )}
+      </h2>
       {job === undefined && (
         <Skeleton now>
           <PickedSkeleton />
@@ -57,9 +65,6 @@ function Picked({ id, job, alone }: { id: string; job: Job | null | undefined; a
       {job === null && <p>{far ? `Pact can’t reach ${mac ?? "that Mac"} right now.` : "That job isn’t here any more."}</p>}
       {job && (
         <>
-          <Link className="link" to={`/job/${job.id}`}>
-            {alone ? "See the whole job" : job.title || "Untitled"}
-          </Link>
           {job.from && <FromRecipe from={job.from} />}
           <WhyList job={job} />
           {job.making ? (

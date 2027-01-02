@@ -8,6 +8,7 @@ extension Desk {
   static let mac: Desk = {
     let began = ContinuousClock.now
     return Desk(
+      inside: { NSApp.isActive && NSApp.windows.contains { !($0 is Panel) && $0.isVisible && !$0.isMiniaturized && $0.canBecomeMain } },
       place: {
         guard let screen = NSScreen.screens.first else { return nil }
         let free = screen.visibleFrame
@@ -50,7 +51,7 @@ extension Desk {
 
 private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void { { a(); b() } }
 
-/// The display's free part changes with the screens, and another Space or a full screen app puts the layer behind.
+/// The display's free part changes with the screens, another Space or a full screen app puts the layer behind, and it gives way to Pact's own window.
 @MainActor private final class Following {
   private let send: (Seeing) -> Void
   private var notices: [(NotificationCenter, any NSObjectProtocol)] = []
@@ -59,6 +60,8 @@ private func + (a: @escaping () -> Void, b: @escaping () -> Void) -> () -> Void 
     self.send = send
     watch(.default, NSApplication.didChangeScreenParametersNotification, .moved)
     watch(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification, .changed)
+    for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                 NSWindow.didChangeOcclusionStateNotification] { watch(.default, name, .moved) }
   }
 
   private func watch(_ center: NotificationCenter, _ name: Notification.Name, _ what: Seeing) {

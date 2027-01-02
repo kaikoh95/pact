@@ -20,6 +20,9 @@ const flat = (text: string) => {
 /** "Pact" at the start of a sentence, as it was heard when tried: it came out right 1 time of 15. */
 const name = /^(?:(?:hey|pay|stay) )?(?:pact|pack|packed|packet|in fact|fact|tact|act) /
 
+/** "Pact" said at the start or the end, or wherever it was heard right. */
+export const named = (words: string) => /^(?:(?:hey|hi|ok|okay) )?(?:pact|pack|packed)\b|\bpact\b/.test(flat(words))
+
 const phrases = (list: Language) => new Map(Object.entries(list.meant).flatMap(([what, all]) => all.map(one => [flat(one), what as Meant])))
 
 export function meant(words: string, language: string, asked: boolean): Meant | null {

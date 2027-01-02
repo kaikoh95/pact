@@ -6,7 +6,7 @@ export type Sum = { symbol: string; currency: string; cents: number }
 
 export type CallWords = {
   hi(doing?: string): string
-  oneMoment: string; sorry: string; failed: string
+  oneMoment: string; sorry: string; forMe: string; failed: string
   waiting: string; yoursNow: string; goingOn: string; wont: string
   pressIt(button: string, on: "mac" | "phone"): string
   bye: string; byeOn: string

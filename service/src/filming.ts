@@ -7,7 +7,7 @@ import type { Box, Found } from "./contract.ts"
 /** What the page that draws the video is told (pages/src/film). Times are seconds of the video. */
 export type FilmPlan = {
   kind: Kind; pact: string; mac: string; title: string; result?: string; found?: Found; went?: string; state: "done" | "stopped" | "failed"; took: number
-  scenes: Directed["scenes"]; seconds: number
+  scenes: Directed["scenes"]; seconds: number; chat?: Directed["chat"]
   steps: { at: number; words: string; who: "pact" | "you" | "friend"; spot?: Box }[]
 }
 export type Filmer = (asked: { to: string; small: string; sound: string; plan: FilmPlan; parts: Pick<Directed, "calls" | "films"> }, told: (share: number) => void) => { done: Promise<void>; stop(): void }

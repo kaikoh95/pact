@@ -35,6 +35,7 @@ export const lastSaid = (captions: Caption[]): Caption | undefined => captions.a
 export const announced = (caption: Caption | undefined, here: boolean): string => (!caption || caption.draft || (here && caption.who === "pact") ? "" : `${caption.name}: ${caption.words}`)
 
 export const languageOf = (tag: string) => tag.toLowerCase().split(/[-_]/)[0]!
+export const pageLanguage = () => languageOf(document.documentElement.lang || navigator.language || "en")
 const named = (language: string) => {
   try { return new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language } catch { return language }
 }

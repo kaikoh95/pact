@@ -99,6 +99,7 @@ export type Do = {
   reveal: [{ file: string }, void]
   stay: [{ on: boolean; display: boolean; mains?: true }, void] // mains: the display only while it has mains power
   login: [{ on?: boolean }, { on: boolean }]
+  shortcut: [{ keys: string | null }, void] // what brings up the floating Pact from any app. null: nothing does
   live: [{ window: number | null; longest: number; rate: number; blank: string[]; whole?: true; over?: true; off?: string[] }, void] // off: apps and sites to paint over in a picture of the whole screen
   liveNext: [Record<string, never>, void]
   liveChange: [{ rate?: number; fresh?: true }, void] // rate: bits a second

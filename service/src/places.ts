@@ -21,3 +21,14 @@ export function follow(had: Follows, sight: Pick<Sight, "window" | "screen">, on
   if (at) return { spot: box(sight, at, wide), used: false }
   return wide && had.spot ? { spot: had.spot, used: true } : { spot: undefined, used: false }
 }
+
+const ROAMS = { open: [[0.28, 0.06]], up: [[0.72, 0.3]], down: [[0.72, 0.68]], left: [[0.3, 0.5]], right: [[0.72, 0.5]], read: [[0.3, 0.3], [0.62, 0.45], [0.34, 0.62]] } as const
+export type Roams = keyof typeof ROAMS
+
+/** Where the avatar goes for what has no control of its own: opening, scrolling and reading. Nothing is outlined there. */
+export function roam(had: Follows, sight: Pick<Sight, "window" | "screen">, what: Roams, wide: boolean): Follows {
+  const [, , width, height] = sight.window.frame
+  const spots = ROAMS[what].map(([x, y]) => box(sight, [x * width - 12, y * height - 12, 24, 24], wide))
+  const spot = spots[(spots.findIndex(one => one && JSON.stringify(one) === JSON.stringify(had.spot)) + 1) % spots.length]
+  return spot ? { spot, used: true } : { spot: had.spot, used: true }
+}

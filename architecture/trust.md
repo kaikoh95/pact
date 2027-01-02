@@ -34,7 +34,7 @@ Everything below is on your Mac, in `~/Library/Application Support/Pact` unless 
 | The signed record. Entries hold fingerprints of contents, not the contents. | `record.sqlite` |
 | The contents: jobs, questions, chats, limits, notes and recipes | `private.sqlite` |
 | Your copy of the keys and checkpoints that the record is checked against | `kept.json` |
-| Your signing keys | `keys.json` |
+| Your signing keys. Each Mac has its own, and they never leave it. | `keys.json` |
 | Paired browsers and Macs | `portal.json` |
 | Your sign-in | `account.json` |
 | Recordings and saved proofs | `~/Movies/Pact` |
@@ -63,9 +63,10 @@ The record can't be edited, but you can delete a whole job. Then only what count
 ## What Pact can't protect you from
 
 - **A page that does something other than its button says.** Nothing can tell beforehand.
-- **Someone who controls your Mac or your user on it.** They can use the keys.
+- **Someone who controls your Mac or your user on it.** They can use the keys, and on a Mac that is signed in also do on your
+  other Macs what the portal can. Revoke that Mac and sign it out of your account.
 - **A dishonest portal.** It can't read your line, but it serves the pages that your browser runs. Use one you trust, or run your own.
-- **A dishonest sign-in server.** It says which account a browser belongs to. Pairing with a code doesn't depend on it.
+- **A dishonest sign-in server.** It says which account a browser or a Mac belongs to, and with that what it may do. Pairing with a code doesn't depend on it.
 - **Your AI's provider.** What happens to what you send is between you and them.
 
 A proof shows what Pact allowed and did. It doesn't show that a shop saw it.

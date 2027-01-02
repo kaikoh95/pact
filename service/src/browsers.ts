@@ -1,3 +1,4 @@
+import type { Paired } from "../../sealed/src/browser.ts"
 import { days, limits } from "../../engine/src/limits.ts"
 import { PIECE, say, SMALLEST, type Sealed } from "../../sealed/src/seal.ts"
 import { signed } from "../../engine/src/crypto.ts"
@@ -72,6 +73,8 @@ const JOIN_AGAIN = 60_000
 const ASKED_AGAIN = 30_000
 const MAIL_WAIT = 30_000 // the place that keeps invitations waits this long between two of one account's
 
+type Shown = Pick<Paired, "meet" | "mac" | "me" | "pass"> & { sign?: Paired["sign"] }
+
 export function openBrowsers(o: {
   home: string; at?: string; now(): number; views: Views; hands: Hands
   later?(ms: number, done: () => void): () => void
@@ -99,6 +102,11 @@ export function openBrowsers(o: {
     voice?: Handlers["voice"]
     /** What this Mac alone does, for another Mac of the person. It is checked as one each time it asks. */
     forMac?(mac: string): Partial<Handlers>
+    /** Whether that Mac is revoked. It is told so, and has nothing else. */
+    revoked?(mac: string): boolean
+    stamp?: Handlers["stamp"]
+    /** The Mac that takes the place of this one as the main Mac says that this one is revoked. */
+    stampOff?(): Promise<void>
     /** The Mac that what is asked is about, when that is another one of the person. */
     elsewhere?(what: keyof Commands, details: unknown): Promise<unknown> | undefined
     answer(details: Commands["answer"][0], from: Device): void | Promise<void>
@@ -128,6 +136,17 @@ export function openBrowsers(o: {
   signedBy(browser: string, event: unknown): boolean
   /** The person's other Macs, as they are now: one that isn't among them has no way in any more. */
   onlyMacs(macs: string[]): void
+  /** Another Mac is shown that this one is on its account: that Mac asks the sign-in server itself. */
+  prove(paired: Shown, again?: true): Promise<boolean>
+  /** Whether that Mac is on this account and here, as the portal says it. line: the key it has to have. */
+  onAccount(meet: string, line?: string): boolean
+  account(): string | undefined
+  /** Makes that Mac on this account a second one of this Mac. */
+  bring(meet: string): Promise<void>
+  /** Ends the pairing of another Mac. It doesn't join by itself again. */
+  takeOff(meet: string | undefined, mac?: string): void
+  /** The second Macs of this one are free to join another. */
+  letGo(): void
   join(line: { serve(wire: Wire, reach: Reach, own?: Partial<Handlers>, who?: string): void }): void
   close(): void
 } {
@@ -137,7 +156,7 @@ export function openBrowsers(o: {
     o.views.provide("known", () => null)
     o.views.provide("invites", () => null)
     o.views.provide("asked", () => null)
-    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, meet: () => undefined, chatNotice: () => {}, promiseNotice: () => {}, letMac: () => Promise.reject(new Sorry("Pact was given no portal, so no Mac can be reached.")), signedBy: () => false, onlyMacs: () => {}, join: () => {}, close: () => {} }
+    return { handlers: {}, second: { who: () => undefined, watch: () => () => {} }, befriend: () => {}, circling: () => {}, seen: () => {}, came: () => {}, meet: () => undefined, chatNotice: () => {}, promiseNotice: () => {}, letMac: () => Promise.reject(new Sorry("Pact was given no portal, so no Mac can be reached.")), signedBy: () => false, onlyMacs: () => {}, prove: async () => false, onAccount: () => false, account: () => undefined, bring: () => Promise.reject(new Sorry("Pact was given no portal, so no Mac can be reached.")), takeOff: () => {}, letGo: () => {}, join: () => {}, close: () => {} }
   }
   const at = new URL(o.at).origin
   let circles: Circling | undefined
@@ -214,6 +233,7 @@ export function openBrowsers(o: {
   const isSecond = () => (o.views.value("macs") as Seen["macs"] | undefined)?.role === "other"
   // One that took a Mac off it stays a main Mac: the Mac it took off may be the first on the account, and must not lead it.
   const stateNow = () => isSecond() ? "second" as const : o.together?.get().skip?.length || portal.list().some(one => one.what === "mine" && one.mac) ? "main" as const : o.together?.get().off ? "off" as const : "alone" as const
+  const letGo = () => { for (const one of portal.list()) if (one.what === "mine" && one.mac) portal.end(one.id) }
   let bringing = false, settling: (() => void) | undefined, due = Infinity, notBefore = 0, failed = 0
   // Not at once, so that every Mac on the account is heard first.
   const soon = (ms = JOIN_AFTER) => {
@@ -277,10 +297,28 @@ export function openBrowsers(o: {
     const kept = o.together?.get(), meet = kept?.meets?.[browser] ?? (o.views.value("myMacs") as Seen["myMacs"] | undefined)?.macs.find(one => one.id === browser)?.meet
     if (meet !== undefined && !kept!.skip?.includes(meet)) o.together!.put({ ...kept!, skip: [...kept!.skip ?? [], meet] })
   }
+  // Which ways in belong to a Mac on the account this one is signed in to. Kept in memory only, and checked against the
+  // account each time, so that signing out ends it.
+  const proven = new Map<string, string>()
+  const proved = new Set<string>()
+  const sameAs = (way: string) => { const mine = account.id(); return mine !== undefined && proven.get(way) === mine }
   const account = openAccount({
-    home: o.home, at, now: o.now, later, portal, mac: () => o.mine.macName?.() ?? "Mac",
+    home: o.home, at, now: o.now, later,
+    portal: {
+      ...portal,
+      async admit(said) {
+        const way = portal.macWith(said.print, said.key)
+        if (way === undefined) {
+          const id = await portal.admit(said)
+          if (id !== undefined) o.mine.wider?.("signIn", id)
+          return id
+        }
+        proven.set(way, account.id()!)
+        return way
+      },
+    }, mac: () => o.mine.macName?.() ?? "Mac",
     changed: () => { o.views.changed("account"); mailChanged(); arm(); soon() },
-    added: id => o.mine.wider?.("signIn", id),
+    added: () => {},
     about: since => ({ since: since ?? o.together?.setUp() ?? o.now(), as: stateNow(), ...o.together?.get().chosen !== undefined && { chosen: o.together.get().chosen! } }),
   })
   o.views.provide("account", () => {
@@ -327,7 +365,9 @@ export function openBrowsers(o: {
 
   function ownOf(who: Browser): [Reach, Partial<Handlers>] {
     const isFriend = (id: unknown) => portal.asks().some(ask => ask.id === id && ask.friend) || portal.list().some(one => one.id === id && one.what === "friend")
-    const reach = who.what === "mine" && who.of !== undefined ? ownMac(isFriend) : reachOf(who)
+    const same = () => sameAs(who.id)
+    const reach = who.what === "mine" && who.of !== undefined ? ownMac(isFriend, same) : reachOf(who)
+    const revoked = () => who.mac === true && o.mine.revoked?.(who.id) === true
     if (who.what === "friend") return o.friends ? o.friends.window(who) : [reach, {}]
     const view = who.what === "mine" ? "browsers" : "second"
     const signer = { person: o.mine.person, device: who.id }
@@ -388,13 +428,26 @@ export function openBrowsers(o: {
       if (mac) own.mac = async details => {
         const by = "join" in details && o.together ? details.by : undefined
         if (by !== undefined && !mayTake(by, selfNow())) throw new Sorry("This Mac comes before that one on the account.")
+        // Its main Mac is off, and its person has made the one that asks the main one since.
+        if (by !== undefined && isSecond() && !(o.views.value("macs") as Seen["macs"]).here) await mac({ leave: true })
         const got = await mac(details)
         // Its own second Macs are let go, and join the same main Mac by themselves.
-        if (by !== undefined) later(1000, () => { if (isSecond()) for (const one of portal.list()) if (one.what === "mine" && one.mac) portal.end(one.id) })
+        if (by !== undefined) later(1000, () => { if (isSecond()) letGo() })
         if ("join" in details) o.mine.wider?.("mac", who.id)
         // The person made the asking Mac the main one: the Macs of this one are free to join it, and so is this one.
-        if ("both" in details && details.picked && who.mac && o.together && !isSecond()) later(1000, () => { for (const one of portal.list()) if (one.what === "mine" && one.mac) portal.end(one.id) })
+        if ("both" in details && details.picked && who.mac && o.together && !isSecond()) later(1000, letGo)
         return got
+      }
+      const { stamp, stampOff } = o.mine
+      if (stamp) own.stamp = async details => {
+        const what = Object(details).do as unknown
+        if (who.mac && what !== "pause" && what !== "resume" && !same()) throw new Sorry("That can only be done from a Mac on the same account.")
+        if (what === "off") {
+          if (!who.mac || !stampOff) throw new Sorry(NOT_UNDERSTOOD)
+          return stampOff()
+        }
+        await stamp(details)
+        if (what === "again") o.mine.wider?.("mac", who.id)
       }
       own.bringMac = async details => {
         await handlers.bringMac!(details)
@@ -419,9 +472,9 @@ export function openBrowsers(o: {
         await o.mine.answer(details, { id: who.id, name: who.name, key: sign })
       }
       if (who.of !== undefined) {
-        const { answer, pair, browser, code, letFriendIn } = own
+        const { answer, pair, browser, code, letFriendIn, door, account, invitePeople, invitation, stamp } = own
         for (const name of Object.keys(own)) delete own[name as keyof Commands]
-        Object.assign(own, o.mine.forMac?.(who.of), { answer, pair, browser, code, letFriendIn })
+        Object.assign(own, o.mine.forMac?.(who.of), { answer, pair, browser, code, letFriendIn, door, account, invitePeople, invitation, stamp })
       } else for (const name of ["pair", "browser", "code", "letFriendIn"] as const) {
         const here = own[name] as (details: unknown) => Promise<unknown>
         Object.assign(own, { [name]: (details: unknown) => o.mine.elsewhere?.(name, details) ?? here(details) })
@@ -429,15 +482,19 @@ export function openBrowsers(o: {
     }
     return [{
       ...reach,
+      view: name => revoked() ? name === "forMac" : reach.view(name),
+      may: (command, details) => revoked() ? command === "macTells" && "off" in Object(details) : reach.may(command, details),
       show<T>(name: string, value: T): T {
+        if (revoked() && name !== "forMac") return null as T
         const seen = reach.show(name, value)
         // Each Mac of the person is told only what the others want of it, and which of the Macs it is. A browser is at none.
         if (name === "forMac") return (who.what === "mine" && who.mac ? forMacOf(seen, who.id) : null) as T
         if (name === "myMacs") return seenFrom(seen as Seen["myMacs"], who.what === "mine" && who.mac ? who.id : undefined) as T
-        // Another Mac is shown the friends who visit a job here, and never the person's own devices.
+        // Another Mac is shown the friends who visit a job here. The person's own devices only if it is on the same account.
         if (who.of !== undefined) {
           if (name !== "browsers" && name !== `${MY}browsers`) return seen
           const all = seen as Seen["browsers"]
+          if (same()) return { list: all?.list ?? [], asks: all?.asks ?? [], whole: true, signer } as T
           return { list: all?.list.filter(one => one.what === "friend") ?? [], asks: all?.asks?.filter(ask => ask.friend) ?? [], signer } as T
         }
         return name === view && seen ? { ...seen, push: portal.pushKey(who.id), ...(name === "browsers" && { signer }), ...(name === "second" && { guest: who.id }) } : seen
@@ -780,6 +837,24 @@ export function openBrowsers(o: {
       const { sig, ...rest } = Object(event) as Event, key = portal.signsWith(browser)
       return !!key && typeof sig === "string" && rest.by?.as === "person" && rest.by.device === browser && signed(rest, sig, key)
     },
+    async prove(paired: Shown, again?: true): Promise<boolean> {
+      const { meet, mac: line, me: { public: key } } = paired, mine = account.id(), mark = `${mine} ${key}`
+      if (mine === undefined) return false
+      if (!again && proved.has(mark)) return true
+      if (!account.others().some(one => one.meet === meet && one.line === line)) return false
+      if (!await account.enter(meet, { print: printOf(paired.pass), key, sign: (paired.sign ?? newSigning()).key, name: (o.mine.macName?.() ?? "Mac").slice(0, 60) || "Mac" })) return false
+      proved.add(mark)
+      return true
+    },
+    onAccount: (meet: string, line?: string) => account.others().some(one => one.meet === meet && (line === undefined || one.line === line)),
+    account: account.id,
+    bring: (meet: string) => handlers.bringMac!({ meet }),
+    takeOff(meet: string | undefined, mac?: string): void {
+      const kept = o.together?.get()
+      if (kept && meet !== undefined && !kept.skip?.includes(meet)) o.together!.put({ ...kept, skip: [...kept.skip ?? [], meet] })
+      if (mac !== undefined) portal.end(mac)
+    },
+    letGo,
     onlyMacs: (macs: string[]) => portal.endOwn(of => macs.includes(of)),
     join: line => void portal.onLine((who, sealed) => {
       const wire = wireOf(sealed)

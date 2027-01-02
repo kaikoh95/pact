@@ -1,7 +1,7 @@
 import { CallButton, CallSound } from "./call.tsx"
 import { CallCard, useCallHere } from "./call-card.tsx"
 import { Proposed } from "./promises.tsx"
-import { ForWhom, usePart, YourPart } from "./help.tsx"
+import { ForWhom, YourPart } from "./help.tsx"
 import { GetHelp, YourList } from "./list.tsx"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { written } from "../../../engine/src/money.ts"
@@ -9,7 +9,6 @@ import type { Draft, Job, Message, PlanStep } from "../../../service/src/contrac
 import { send, useView } from "../line.ts"
 import { direct } from "../wire.ts"
 import { farOf } from "../../../service/src/mac-id.ts"
-import { beside } from "../look/there.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
@@ -26,7 +25,8 @@ import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
 import { KnewCard } from "./run-path.tsx"
 import { Seen } from "./seen.tsx"
-import { CleanUp, StopButton, StopDialog } from "./clean-up.tsx"
+import { CleanUp, StopDialog } from "./clean-up.tsx"
+import { JobBox } from "./job-box.tsx"
 import { SaveProof } from "./proof.tsx"
 import { Making } from "./making.tsx"
 import { OfferLine, useOffers } from "./offer.tsx"
@@ -36,9 +36,9 @@ import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends, LetSomeoneIn } from "./friends.tsx"
 
-function Controls({ job, onStop }: { job: Job; onStop: () => void }) {
+function Controls({ job }: { job: Job }) {
   if (ended(job.state)) return <div className="buttons"><CleanUp job={job} /></div>
-  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} onStop={onStop} /></div>
+  if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /></div>
   return (
     <div className="buttons">
       {job.carry && (
@@ -50,18 +50,7 @@ function Controls({ job, onStop }: { job: Job; onStop: () => void }) {
         <Act onPress={() => sendBeside(job.id, "look", {})}>Look again</Act>
       )}
       <LetSomeoneIn job={job.id} />
-      <StopJob job={job} onStop={onStop} />
     </div>
-  )
-}
-
-function StopJob({ job, onStop }: { job: Job; onStop: () => void }) {
-  const part = usePart(job.part)
-  if (!part.list) return <StopButton onStop={onStop} />
-  return (
-    <Act look="danger" icon="square" onPress={() => send("help", { room: job.part!.room!, list: beside(job.id, part.list!.id), yes: false })}>
-      Stop helping
-    </Act>
   )
 }
 
@@ -92,24 +81,10 @@ export function Plan({ plan, goal }: { plan: PlanStep[]; goal?: string }) {
   )
 }
 
-function Said({ job }: { job: Job }) {
+function Said({ job, onStop }: { job: Job; onStop: () => void }) {
   const me = useView("me")
-  const [words, setWords] = useState("")
-  const { busy, why, run } = useAction()
   const open = !ended(job.state)
   const offers = useOffers({ job: job.id })
-  function say(event: FormEvent) {
-    event.preventDefault()
-    const said = words.trim()
-    if (said)
-      void run(async () => {
-        const started = await send("say", { job: job.id, words: said })
-        setWords("")
-        if (started) go(`/job/${started.job}`)
-        else if (open && !job.promise) offers.wrote()
-      })
-  }
-  const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"
   async function press(words: string) {
     const started = await send("say", { job: job.id, words })
     if (started) go(`/job/${started.job}`)
@@ -124,15 +99,7 @@ function Said({ job }: { job: Job }) {
     // A finished job opens at the start of what Pact answered, not at its last line.
     lines.current.scrollTop = !open && answer.current ? answer.current.offsetTop - 12 : lines.current.scrollHeight
   }, [said.length, open])
-  const form = (
-    <form className="say gel" onSubmit={say}>
-      <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
-      <Button submit look="go" className="round" busy={busy} aria-label="Send">
-        <Icon name="arrow-up" />
-      </Button>
-      {!job.on?.away && <CallButton job={job.id} />}
-    </form>
-  )
+  const form = <JobBox job={job} call={<CallButton job={job.id} />} onStop={onStop} offers={offers} onSaid={(started) => started !== undefined && go(`/job/${started}`)} />
   return (
     <section aria-labelledby="said">
       <h2 id="said" className="hidden">What was said</h2>
@@ -177,7 +144,6 @@ function Said({ job }: { job: Job }) {
         <OfferLine id={job.id} />
         {form}
       </Card>
-      <Problem why={why} />
       <CallSound job={job} />
     </section>
   )
@@ -318,15 +284,10 @@ function Body({ job }: { job: Job }) {
   )
   const offered = job.offer && settings?.offerRecipes && !job.recipe
   return (
-    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={(!over || job.closes) && <Controls job={job} onStop={() => setStopping(true)} />}>
+    <Page title={job.title || "Untitled"} sub={sub} back={over ? { to: "/records/history", words: "History" } : { to: "/", words: "Now" }} side={(!over || job.closes) && <Controls job={job} />}>
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
-          {!job.on?.away && (
-            <Act data-turn="back" next="[data-turn]" look="go" icon="hand" onPress={() => send("back", { job: job.id })}>
-              Hand back
-            </Act>
-          )}
         </Card>
       )}
       {!over && <Friends job={job.id} />}
@@ -347,7 +308,7 @@ function Body({ job }: { job: Job }) {
           ))}
           {job.list?.you === "asker" && <YourList list={job.list} />}
           {job.part && <YourPart job={job} />}
-          <Said job={job} />
+          <Said job={job} onStop={() => setStopping(true)} />
           {job.again && (
             <div className="buttons">
               <Act look="go" onPress={async () => go(`/job/${(await send("ask", { words: job.wish, after: job.id })).job}`)}>

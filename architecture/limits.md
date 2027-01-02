@@ -36,6 +36,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `chat.lines` | 500 | Lines of a room's chat that a Mac keeps. |
 | `chat.letters` | 4000 | Letters of one line: in a room's chat, in a shared job and on a call. |
 | `call.overSeconds` | 60 | Seconds a call waits for more words after its job is over, before it ends. |
+| `call.forPactSeconds` | 4 | Seconds a call waits to learn whether words were said to Pact. After that they count as said to it. |
 | `found.blocks` | 12 | Pieces a finished job's result is made of. |
 | `found.options` | 8 | Choices in one piece. |
 | `found.rows` | 30 | Rows of one comparison or receipt. |

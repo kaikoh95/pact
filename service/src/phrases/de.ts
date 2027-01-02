@@ -51,7 +51,7 @@ export const de: Language = {
   done: "Fertig.", stopped: "Angehalten.", failed: "Das hat nicht geklappt.", rest: "Der Rest steht im Chat.", screen: "Der Rest steht auf deinem Bildschirm.",
   call: {
     hi: doing => doing ? `Hallo. Gerade: ${doing}.` : "Hallo. Was kann ich für dich tun?",
-    oneMoment: "Einen Moment.", sorry: "Wie bitte?", failed: "Das hat nicht geklappt. Du kannst es tippen.",
+    oneMoment: "Einen Moment.", sorry: "Wie bitte?", forMe: "War das für mich?", failed: "Das hat nicht geklappt. Du kannst es tippen.",
     waiting: "Ich warte. Sag weiter, wenn du so weit bist.", yoursNow: "Du bist dran. Sag weiter, wenn ich weitermachen soll.", goingOn: "Es geht weiter.", wont: "Gut, ich mache es nicht.",
     pressIt: (button, on) => `Bitte drück ${button} auf deinem ${on === "mac" ? "Mac" : "Handy"}.`,
     bye: "Tschüss.", byeOn: "Tschüss. Ich mache weiter.",

@@ -35,7 +35,8 @@ sequenceDiagram
   Service->>You: The result
 ```
 
-1. **You ask**, on the Now page or on a call. `jobs.ts` starts a job and opens a record for it.
+1. **You ask**, on the Now page or on a call. On an open call `for-pact.ts` first asks the quick model whether the words were
+   said to Pact. Holding to talk, its name and answers to its questions need no asking. `jobs.ts` starts a job and opens a record for it.
 2. **The AI picks one step at a time.** It gets Pact's tools and nothing else (`tools.ts`, `mcp.ts`). It can't click, type or
    read a file by itself.
 3. **Pact works out what the step means.** `engine/src/meaning.ts` reads the control and the page and says, for example,
@@ -48,6 +49,19 @@ sequenceDiagram
 5. **The Mac app does it**, and Pact looks at what happened.
 6. **It is written down.** Each entry is signed and holds the hash of the one before, so a later change shows.
 
+## The floating Pact
+
+`pages/src/stage` draws Pact over other apps, in a window of the app that lets presses through everywhere but on Pact itself
+(`mac/Sources/Pact/Stage.swift`). It shows whenever Pact's own window isn't in use, with or without a job, unless the person hid
+it. Over an app that fills the screen it shows only while a job has the display or the shortcut was pressed. Where it was dragged
+to, whether it shows and its shortcut are settings of that Mac, found only in its app. The shortcut is named in a plain form ("alt+space"), and only
+`mac/Sources/Hand/HotKey.swift` knows how macOS takes keys, so another system needs just its own version of that file.
+
+What opens from it is the panel that opens from the circle in the app and the portal (`pages/src/app/panel.tsx`): a card for
+each job and one for a new one, with one open at a time. What is typed or said in a card goes to that job. Which card opens
+first is in `pages/src/app/cards.ts`. A job's box and its row of buttons (`pages/src/app/job-box.tsx`) is the job page's too,
+and Now has the same box without a job (`TaskForm` in `pages/src/app/ask-box.tsx`).
+
 ## What a job comes to
 
 The AI ends a job with `finish`. Its words are the result, and are what calls, notices, the record and the proof use.
@@ -56,6 +70,10 @@ a list, writing, buttons). `found.ts` keeps only what can be shown, the job page
 and so does the job's video (`pages/src/film/found.ts`). A button is only its words: a press says them to the job,
 with the name, detail and price shown beside it, and nothing an AI could have put out of sight. What Pact itself knows
 was paid or sent stands above the pieces.
+
+A job's recordings become one video once it is over (`weave.ts`). It opens with what was asked and the way to the Mac.
+Where more was said or typed after that, the screen then stands beside a chat until the result, and each line comes at
+its own moment. A spoken line is told once, as the call has it. A job with no more words keeps the screen at full width.
 
 ## How the gate decides
 

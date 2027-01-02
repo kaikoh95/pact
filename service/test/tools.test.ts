@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { box, follow } from "../src/places.ts"
+import { box, follow, roam } from "../src/places.ts"
 import { blacked, dragged, keptFrom, screenPoint, windowPoint } from "../src/act.ts"
 import type { Control, Sight, Window } from "../src/hand.ts"
 import { noted } from "../src/may-end.ts"
@@ -254,4 +254,9 @@ test("the avatar goes to a control or a bare place, and stays there when that is
   assert.deepEqual(follow(button, sight, { place: [400, 300] }, true), { spot: [0.488, 0.388, 0.024, 0.024], used: false })
   assert.equal(follow(button, sight, {}, false).spot, undefined, "a job in one window")
   assert.equal(follow({}, sight, {}, true).spot, undefined)
+  const went = (["open", "down", "up"] as const).map(what => roam(button, sight, what, true))
+  assert.equal(new Set(went.map(one => JSON.stringify(one.spot))).size, 3, "opening and scrolling have a place each")
+  assert.ok(went.every(one => one.used && one.spot!.every(at => at >= 0 && at <= 1)), "on the display, with nothing outlined")
+  const read = roam(button, sight, "read", true)
+  assert.notDeepEqual(roam(read, sight, "read", true).spot, read.spot, "reading on goes on to another place")
 })

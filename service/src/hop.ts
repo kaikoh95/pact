@@ -10,7 +10,7 @@ import type { Commands, Question, Views } from "./contract.ts"
 import { Sorry, type Wire } from "./line.ts"
 import { windowOn } from "./macs.ts"
 import { farId, farOf } from "./mac-id.ts"
-import { MY } from "./reach.ts"
+import { MY, NOT_FROM_A_MAC } from "./reach.ts"
 import { soundWay, TOGETHER, unbundle } from "./sound.ts"
 
 /** What belongs to the one window it is asked in, so that it goes over the line of that window. */
@@ -48,6 +48,8 @@ export function openHops(o: {
   self(): string
   /** Whether that Mac is one of the person's, and within reach. */
   there(mac: string): boolean
+  /** Shows that Mac that this one is on its account, which lets this one do more there. false: it isn't, or can't be asked. */
+  prove?(paired: Paired): Promise<boolean>
 }) {
   // One pairing for each other Mac, kept in memory only. That Mac ends it when it gives the next code, or when this Mac is taken off.
   const pairings = new Map<string, Promise<Paired>>()
@@ -58,13 +60,27 @@ export function openHops(o: {
     if (had) return had
     const next = o.code(mac).then(code => pair(o.at, code, { name: o.name() }, { words() {}, socket: o.socket }))
     pairings.set(mac, next)
+    void next.then(paired => proving(mac, paired)).catch(() => {})
     next.catch(() => { if (pairings.get(mac) === next) pairings.delete(mac) })
+    return next
+  }
+
+  const proofs = new Map<Paired, Promise<boolean>>()
+  function proving(mac: string, paired: Paired): Promise<boolean> {
+    const had = proofs.get(paired)
+    if (had) return had
+    const next = (o.prove?.(paired) ?? Promise.resolve(false)).catch(() => false)
+    proofs.set(paired, next)
+    void next.then(yes => {
+      if (!yes) proofs.delete(paired)
+      else shared.fars.get(mac)?.here?.again(`${MY}browsers`)
+    })
     return next
   }
 
   type Ask = ReturnType<typeof windowOn>["ask"]
   type Far = {
-    here?: { ask: Ask; line: Sealed; watch(): void } | undefined
+    here?: { ask: Ask; line: Sealed; watch(): void; again(name: string): void } | undefined
     paired?: Paired; signer?: Signer; waits: Set<() => void>; failed?: Error; off?: (() => void) | undefined; close(): void
   }
   const ends = new Set<(mac: string) => void>()
@@ -125,7 +141,7 @@ export function openHops(o: {
               const signer = (value as Views["browsers"] | null)?.signer
               if (!signer) return
               far.signer = signer
-              far.here = { ask: now.ask, line, watch: now.watch }
+              far.here = { ask: now.ask, line, watch: now.watch, again: now.again }
               anew = false
               for (const go of [...far.waits]) go()
             } } })
@@ -137,6 +153,7 @@ export function openHops(o: {
         })
         far.close = () => dialled.close()
       }).catch((error: unknown) => {
+        if (fars.get(mac) !== far) return // ended since: when Pact quits, what names that Mac is closed by now
         far.failed = error instanceof Sorry ? error : away(mac)
         end(mac)
       })
@@ -223,7 +240,8 @@ export function openHops(o: {
     if (!o.there(mac)) throw away(mac)
     asking.set(mac, (asking.get(mac) ?? 0) + 1)
     try {
-      const { ask } = await shared.reach(mac)
+      const { ask, far } = await shared.reach(mac)
+      if (NOT_FROM_A_MAC[what]?.same?.(details as Details)) await proving(mac, far.paired!)
       try { return await ask<T>(what, details) } catch (error) {
         throw error instanceof Sorry ? error : new Sorry(`The line to ${o.nameOf(mac)} went. Look at what it did there before you try again.`)
       }

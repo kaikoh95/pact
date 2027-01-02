@@ -9,7 +9,7 @@ import { counted, notPaid } from "./paid.ts"
 import type { Act, Action, Body, Device, Event, Find, Id, Limits, Meaning, Money, Outcome, Print, Private as Theirs, Reason, Result, Where } from "../../engine/src/types.ts"
 import { answers, refused } from "./brief.ts"
 import type { Box, Parts } from "./contract.ts"
-import { box, follow } from "./places.ts"
+import { box, follow, roam, type Roams } from "./places.ts"
 import { SCREEN, type Control, type Did, type Frame, type Sight, type Window } from "./hand.ts"
 import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
@@ -460,6 +460,12 @@ export function openAct(floor: Floor) {
     const there = mark !== undefined && sight.controls.find(one => one.mark === mark)
     if (there) job.spot = box(sight, there.at, wide(job))
     else Object.assign(job, follow(job, sight, {}, wide(job)))
+    floor.save(job)
+  }
+
+  function goes(job: Going, sight: Sight, what: Roams) {
+    if (job.end || job.you) return
+    Object.assign(job, roam(job, sight, what, wide(job)))
     floor.save(job)
   }
 
@@ -1441,7 +1447,8 @@ export function openAct(floor: Floor) {
       if (control!.options && !control!.options.includes(wanted.option)) return notDone("gone", answers.noOption, await look(job, signal))
     }
 
-    if (wide(job) || !from.prompt) Object.assign(job, follow(job, from, { control: control?.at, place }, wide(job)))
+    if (wanted.act === "scroll" && !control) Object.assign(job, roam(job, from, wanted.to, wide(job)))
+    else if (wide(job) || !from.prompt) Object.assign(job, follow(job, from, { control: control?.at, place }, wide(job)))
     floor.moved(job, wanted)
     const scrolls = (from.more.up || from.more.down) && (wanted.act === "press" || wanted.act === "choose" || wanted.act === "type")
     const mark = control?.mark
@@ -1544,6 +1551,7 @@ export function openAct(floor: Floor) {
         result = error instanceof Sorry && error.name === "Sorry" ? "failed" : "unknown"
       }
       const sight = await after(job, deed, result, signal, result === "done")
+      if (sight) goes(job, sight, "open")
       if (job.end) return { how: "done", words: answers.ended }
       if (result === "failed") return job.taken.n !== taken ? interrupted(job, taken, signal) : notDone("refused", answers.notAllowed)
       if (result === "unknown") return { how: "unknown", words: answers.unknown }
@@ -1569,7 +1577,7 @@ export function openAct(floor: Floor) {
     }
   }
 
-  return { act, ready, look, give, handOver, interrupted, blocked, secondYes }
+  return { act, ready, look, reads: (job: Going, sight: Sight) => goes(job, sight, "read"), give, handOver, interrupted, blocked, secondYes }
 }
 export type Actor = ReturnType<typeof openAct>
 

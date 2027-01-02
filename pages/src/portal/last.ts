@@ -3,7 +3,7 @@ import { onSeen, seenNow } from "../line.ts"
 // Kept in this browser only, so that the portal opens while every Mac of the person is off. No question, chat or
 // screen is in it, and it goes when the browser is signed out or removed.
 const KEY = "pact.last"
-const KEPT = new Set(["me", "settings", "myMacs", "macs", "account", "allNow", "promises", "circles", "limits", "ais", "browsers", "recipes", "update"])
+const KEPT = new Set(["me", "settings", "myMacs", "macs", "account", "allNow", "promises", "circles", "limits", "ais", "browsers", "recipes", "update", "stamps"])
 export const keeps = (name: string) => KEPT.has(name) || name.startsWith("allHistory/")
 
 export type Last = { meet: string; at: number; views: Record<string, unknown> }

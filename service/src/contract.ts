@@ -178,7 +178,7 @@ export type Me = {
   name: string
   avatar: Kind
   pact: string
-  setUp: "avatar" | "ai" | "switches" | "done"
+  setUp: "avatar" | "ai" | "switches" | "floating" | "done"
   switches: Switches
   login?: boolean
   paused: boolean
@@ -219,9 +219,12 @@ export type Settings = {
   record: boolean
   offerRecipes: boolean
   displayOn?: boolean // never chosen: on while a promise is open, on mains power, so that the Mac doesn't lock by itself
+  floating?: boolean // never chosen: shown
+  floatingAt?: [x: number, y: number] // its middle, in shares of what the menu bar and the Dock leave free. Never moved: the top, in the middle
+  floatingKeys?: string // "alt+space", pressed anywhere on this Mac
 }
 
-export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true }
+export type Caption = { id: string; who: string; name: string; pact?: true; words: string; at: number; draft?: true; aside?: true } // aside: it wasn't said to Pact, which did nothing with it
 export type Call = {
   id: string; since: number; job?: string; room?: string; language: string
   on: string
@@ -312,11 +315,26 @@ export type MacHas = { recipes: string[]; apps: string[]; sites: string[] }
 export type MacPact = { version: string; newer?: string; updates?: true; at?: NonNullable<UpdateView["at"]>; said?: string }
 /** on: its display stays on. promises: never chosen there, so a promise that is open keeps it on. */
 export type MacDisplay = { on: boolean; promises?: true }
-export type MacCard = { display?: MacDisplay; login?: boolean; name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
+/** Whether a Mac is paused, and when that was last said. Of two, the later one counts, wherever it was said. */
+export type Pause = { on: boolean; at: number }
+/** What a Mac says of its own key: the number of it, and whether it is paused. */
+export type MacStamp = Pause & { print: string }
+/** pauses: what this Mac knows was last said of each of the person's Macs, by its meeting point. */
+export type MacCard = { display?: MacDisplay; login?: boolean; name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; stamp?: MacStamp; pauses?: Record<string, Pause>; jobs: JobLine[]; asks: Question[] }
 /** here: the Mac this window is on. asleep: within reach, and its screen is asleep. away: out of reach, or Pact isn't open there. */
-export type MacLine = { display?: MacDisplay; login?: boolean; id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; paired?: number; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
+export type MacLine = { display?: MacDisplay; login?: boolean; id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; paired?: number; running: number; has: MacHas; meet?: string; pact?: MacPact; stamp?: MacStamp; paused?: true; jobs: JobLine[]; asks: Question[] }
 /** watch: nothing now. A Mac whose Pact is older takes the rest only with it. */
-export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: [] }
+export type ForMac = {
+  asks: { id: number; do: string; with: unknown }[]; watch: []
+  pauses?: Record<string, Pause>
+  revoked?: RevokedMac[]
+  off?: { account: boolean } // this Mac is revoked. account: the main Mac knows it by the account
+}
+/** back: it is let in again as soon as it is on. code: it isn't on the account, so it comes back with a code. */
+export type RevokedMac = { meet: string; name: string; at: number; print?: string; back?: true; code?: true }
+
+/** One Mac in the person's passport. code: it isn't on the account, so revoked it only leaves. waits: what was said while it was off, done when it is back. */
+export type Stamp = { id: string; name: string; self?: true; main?: true; print?: string; paused?: true; waits?: "pause" | "resume"; reach: MacLine["reach"]; running: number; code?: true }
 
 export type Sharing = {
   room: string
@@ -390,7 +408,7 @@ export type Views = {
   stage: Stage
   call: Call
   voices: Voices
-  browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[]; friend?: true }[]; push?: string; signer?: { person: string; device: string } } | null
+  browsers: { list: Browser[]; whole?: true; asks?: { id: string; name: string; words: string[]; friend?: true }[]; push?: string; signer?: { person: string; device: string } } | null
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] }
   closing: Closing
@@ -406,6 +424,7 @@ export type Views = {
   myMacs: { macs: MacLine[]; self: string } // self: the Mac that shows this
   allNow: { jobs: JobLine[]; asks: Question[] }
   forMac: ForMac | null
+  stamps: { active: Stamp[]; revoked: RevokedMac[]; may: boolean } // may: whether this Mac may revoke the others
   promises: { open: PromiseLine[]; done: number; news: number }
   eyes: EyesOfPromises
   account: { name?: string; asked?: true; why?: string; with?: string; manage?: string; macs?: { meet: string; name: string; older?: true; off?: true }[] } | null // macs: the other Macs on the account that are there now. older: its Pact doesn't join by itself yet. off: it stays by itself until its person joins it
@@ -456,14 +475,15 @@ export type Commands = {
   live: [{ job: string; on: boolean }, void]
   carryOn: [{ job: string }, void]
   look: [Record<string, never>, void]
-  pause: [{ on: boolean }, void]
+  pause: [{ on: boolean; at?: number }, void] // at: when it was said, if that was on another Mac
+  stamp: [{ mac?: string; do: "pause" | "resume" } | { mac: string; do: "revoke" | "again" } | { do: "off" }, void] // no mac: all of them. again: by its meeting point. off: said to a main Mac by the one that takes its place
   resetPassport: [Record<string, never>, void]
   me: [Partial<Pick<Me, "name" | "avatar" | "pact" | "setUp">>, void]
   switch: [{ which: "see" | "click" | "mic" }, void]
   login: [{ on: boolean }, void]
   ai: [{ id: string; use: boolean; model?: string | null }, void]
   limits: [Partial<Omit<Limits, "second" | "spoken">> & { second?: Limits["second"] | null; spoken?: Limits["spoken"] | null }, void]
-  settings: [Partial<Settings>, void]
+  settings: [Partial<Omit<Settings, "floatingAt" | "floatingKeys">> & { floatingAt?: [x: number, y: number] | null; floatingKeys?: string | null }, void]
   update: [({ to: string } | { later: true }) & { mac?: string }, void] // mac: on that Mac of the person
   newer: [Record<string, never>, void]
   like: [{ id?: string; words?: string | null; where?: string | null; title?: string | null; keep?: true }, void]
@@ -533,7 +553,7 @@ export type Commands = {
   filePart: [{ file: string; part: number }, { total: number; type: string; stamp: string; data: string }] // a part of a file this Mac has shown another Mac of the person
   letMac: [{ of?: string }, { code: string }] // a way in for another Mac of the person, to use a job here. of: which one, as the main Mac knows it
   onMac: [{ mac: string; do: string; with: unknown }, unknown]
-  macTells: [{ card: MacCard } | { did: { id: number; ok: boolean; got?: unknown; why?: string } }, void]
+  macTells: [{ card: MacCard } | { off: "asked" | "done" } | { did: { id: number; ok: boolean; got?: unknown; why?: string } }, void]
   till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]
 }
 

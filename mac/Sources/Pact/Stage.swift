@@ -7,7 +7,11 @@ import Hand
   private let quiet: Bool
   private let say: (FromApp) -> Void
 
-  private var on = false
+  private var shown = false
+  private var working = false
+  private var summoned = false
+  private var open = false
+  private var on: Bool { shown || summoned }
   private var pacts = false
   private var frame = CGRect.zero
   private var areas = Areas(frames: [])
@@ -22,15 +26,55 @@ import Hand
     panel.keyboardChanged = { [weak self] in self?.tellHands() }
   }
 
-  /// Over the display while a job has it, whichever window the job is at.
-  func over(_ window: Seen?) {
-    if (window != nil) != on {
+  /// A job has the display.
+  func works(_ working: Bool) {
+    self.working = working
+    change()
+  }
+
+  /// Whether they want the floating Pact.
+  func shows(_ shown: Bool) {
+    self.shown = shown
+    change()
+  }
+
+  /// Their shortcut. It works in Pact's own window too, and while the floating Pact is hidden, until what it opened is closed.
+  func summon() {
+    if open { return say(.summon(false)) }
+    summoned = true
+    change()
+    guard unlisten != nil else { summoned = false; return }
+    panel.takesKeys = true
+    if !quiet {
+      panel.makeKey()
+      if let view = page?.view { panel.makeFirstResponder(view) }
+    }
+    say(.summon(true))
+  }
+
+  func opened(_ open: Bool) {
+    self.open = open
+    guard !open, summoned else { return }
+    summoned = false
+    change()
+  }
+
+  func end() {
+    (shown, working, summoned, open) = (false, false, false, false)
+    change()
+  }
+
+  private func change() {
+    let full = working || summoned, changed = full != panel.overFull
+    if changed { panel.overFull = full }
+    if !on {
       hide()
       unfollow?()
-      on = window != nil
-      unfollow = on ? desk.follow { [weak self] in self?.saw($0) } : nil
+      unfollow = nil
+    } else if unfollow == nil {
+      unfollow = desk.follow { [weak self] in self?.saw($0) }
     }
-    look(order: false)
+    look(order: changed)
   }
 
   func take(_ frames: [Frame]) {
@@ -95,7 +139,7 @@ import Hand
 
   private func look(order: Bool) {
     guard on else { return }
-    guard let place = desk.place() else { return hide() }
+    guard summoned || !desk.inside(), let place = desk.place() else { return hide() }
     let shifted = place != frame
     frame = place
     let new = Screen.cocoa(place, tall: desk.tall())
@@ -128,7 +172,7 @@ import Hand
 }
 
 extension Stage {
-  static func of(_ page: Page, panel: Panel, desk: Desk, quiet: Bool, go: @escaping (String) -> Void,
+  static func of(_ page: Page, panel: Panel, desk: Desk, quiet: Bool, go: @escaping (String) -> Void, call: @escaping (String?) -> Void = { _ in },
                  waits: [Duration] = [.seconds(1), .seconds(2), .seconds(5)],
                  trouble: @escaping (String, @escaping () -> Void) -> Void = { _, _ in }) -> Stage {
     panel.acceptsMouseMovedEvents = true
@@ -142,11 +186,14 @@ extension Stage {
       case .areas(let frames): stage?.take(frames)
       case .typing(let on): stage?.typing(on)
       case .go(let address): go(address)
+      case .open(let on): stage?.opened(on)
+      case .call(let job): call(job)
       case .at, .drag, .folder: break
       }
     }
     page.lost = { [weak stage] in
       stage?.take([])
+      stage?.opened(false)
       stage?.typing(false)
     }
     var tried = 0

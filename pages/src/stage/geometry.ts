@@ -7,7 +7,6 @@ export type Win = { w: number; h: number }
 export type Circle = { cx: number; cy: number; r: number }
 export type Side = "right" | "left" | "below" | "above"
 export type Stand = { box: Rect; cx: number; cy: number; side: Side }
-export type Bar = Rect & { compact: boolean }
 
 export const meets = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 const grow = (r: Rect, by: number): Rect => ({ x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by })
@@ -24,14 +23,28 @@ export function placeOn(display: Rect, [x, y, w, h]: Box, frame: Box = [0, 0, 1,
   return { ...at, x: at.x + display.x, y: at.y + display.y }
 }
 
-export function circleAt(win: Win, resting: boolean): Circle {
+/** Free above the circle, for the rings of a call. */
+export const TOP = 14
+
+const PILL = 33, LIST = 352
+
+/** at: where they dragged its middle to, in shares of the window. It always stays whole, with room for its line. */
+export function circleAt(win: Win, resting: boolean, at?: readonly [number, number]): Circle {
   const r = resting ? 28 : 36 // the circle in look.css: 56 across when resting, 72 otherwise
-  return { cx: win.w / 2, cy: r, r }
+  if (!at) return { cx: win.w / 2, cy: TOP + r, r }
+  return { cx: clamp(at[0] * win.w, r + TOP, win.w - r - TOP), cy: clamp(at[1] * win.h, TOP + r, win.h - r - TOP), r }
+}
+
+/** Which way its line and its list open, so that they stay on the display. */
+export type Opens = { side: "left" | "middle" | "right"; up: boolean; room: number }
+export function opensAt(win: Win, { cx, cy, r }: Circle): Opens {
+  const half = LIST / 2 + 8, up = cy > win.h / 2
+  return { side: cx < half ? "left" : cx > win.w - half ? "right" : "middle", up, room: (up ? cy : win.h - cy) - r - PILL - 16 }
 }
 
 export function pillAt(win: Win, circle: Circle, width: number): Rect {
-  const w = Math.min(width, win.w - 24)
-  return { x: circle.cx - w / 2, y: circle.cy + circle.r + 3, w, h: 30 }
+  const w = Math.min(width, win.w - 24), { side, up } = opensAt(win, circle)
+  return { x: side === "left" ? circle.cx - circle.r : side === "right" ? circle.cx + circle.r - w : circle.cx - w / 2, y: up ? circle.cy - circle.r - PILL : circle.cy + circle.r + 3, w, h: 30 }
 }
 
 const RING = 5
@@ -58,29 +71,17 @@ export function stand(win: Win, target: Rect, keep: Rect[], held?: Stand | null,
   return null
 }
 
-export function barAt(win: Win, target?: Rect): Bar {
-  const narrow = win.w < 640
-  const w = narrow ? win.w - 16 : Math.min(win.w - 24, 880), h = narrow ? 100 : 60, edge = narrow ? 8 : 10
-  const usual = { x: (win.w - w) / 2, y: win.h - edge - h, w, h, compact: false }
-  if (!target || !meets(usual, grow(target, 6))) return usual
-  const right = target.x + target.w + 8, left = target.x - 8 - edge
-  const beside = [{ ...usual, x: right, w: Math.min(win.w - edge - right, w) }, { ...usual, x: edge, w: Math.min(left, w) }].sort((a, b) => b.w - a.w)[0]!
-  if (beside.w >= 600) return beside
-  const small = { y: win.h - edge - 52, w: 204, h: 52, compact: true }
-  const corners = [{ x: edge, ...small }, { x: win.w - edge - small.w, ...small }]
-  if (target.x + target.w / 2 < win.w / 2) corners.reverse()
-  const corner = corners.find((bar) => !meets(bar, grow(target, 6)))
-  return corner ?? { ...usual, y: clamp(target.y - h - 10, edge, usual.y) }
-}
-
 const SMALLEST = { w: 200, h: 96 }
 
 function cardAt(win: Win, target: Rect | undefined, size: { w: number; h: number }, keep: Rect[], bar: Rect): Rect {
   const w = Math.min(size.w, win.w - 16), h = Math.min(size.h, win.h - 16)
   if (!target) {
+    const middle = keep[0] ? keep[0].x + keep[0].w / 2 : win.w / 2
+    const x = clamp(middle - w / 2, 8, win.w - w - 8)
+    if (keep[0] && keep[0].y + keep[0].h / 2 > win.h / 2) return { x, y: Math.max(8, Math.min(...keep.map((r) => r.y)) - 10 - h), w, h }
     const top = Math.max(0, ...keep.map((r) => r.y + r.h)) + 10
     const y = clamp(top, 8, bar.y - h - 8)
-    return { x: (win.w - w) / 2, y, w, h: Math.min(h, bar.y - 8 - y) }
+    return { x, y, w, h: Math.min(h, bar.y - 8 - y) }
   }
   const own = [grow(target, 8), bar]
   const x = (at: number) => clamp(at, 8, win.w - w - 8), y = (at: number) => clamp(at, 8, win.h - h - 8)

@@ -5,12 +5,6 @@ import { useAction } from "../look/action.ts"
 import { Button, Problem } from "../look/button.tsx"
 import { Dialog } from "./dialog.tsx"
 
-export const StopButton = ({ onStop }: { onStop: () => void }) => (
-  <Button look="danger" icon="square" onClick={onStop}>
-    Stop
-  </Button>
-)
-
 function Ask({ title, does, note, what, press, onClose }: { title: string; does: string; note: string; what: string; press: () => Promise<unknown>; onClose: () => void }) {
   const { busy, why, run } = useAction()
   return (

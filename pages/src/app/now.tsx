@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect } from "react"
 import { asks } from "../../../engine/src/asks.ts"
 import type { Limits } from "../../../engine/src/types.ts"
 import type { JobLine, On } from "../../../service/src/contract.ts"
@@ -13,7 +13,7 @@ import { Question } from "../look/question.tsx"
 import { onMac } from "../look/macs.ts"
 import { keepLastTime, lastTime } from "../look/last-time.ts"
 import { day, lineOf, STATES } from "../look/words.ts"
-import { AskBox, NO_WISH, useTaskBox, type Wish } from "./ask-box.tsx"
+import { AskBox, useNewTask } from "./ask-box.tsx"
 import { useLetIn, useNews } from "./circle-news.tsx"
 import { useLargeAvatar, useSaying } from "./home.tsx"
 import { RoomRow, useCircles } from "./circles.tsx"
@@ -110,12 +110,9 @@ export function Now() {
   const me = useView("me")
   const circles = useCircles()
   const group = useGroupAsks()
-  const [wish, setWish] = useState(NO_WISH)
-  const change = (part: Partial<Wish>) => setWish((was) => ({ ...was, ...part }))
-  const held = useRef<string>(undefined)
-  const task = useTaskBox()
+  const fresh = useNewTask()
   const onCall = useCallHere("/")
-  const askBox = <Grow by={onCall ? "call" : "ask"}>{onCall ? <CallCard call={onCall.call} /> : <AskBox task={task} wish={wish} change={change} held={held} />}</Grow>
+  const askBox = <Grow by={onCall ? "call" : "ask"}>{onCall ? <CallCard call={onCall.call} /> : <AskBox {...fresh} />}</Grow>
   const largeAvatar = useLargeAvatar()
   const mood = useSaying()?.mood
   const news = useNews("/", () => {}).list.length, told = news + useNotes().length > 0

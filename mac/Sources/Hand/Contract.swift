@@ -229,6 +229,7 @@ public enum Ask {
   public struct Unlock: Decodable, Sendable { public var at: [Double]?; public var words, keys, password: String? }
   public struct Stay: Decodable, Sendable { public var on: Bool; public var display: Bool?; public var mains: Bool? }
   public struct Login: Decodable, Sendable { public var on: Bool? }
+  public struct Shortcut: Decodable, Sendable { public var keys: String? }
 }
 
 public struct Unread: Error { public let id: Int? }
@@ -239,7 +240,7 @@ public enum Request: Sendable {
   case record(Ask.File), recordEnd(Ask.File), switches, openSwitch(Ask.OpenSwitch), still(Ask.Still)
   case icon(Ask.Icon), trash(Ask.Trash), reveal(Ask.File)
   case close(Ask.Close), cleanEnd(Ask.CleanEnd), pick, textOf(Ask.File)
-  case stay(Ask.Stay), login(Ask.Login)
+  case stay(Ask.Stay), login(Ask.Login), shortcut(Ask.Shortcut)
   case live(Ask.Live), liveNext, liveChange(Ask.LiveChange), drag(Ask.Drag), hold(Ask.Hold), under(Ask.Under)
   case unlock(Ask.Unlock)
   case screen(Ask.Screen), mouse(Ask.Mouse), screenLook(Ask.ScreenLook), clipGet, clipSet(Ask.ClipSet), wake
@@ -258,7 +259,7 @@ public enum Request: Sendable {
     "still": with(Request.still), "icon": with(Request.icon), "trash": with(Request.trash), "reveal": with(Request.reveal),
     "live": with(Request.live), "liveNext": with { (_: Ask.Nothing) in .liveNext }, "liveChange": with(Request.liveChange), "drag": with(Request.drag),
     "close": with(Request.close), "cleanEnd": with(Request.cleanEnd), "pick": with { (_: Ask.Nothing) in .pick }, "textOf": with(Request.textOf),
-    "stay": with(Request.stay), "login": with(Request.login), "unlock": with(Request.unlock),
+    "stay": with(Request.stay), "login": with(Request.login), "shortcut": with(Request.shortcut), "unlock": with(Request.unlock),
     "screen": with(Request.screen), "mouse": with(Request.mouse), "screenLook": with(Request.screenLook), "clipGet": with { (_: Ask.Nothing) in .clipGet }, "clipSet": with(Request.clipSet), "wake": with { (_: Ask.Nothing) in .wake },
   ]
   static var kinds: [String] { Array(readers.keys) }
@@ -290,7 +291,7 @@ public enum Request: Sendable {
     case .scroll(let a): a.window
     case .front(let a): a.window
     case .still(let a): a.window
-    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .close, .cleanEnd, .stay, .login, .pick, .textOf, .unlock, .screen, .mouse, .screenLook, .clipGet, .clipSet, .wake: nil
+    case .windows, .apps, .watch, .stage, .record, .recordEnd, .under, .switches, .openSwitch, .icon, .trash, .reveal, .live, .liveNext, .liveChange, .close, .cleanEnd, .stay, .login, .shortcut, .pick, .textOf, .unlock, .screen, .mouse, .screenLook, .clipGet, .clipSet, .wake: nil
     }
   }
 }

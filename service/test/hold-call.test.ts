@@ -2,12 +2,13 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { fileURLToPath } from "node:url"
 import { openCalls, type Ear } from "../src/call.ts"
+import { answered, type ForPact, type Heard } from "../src/for-pact.ts"
 import { alone, readPacket, unbundle, writePacket } from "../src/sound.ts"
 import type { FromVoice, ToVoice } from "../src/voice.ts"
 import { vowel } from "./vowel.ts"
 
 const STEP = 320 // 20 ms at 16,000 a second
-function call(t: TestContext, early = 0) {
+function call(t: TestContext, early = 0, forPact?: (heard: Heard) => Promise<ForPact | undefined>) {
   let now = 1_000_000
   let view: () => unknown = () => null
   let watched: (v: number, job: unknown) => void = () => {}
@@ -16,6 +17,7 @@ function call(t: TestContext, early = 0) {
   let sounds!: (body: Uint8Array) => void
   let heard!: (message: FromVoice) => void, samples!: (voice: number, number: number, samples: Int16Array) => void, at = 0
   const calls = openCalls({
+    ...(forPact && { forPact: { warm() {}, ask: forPact } }),
     jobs: { handlers: {} as never, typing: () => false, spoke: async (_, words) => void spoke.push(words) },
     views: { provide(_: string, get: () => unknown) { view = get }, changed() {}, watch: (_: string, __: number, tell: typeof watched) => ((watched = tell), () => {}) } as never,
     voice: (listener) => {
@@ -51,7 +53,7 @@ function call(t: TestContext, early = 0) {
     }
     now = until
   }
-  const state = () => view() as { state: string; id: string; talking: boolean; ends?: number } | null
+  const state = () => view() as { state: string; id: string; talking: boolean; ends?: number; captions: { who: string; words: string; aside?: true }[] } | null
   const job = (state: string) => watched(0, { id: "j", title: "News", state, line: "", chat: [], questions: [], plan: [], steps: [], result: state })
   /** Everything Pact is saying has been said. */
   const spoken = () => {
@@ -232,4 +234,57 @@ test("a timer that comes a moment early doesn't leave the call saying that Pact 
   assert.equal(c.state()!.state, "speaking")
   c.spokenOnce()
   assert.equal(c.state()!.state, "listening")
+})
+
+test("on an open call only what was said to Pact reaches the job", async (t) => {
+  const asked: string[] = []
+  let says: ForPact | undefined | "never" = "no"
+  const c = call(t, 0, ({ words }) => (asked.push(words), says === "never" ? new Promise(() => {}) : Promise.resolve(says))), phone = c.phone()
+  await phone.call({})
+  c.heard({ ready: true })
+  c.spokenOnce()
+  const say = async (words: string) => {
+    phone.sound(1000, true)
+    phone.sound(2500, false)
+    c.heard({ heard: c.ends().at(-1)!, words })
+    c.pass(1300)
+    for (let n = 0; n < 5; n++) await settled()
+  }
+  await say("So so so so")
+  assert.deepEqual([c.spoke, asked], [[], ["So so so so"]])
+  assert.equal(c.state()!.captions.at(-1)!.aside, true, "it is shown as not for Pact")
+  assert.equal(c.state()!.state, "listening")
+
+  await say("Pact find a lamp")
+  assert.deepEqual([c.spoke, asked.length], [["Pact find a lamp"], 1], "its name needs no asking")
+  c.spokenOnce()
+
+  says = "unsure"
+  await say("Maybe the blue one")
+  assert.equal(c.spoke.length, 1)
+  assert.equal(c.state()!.captions.at(-1)!.words, "Was that for me?")
+  c.spokenOnce()
+  await say("yes")
+  assert.equal(c.spoke.at(-1), "Maybe the blue one")
+  c.spokenOnce()
+  await say("And then she left")
+  assert.equal(c.spoke.length, 2, "it doesn't ask about every sentence of a room")
+
+  says = "never"
+  await say("Under fifty dollars")
+  assert.equal(c.spoke.length, 2)
+  c.pass(4000)
+  for (let n = 0; n < 5; n++) await settled()
+  assert.equal(c.spoke.at(-1), "Under fifty dollars", "no answer in time lets it through")
+  c.spokenOnce()
+
+  await say("Only brass ones")
+  await say("stop")
+  c.pass(5000)
+  for (let n = 0; n < 5; n++) await settled()
+  assert.equal(c.spoke.length, 3, "stop takes back what is still being asked about")
+})
+
+test("the quick model's answer is one word, and anything else says nothing", () => {
+  for (const [said, is] of [["yes", "yes"], [" No.", "no"], ['{"for":"unsure"}', "unsure"], ["I can't tell", undefined], ["", undefined], [undefined, undefined]] as const) assert.equal(answered(said), is)
 })

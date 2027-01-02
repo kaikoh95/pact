@@ -52,11 +52,13 @@ struct ContractTests {
     #"{"id":46,"do":"stay","with":{"on":false,"display":true,"mains":true}}"#,
     #"{"id":47,"do":"mouse","with":{"act":"press","at":[0.5,0.25],"right":true,"times":2,"with":"cmd+shift","saw":"ab"}}"#,
     #"{"id":48,"do":"close","with":{"made":[{"owner":"7@1.2","window":3},{"owner":"7@1.2","started":true}]}}"#,
+    #"{"id":49,"do":"shortcut","with":{"keys":"alt+Space"}}"#,
+    #"{"id":50,"do":"shortcut","with":{"keys":null}}"#,
   ]
 
   @Test func everyRequest() throws {
     let read = try Self.lines.map { try Request.read(Data($0.utf8)) }
-    #expect(read.map(\.id) == Array(1...48))
+    #expect(read.map(\.id) == Array(1...50))
     guard case .screen(let screen) = read[32].1 else { return #expect(Bool(false), "not a screen") }
     #expect(screen.at == [0.5, 0.25] && screen.right == true && screen.to == nil && screen.seen == 5)
     guard case .mouse(let mouse) = read[46].1 else { return #expect(Bool(false), "not a mouse") }

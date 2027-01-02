@@ -17,7 +17,7 @@ import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
 import { useDisplayOn } from "./your-mac.tsx"
 import { sendTo } from "./on-mac.ts"
-import { PauseButton } from "./passport.tsx"
+import { PauseButton, RevokeButton } from "./passport.tsx"
 import { Ais, ScreenSwitches } from "./settings.tsx"
 import { Link } from "./router.tsx"
 import { away } from "../wire.ts"
@@ -186,6 +186,7 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
   const { memory, storage } = machine ?? {}
   const pact = self ? me?.mac.version : mac.pact?.version
   const main = joined && mac.main
+  const stamps = useView("stamps"), stamp = self || !stamps?.may ? undefined : stamps.active.find((one) => one.id === mac.id)
   return (
     <Card className="machine">
       <button type="button" className="machine-head" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -308,7 +309,8 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
                 Use {name} by itself
               </Button>
             )}
-            {browser && (
+            {stamp && <RevokeButton stamp={stamp} alone={false} />}
+            {browser && !stamps && (
               <Button look="danger" aria-label={`Remove ${name}`} onClick={() => setRemoving(true)}>
                 Remove
               </Button>

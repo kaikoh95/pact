@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react"
 import { tell } from "../bridge.ts"
 import { clickable, type Pieces, type Presence } from "./presence.ts"
 
-const PIECES: [keyof Pieces, string][] = [["circle", ".circle"], ["line", ".circle-line"], ["card", ".asked"], ["list", ".circle-list"], ["bar", ".bar"], ["guests", ".guests"]]
+const PIECES: [keyof Pieces, string][] = [["circle", ".circle"], ["line", ".circle-line"], ["card", ".asked"], ["list", ".circle-list"], ["guests", ".guests"]]
 
 export function useAreas(state: Presence, away: (keyof Pieces)[]) {
   const sent = useRef("")

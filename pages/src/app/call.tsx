@@ -10,7 +10,7 @@ import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { endCall, heardTone, muteCall, startCall, stopSound, useCalling } from "../sound/calling.ts"
 import { useFile } from "../wire.ts"
-import { callSecond, clock, filmSecond, hearing, languageOf, needs26, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
+import { callSecond, clock, filmSecond, hearing, needs26, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE, pageLanguage } from "./call-words.ts"
 import { useSpokenYes } from "./call-yes.ts"
 import { useViewOf } from "../look/there.ts"
 import { callMac } from "../look/macs.ts"
@@ -19,7 +19,6 @@ import { sendTo } from "./on-mac.ts"
 import { Dialog } from "./dialog.tsx"
 import { atHome, Link } from "./router.tsx"
 
-const pageLanguage = () => languageOf(document.documentElement.lang || navigator.language || "en")
 
 export function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
@@ -33,6 +32,11 @@ export function Clock({ since }: { since: number }) {
 /** Where a call shows: on the page of what it is about, and on Now. */
 export const callHere = (path: string, call: Pick<NonNullable<Call>, "job" | "room">) =>
   path === "/" || (call.job !== undefined && path === `/job/${call.job}`) || (call.room !== undefined && path === `/room/${call.room}`)
+
+function startOf(voices: Voices | null | undefined, mac: string | undefined) {
+  const language = pageLanguage(), ready = voices?.hears.some((one) => one.language === language && one.state === "ready")
+  return { ...(voices?.hold && { hold: true as const }), ...(ready && { language }), ...(mac !== undefined && { mac }) }
+}
 
 /** named: the Mac that was chosen for what is asked next. Without one Pact picks. A call about a job is taken by the Mac that has it. */
 export function CallButton({ job, room, words, named, instead, onStarted }: { job?: string; room?: string; words?: string; named?: string | undefined; instead?: true; onStarted?: () => void }) {
@@ -66,8 +70,7 @@ export function CallButton({ job, room, words, named, instead, onStarted }: { jo
     void run(async () => {
       setAsking(false)
       setNo(undefined)
-      const ready = voices?.hears.some((one) => one.language === language && one.state === "ready")
-      const going = startCall({ ...(job !== undefined && { job }), ...(room !== undefined && { room }), ...(voices?.hold && { hold: true }), ...(ready && { language }), ...(mac !== undefined && { mac }) }, false, room === undefined ? nameOf(mac ?? far) ?? "your Mac" : undefined)
+      const going = startCall({ ...(job !== undefined && { job }), ...(room !== undefined && { room }), ...startOf(voices, mac) }, false, room === undefined ? nameOf(mac ?? far) ?? "your Mac" : undefined)
       onStarted?.()
       await going
     })
@@ -82,7 +85,7 @@ export function CallButton({ job, room, words, named, instead, onStarted }: { jo
   const others = (view?.macs ?? []).filter((mac) => mac.id !== off && mac.reach === "here")
   return (
     <>
-      <Button className={words ? "" : "round"} busy={busy || !!starting} aria-label={words ? undefined : "Call Pact"} onClick={press}>
+      <Button className={words ? "" : "round"} busy={busy || !!starting} aria-label={words ? undefined : "Call Pact"} title={words ? undefined : "Call Pact"} onClick={press}>
         <Icon name="phone" size={18} />
         {words}
       </Button>
@@ -136,11 +139,17 @@ export function CallKeeper() {
     if (state === "heard") heardTone()
   }, [state])
   const muted = call?.muted ?? false, on = !!call
+  const view = useView("myMacs"), taker = callMac(view)
+  const mac = taker && "mac" in taker ? taker.mac : undefined
+  const voices = useViewOf(mac !== view?.self ? mac : undefined, "voices")
+  const own = useView("voices")
+  const begin = useRef((_job?: string) => {})
+  begin.current = (job) => void startCall(job === undefined ? startOf(voices, mac) : { job, ...startOf(own, undefined) }, false, view?.macs.find((one) => one.id === (mac ?? view.self))?.name ?? "your Mac").catch(() => {})
   useEffect(() => {
-    if (!on) return
     return hear((message) => {
       if (!("call" in message)) return
-      void (message.call === "end" ? endCall() : muteCall(!muted)).catch(() => {})
+      if (message.call === "start") return void (on || begin.current(message.job))
+      if (on) void (message.call === "end" ? endCall() : muteCall(!muted)).catch(() => {})
     })
   }, [on, muted])
   return null

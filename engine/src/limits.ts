@@ -11,7 +11,7 @@ const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends nu
   people: null, devices: null, entries: null, lines: null,
   room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "perInvitation", "mailedDays", "mailedBytes", "placeDays", "leftDays"],
   chat: ["lines", "letters"],
-  call: ["overSeconds"],
+  call: ["overSeconds", "forPactSeconds"],
   found: ["blocks", "options", "rows", "columns", "points", "items", "lines", "buttons", "sources", "letters", "wordLetters", "buttonLetters", "addressLetters"],
   film: ["quietSeconds"],
   sharedJob: ["devicesAdded", "questionsOpen", "questionsPerKey", "questionsEver", "joinMinutes", "questionMinutes", "days", "chatLines", "entriesAhead", "signedWaiting"],

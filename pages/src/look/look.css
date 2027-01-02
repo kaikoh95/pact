@@ -157,6 +157,79 @@ textarea.field { resize: vertical }
   41%, 100% { translate: 0; scale: 1 }
 }
 
+.buttons { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px }
+.panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 22px; border-radius: 24px }
+.note { color: var(--soft); font-size: .9375rem }
+.ask-box { display: flex; flex-direction: column; align-items: flex-start; width: 100% }
+.task { width: 100%; text-align: start }
+.task [data-part="when"] { --b: light-dark(#dcebff, #16304f); --f: light-dark(#0f4a94, #9cc8ff); --l: light-dark(#2f7be6, #2f8bff) }
+.task [data-part="often"] { --b: light-dark(#dff2d6, #1d3a1c); --f: light-dark(#2c6312, #b3e6a0); --l: #4f9d2c }
+.task [data-part="how"] { --b: light-dark(#f6e0f7, #3a1f3d); --f: light-dark(#7a2a82, #efb2f3); --l: light-dark(#b24dbb, #c05bc9) }
+.task [data-part="budget"] { --b: light-dark(#fdebc4, #4a3516); --f: light-dark(#6f4a00, #ffdc9e); --l: light-dark(#c98a00, #ffc95c) }
+.task-box { width: 100%; min-height: 112px; padding: 16px; border-radius: 20px; font-size: 1.125rem; line-height: 1.8; cursor: text }
+.task-box:focus-within { border-color: light-dark(#c98a00, var(--gold)) }
+.task-words { display: grid }
+.task-words > * { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere }
+.task-words textarea { width: 100%; resize: none; overflow: hidden; background: none; color: inherit; caret-color: light-dark(#c98a00, var(--gold)); outline: 0 }
+.task-mirror { visibility: hidden; pointer-events: none }
+.task-mirror .task-ghost { visibility: visible }
+.task-ghost { color: light-dark(#8a7d7b, #7d7078) }
+.task-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px }
+.task-tags .task-ghost { margin-left: 4px }
+.task-tag { display: inline-flex; align-items: center; max-width: 100%; border-radius: 10px; background: var(--b); color: var(--f); font-weight: 650; line-height: 1.6 }
+.task-tag button { min-height: 32px; padding: 1px 4px 1px 10px; border-radius: 10px; text-align: start }
+.task-tag .task-x { padding: 1px 10px 1px 4px; opacity: .65 }
+.task-tag .task-x:hover { opacity: 1 }
+.task-ask { width: 100% }
+.task-none { margin: 14px 2px 0; color: var(--soft); font-size: .9375rem }
+/* Two rows of chips, which is what a phone mostly needs. */
+@media (max-width: 640px) { .task-ask { min-height: calc(42px + 2 * 44px + 8px) } }
+.task-lab { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 20px; margin: 14px 2px 8px; font-size: .8125rem; font-weight: 700; color: var(--f) }
+.task-hint { color: var(--soft); font-weight: 500 }
+@media (hover: none) { .task-hint { display: none } }
+.task-dots { display: inline-flex; gap: 4px }
+.task-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--soft); animation: task-dot 1.2s ease-in-out infinite }
+@keyframes task-dot { 50% { opacity: .3 } }
+.task-dots i:nth-child(2) { animation-delay: .15s }
+.task-dots i:nth-child(3) { animation-delay: .3s }
+.task-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; transition: opacity .15s }
+.task-ask[aria-busy] .task-chips { opacity: .4 }
+.task-chip { min-height: 40px; max-width: 100%; padding: 7px 14px; border: 1.5px solid color-mix(in srgb, var(--l) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--b) 55%, transparent); color: var(--f); font-size: .96875rem; font-weight: 650; text-align: start }
+.task-chip[data-first] { border-color: var(--l); background: var(--b) }
+.task-chip:not(:disabled):hover { border-color: var(--l) }
+.task-chips .task-sk { height: 40px; border-radius: 999px; background: var(--b) }
+.task-skip { min-height: 40px; padding: 7px 8px; color: var(--soft); font-size: .96875rem; font-weight: 650 }
+.task-skip:not(:disabled):hover { color: var(--ink) }
+@media (pointer: coarse) { .task-chip, .task-skip { min-height: 44px } .task-chips .task-sk { height: 44px } }
+.task-promise { width: 100%; margin: 14px 2px 0; color: var(--soft); font-size: .9375rem }
+.task-macs { --f: var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; margin-top: 12px }
+.task-macs .task-chip { border-color: var(--line); background: var(--card) }
+.task-macs .task-chip:not(:disabled):hover { border-color: var(--soft) }
+.task-macs .task-chip[aria-checked="true"] { border-color: var(--warm); background: var(--warm); color: var(--on-warm) }
+.task-macs .task-chip:disabled { opacity: .55 }
+.task-mac-off { margin-left: 6px; font-weight: 500 }
+.on-mac { display: inline-flex; align-items: center; gap: 5px; color: var(--soft); font-size: .875rem }
+.on-mac[data-away] { font-weight: 650 }
+.task-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 16px }
+.task-left { display: flex; align-items: flex-start; gap: 8px; margin-right: auto }
+.task-go { padding: .7em 1.6em; font-size: 1.0625rem; font-weight: 750 }
+.ask-box > .problem { margin-top: 10px }
+.ask-options { display: grid; gap: 12px; padding: 10px 12px }
+.ask-options label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 600 }
+.ask-options .row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 44px; font-size: .9375rem; font-weight: 600 }
+.task-box[data-side] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-height: 62px; padding: 8px 8px 8px 18px }
+.task-box[data-side] > .btn { grid-area: 1 / 2; align-self: end }
+.task-box[data-side] > .task-tags { grid-area: 2 / 1 / auto / span 2 }
+.link-list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0 }
+.link-card { border-radius: 20px; background: var(--sheet); box-shadow: inset 0 0 0 1px var(--line) }
+.link-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border-radius: inherit; text-align: start }
+.link-words { display: grid; flex: 1; gap: 6px; min-width: 0 }
+.link-head > svg { flex: none; color: var(--soft); transition: rotate .15s }
+.link-head[aria-expanded="true"] > svg { rotate: 180deg }
+.link-body { display: grid; gap: 12px; padding: 0 16px 16px }
+.link-card.link-body { padding-top: 14px }
+.buttons.end { justify-content: flex-end }
+
 .home { position: fixed; z-index: 10; top: 0; left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; width: max-content; max-width: calc(100vw - 24px); pointer-events: none }
 .home > * { pointer-events: auto }
 .circle { display: grid; place-items: center; width: 72px; height: 72px; flex: none; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 34% 24%, light-dark(#fff, #4a3f4e), light-dark(#fdf1ec, #2a2230) 70%); box-shadow: 0 0 0 1px light-dark(rgba(200, 130, 105, .5), rgba(0, 0, 0, .5)), 0 12px 28px -8px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); transition: opacity .25s, width .3s, height .3s; -webkit-tap-highlight-color: transparent }
@@ -176,9 +249,31 @@ textarea.field { resize: vertical }
 .home[data-presence="behind"] .circle-line { box-shadow: 0 0 0 1px var(--line) }
 .home { transition: opacity .2s, visibility .2s }
 .circle-list { width: min(22rem, calc(100vw - 24px)); max-height: calc(100dvh - 130px); overflow: auto; margin-top: 8px; padding: 10px; border-radius: 26px; border: 1.5px solid light-dark(#fff, rgba(255, 255, 255, .14)); background: light-dark(rgba(255, 251, 249, .92), rgba(44, 35, 47, .94)); box-shadow: 0 0 0 1px light-dark(rgba(214, 160, 136, .3), rgba(0, 0, 0, .4)), 0 20px 50px -18px light-dark(rgba(120, 66, 44, .5), rgba(0, 0, 0, .8)); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); animation: pour .15s ease-out }
-.list-ask { display: flex; flex-wrap: wrap; gap: 8px }
-.list-ask .field { flex: 1; min-width: 0; border-radius: 999px }
-.list-ask > .problem { flex-basis: 100% }
+/* In a card or under a chat the box is smaller than where it is all there is. */
+:is(.said, .circle-list) .task-box { min-height: 74px; padding: 10px 14px; font-size: 1rem; line-height: 1.5 }
+:is(.said, .circle-list) .task-row { margin-top: 10px }
+:is(.said, .circle-list) .task-left { align-items: center }
+.circle-list .btn:not(.round) { padding-inline: .9em; white-space: nowrap }
+.circle-list .task-go { font-size: 1rem }
+.circle-list .link-list { gap: 8px }
+.circle-list .link-head { min-height: 48px; padding: 8px 14px }
+.circle-list .link-body { padding: 0 12px 12px }
+.list-head { display: grid; flex: 1; grid-template-columns: fit-content(68%) minmax(0, 1fr); align-items: center; gap: 2px 12px; min-width: 0 }
+.list-head > b { font-weight: 650 }
+.list-head > b:only-child { grid-column: 1 / -1 }
+.list-head > :is(b, .list-state) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.list-head > b > .icon { display: inline-block; margin-right: 4px; vertical-align: -3px }
+.list-head > .on-mac { grid-area: 2 / 1 / auto / -1; font-size: .8125rem }
+.list-state { color: var(--soft); font-size: .875rem; text-align: end }
+.list-state[data-needs] { color: var(--amber) }
+.list-open { display: grid; gap: 10px; min-width: 0 }
+.list-open .list-steps { padding: 0 2px }
+.list-said { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 18px 18px 18px 6px; background: var(--bubble); font-size: .875rem; line-height: 1.35; text-align: start }
+.list-said > span:not(.face) { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere }
+.list-said > svg { color: var(--soft) }
+.list-stop { display: grid; gap: 10px }
+/* A phone's keyboard takes half the screen: while it is up, the box and its row are what is needed. */
+@media (pointer: coarse) { .list-open:has(textarea:focus) > :is(.list-steps, .list-said, .note) { display: none } }
 .list-notes { display: grid; gap: 6px; margin-top: 10px }
 .list-notes li { display: flex; align-items: center; gap: 4px 8px; min-height: 48px; padding: 4px 2px 4px 12px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1.5px rgba(247, 190, 80, .55); font-size: .875rem; line-height: 1.3 }
 .list-notes li > span:first-child { flex: 1; min-width: 0 }

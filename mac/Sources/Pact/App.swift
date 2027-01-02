@@ -45,6 +45,9 @@ import Hand
   private var visits: Task<Void, Never>?
   private var closings: Task<Void, Never>?
   private var newsOf: Task<Void, Never>?
+  private var floats: [Task<Void, Never>] = []
+  private var floating: Bool?
+  private var me = OwnLine.Own()
   private var notices: Notices!
   private var updates: Task<Void, Never>?
   private var pending: Quitting.Answer?
@@ -75,8 +78,8 @@ import Hand
     mark.size = NSSize(width: 18, height: 18)
     mark.accessibilityDescription = "Pact"
     status.button?.image = mark
-    status.menu = Menus.bar(target: self, open: #selector(openPact), stop: #selector(stopEverything))
     self.status = status
+    showMenu()
 
     main = MainWindow(quiet: quiet, mark: NSApp.applicationIconImage) { [weak self] in self?.keeper.start() }
     main.shown = { [weak self] in self?.trial?.say(["shown": true]) }
@@ -84,6 +87,7 @@ import Hand
     main.cameForward = { [weak self] in self?.switching.cameForward() }
     main.showsChanged = { [weak self] in self?.switching.windowShows = $0 }
     main.show()
+    if !quiet { HotKey.shared.pressed = { [weak self] in if self?.me.ready == true { self?.stage?.summon() } } }
     unseen = Unseen { [weak self] in self?.hidePages($0) }
     notices = Notices(quiet: quiet, inFrontAt: { [weak self] in self?.main.inFrontAt }) { [weak self] address in
       self?.main.bringForward()
@@ -105,7 +109,7 @@ import Hand
     let bundle = Bundle.main.bundleURL, began = ContinuousClock.now
     let whole = Task.detached(priority: .userInitiated) { await bundle.pathExtension == "app" ? Whole.holds(bundle) : true }
     Task {
-      await hands.onStage { [weak self] window in await self?.keep(over: window) }
+      await hands.onStage { [weak self] window in await self?.works(window != nil) }
       let holds = await whole.value
       trial?.say(["checked": Int((ContinuousClock.now - began) / .milliseconds(1))])
       guard holds else {
@@ -127,13 +131,16 @@ import Hand
     visits?.cancel()
     closings?.cancel()
     newsOf?.cancel()
+    floats.forEach { $0.cancel() }
+    floats = []
+    (floating, me) = (nil, OwnLine.Own())
     own = nil
     guests = []
     onCall(nil)
     switching.step = nil
     if let awake { ProcessInfo.processInfo.endActivity(awake) }
     awake = nil
-    stage?.over(nil)
+    stage?.end()
     stage = nil
     panel = nil
     let again = { [weak self] in _ = self?.keeper.start() }
@@ -169,6 +176,14 @@ import Hand
       newsOf = Task { [weak self] in
         for await list in OwnLine(address: address, secret: secret, life: life).news() { self?.notices.came(list) }
       }
+      floats = [
+        Task { [weak self] in
+          for await shown in OwnLine(address: address, secret: secret, life: life).floats() { self?.onFloating(shown) }
+        },
+        Task { [weak self] in
+          for await me in OwnLine(address: address, secret: secret, life: life).own() { self?.onMe(me) }
+        },
+      ]
       // Pact works on windows while its own is hidden or closed, so App Nap mustn't slow it. The Mac may still sleep.
       awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pact's hands are ready")
     }
@@ -179,11 +194,38 @@ import Hand
     let stage = Stage.of(page, panel: panel, desk: .mac, quiet: quiet, go: { [weak self] address in
       self?.main.bringForward()
       self?.main.go(address)
-    }, trouble: { [weak self] words, again in self?.main.trouble(words, again: again) })
+    }, call: { [weak self] job in self?.main.page?.say(.call(.start, job: job)) }, trouble: { [weak self] words, again in self?.main.trouble(words, again: again) })
     (self.stage, self.panel) = (stage, panel)
   }
 
-  private func keep(over window: Seen?) { stage?.over(window) }
+  private func works(_ working: Bool) { stage?.works(working) }
+
+  private func onFloating(_ shown: Bool) {
+    guard shown != floating else { return }
+    floating = shown
+    float()
+  }
+
+  private func onMe(_ me: OwnLine.Own) {
+    guard me != self.me else { return }
+    self.me = me
+    float()
+  }
+
+  private func float() {
+    stage?.shows(me.ready && floating == true)
+    showMenu()
+  }
+
+  @objc func turnFloating() {
+    guard let floating, let own else { return }
+    Task { _ = await own.ask("settings", ["floating": !floating]) }
+  }
+
+  @objc func turnPause() {
+    guard me.paused, let own else { return stopEverything() }
+    Task { _ = await own.ask("pause", ["on": false]) }
+  }
 
   func hidePages(_ hidden: Bool) {
     main.page?.view.away(hidden)
@@ -204,7 +246,8 @@ import Hand
   }
 
   private func showMenu() {
-    status?.menu = Menus.bar(target: self, open: #selector(openPact), stop: #selector(stopEverything),
+    status?.menu = Menus.bar(target: self, open: #selector(openPact), floating: me.ready ? floating.map { ($0, #selector(turnFloating)) } : nil,
+                             pause: (me.paused, #selector(turnPause)),
                              call: muted.map { ($0, #selector(muteCall), #selector(endCall)) },
                              guests: (guests.map { ($0.id, $0.line) }, #selector(endVisit(_:))))
     let says = [muted == nil ? nil : "on a call"] + guests.map { Optional($0.line) }

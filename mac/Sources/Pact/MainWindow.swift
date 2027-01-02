@@ -125,7 +125,7 @@ import Hand
     case .drag: if let press = page?.view.pressed { topPressed(press, held: NSEvent.pressedMouseButtons & 1 == 1) }
     case .folder: Task { [weak self] in await self?.chooseFolder() }
     case .at(let address): at = address
-    case .areas, .go, .typing: break
+    case .areas, .go, .typing, .open, .call: break
     }
   }
 

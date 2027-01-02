@@ -14,7 +14,7 @@ import type { FriendKept } from "./known.ts"
 import type { InviteKept } from "./invites.ts"
 import type { Walk, Ai, Like, Me, Message, Question, Recording, Settings, Step, Found, Job, TaskPick } from "./contract.ts"
 
-export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
+export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean; pausedAt?: number }
 export interface KnownKept { name: string; keep?: boolean; times?: number }
 /** instead: the marks of the notes this one replaced. */
 export type LikeKept = Omit<Like, "long" | "aside" | "seen" | "helped"> & { instead?: string[] }

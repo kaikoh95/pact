@@ -7,13 +7,16 @@ export type ToApp =
   | { folder: true }
   | { go: string }
   | { typing: boolean }
+  | { open: boolean } // what opens from the floating Pact
+  | { call: true | string } // about something new, or about this job
 
 export type FromApp =
   | { pointer: [x: number, y: number] | null }
   | { clicked: "page" | "outside" }
   | { go: string }
   | { folder: string | null }
-  | { call: "mute" | "end" }
+  | { call: "start" | "mute" | "end"; job?: string }
+  | { summon: boolean } // their shortcut: open it ready to type, or close it
 
 type Handler = { postMessage(message: ToApp): unknown }
 const app = (globalThis as { webkit?: { messageHandlers?: { pact?: Handler } } }).webkit?.messageHandlers?.pact

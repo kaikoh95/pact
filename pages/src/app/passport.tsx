@@ -1,15 +1,19 @@
-import { useEffect, useId, useState, type FormEvent } from "react"
-import type { Views } from "../../../service/src/contract.ts"
-import { send, useView } from "../line.ts"
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import type { RevokedMac, Stamp, Views } from "../../../service/src/contract.ts"
+import { send, useNoMac, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
 import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Dialog } from "./dialog.tsx"
+import { PairButton } from "./browsers.tsx"
 import { sendTo } from "./on-mac.ts"
 import { Page } from "./page.tsx"
 import { Link } from "./router.tsx"
+import { TabList } from "./tabs.tsx"
+import { allPaused, outNote, revoking, stampNote, stampsOf } from "./stamps.ts"
+import { away } from "../wire.ts"
 
 export function Named({ value, label, button, most, onSave }: { value: string; label: string; button: string; most: number; onSave: (value: string) => Promise<unknown> }) {
   const [editing, setEditing] = useState<string>()
@@ -38,7 +42,7 @@ export function Named({ value, label, button, most, onSave }: { value: string; l
   )
 }
 
-function Print({ print }: { print: string }) {
+function Print({ print, of }: { print: string; of: string }) {
   const [shown, setShown] = useState(false)
   const [copied, setCopied] = useState(false)
   const { why, run } = useAction()
@@ -55,12 +59,12 @@ function Print({ print }: { print: string }) {
   return (
     <>
       <p className="print">
-        <span className="hidden">{shown ? "Passport number " : "Passport number, not shown"}</span>
+        <span className="hidden">{shown ? `Passport number of ${of} ` : `Passport number of ${of}, not shown`}</span>
         <span aria-hidden={!shown || undefined}>{shown ? print : print.replace(/\S/g, "•")}</span>
-        <button type="button" className="link" aria-label="Show the passport number" aria-pressed={shown} onClick={() => setShown(!shown)}>
+        <button type="button" className="link" aria-label={`Show the passport number of ${of}`} aria-pressed={shown} onClick={() => setShown(!shown)}>
           <Icon name={shown ? "eye-off" : "eye"} size={18} />
         </button>
-        <button type="button" className="link" aria-label="Copy the passport number" onClick={copy}>
+        <button type="button" className="link" aria-label={`Copy the passport number of ${of}`} onClick={copy}>
           <Icon name={copied ? "check" : "copy"} size={18} />
         </button>
         <span className="print-copied" role="status">
@@ -72,62 +76,175 @@ function Print({ print }: { print: string }) {
   )
 }
 
-function Reset({ onClose }: { onClose: () => void }) {
+const CHECK = (name: string) => [`It’s acting for ${name}`, "What it’s allowed to do", "Nothing was changed"]
+const PRIVATE = ["What’s on your screen", "The most you’d pay", "Your passwords"]
+
+type There = { id: string; name: string }
+
+function Pausing({ mac, many, pause, onClose }: { mac?: There | undefined; many?: boolean; pause: () => Promise<unknown>; onClose: () => void }) {
   const { busy, why, run } = useAction()
   return (
-    <Dialog title="Reset your passport?" onClose={onClose}>
+    <Dialog title={mac ? `Pause Pact on ${mac.name}?` : many ? "Pause all your Macs?" : "Pause your passport?"} onClose={onClose}>
+      <p>
+        Everything your Pact is doing{mac ? ` on ${mac.name}` : many ? " on all your Macs" : ""} stops at once, and nothing new starts until you resume it.
+        {many && " A Mac that is off pauses when it’s back."}
+      </p>
+      <Problem why={why} />
+      <div className="buttons end">
+        <Button autoFocus onClick={onClose}>
+          Cancel
+        </Button>
+        <Button busy={busy} onClick={() => void run(async () => (await pause(), onClose()))}>
+          {mac ? "Pause" : many ? "Pause all Macs" : "Pause passport"}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** mac: another Mac of the person. */
+export function PauseButton({ paused, mac }: { paused: boolean; mac: There }) {
+  const [pausing, setPausing] = useState(false)
+  return (
+    <>
+      <Act look={paused ? "go" : "plain"} icon={paused ? "play" : "pause"} onPress={() => (paused ? sendTo(mac.id, "pause", { on: false }) : setPausing(true))}>
+        {paused ? `Resume ${mac.name}` : `Pause ${mac.name}`}
+      </Act>
+      {pausing && <Pausing mac={mac} pause={() => sendTo(mac.id, "pause", { on: true })} onClose={() => setPausing(false)} />}
+    </>
+  )
+}
+
+type Seen = { view: Views["stamps"]; older?: true }
+
+function useStamps(me: Views["me"] | null | undefined): Seen | undefined {
+  const stamps = useView("stamps")
+  if (stamps) return { view: stamps }
+  return me && stamps === null ? { view: stampsOf(me), older: true } : undefined
+}
+
+function PauseAll({ seen: { view, older } }: { seen: Seen }) {
+  const [pausing, setPausing] = useState(false)
+  const many = view.active.length > 1, paused = allPaused(view.active)
+  const say = (on: boolean) => (older ? send("pause", { on }) : send("stamp", { do: on ? "pause" : "resume" }))
+  return (
+    <>
+      <Act look={paused ? "go" : "plain"} icon={paused ? "play" : "pause"} onPress={() => (paused ? say(false) : setPausing(true))}>
+        {paused ? "Resume" : "Pause"} {many ? "all Macs" : "passport"}
+      </Act>
+      {pausing && <Pausing many={many} pause={() => say(true)} onClose={() => setPausing(false)} />}
+    </>
+  )
+}
+
+function Revoking({ stamp, alone, onClose }: { stamp: Stamp; alone: boolean; onClose: () => void }) {
+  const { busy, why, run } = useAction()
+  return (
+    <Dialog title={`Revoke ${stamp.name}?`} onClose={onClose}>
       <ul className="reset-does">
-        <li>Your Pact gets a new key, so your passport gets a new number. The old one never comes back.</li>
-        <li>Nothing may be going on: stop your jobs first, or let them finish.</li>
-        <li>Your history stays, and what was signed with the old passport can still be checked.</li>
-        <li>Your Circle, rooms, recipes and paired browsers stay as they are.</li>
+        {revoking(stamp, alone).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
       </ul>
       <Problem why={why} />
       <div className="buttons end">
         <Button autoFocus onClick={onClose}>
           Cancel
         </Button>
-        <Button look="danger" busy={busy} onClick={() => void run(async () => (await send("resetPassport", {}), onClose()))}>
-          Reset passport
+        <Button look="danger" busy={busy} onClick={() => void run(async () => (await send("stamp", { mac: stamp.id, do: "revoke" }), onClose()))}>
+          Revoke
         </Button>
       </div>
     </Dialog>
   )
 }
 
-const CHECK = (name: string) => [`It’s acting for ${name}`, "What it’s allowed to do", "Nothing was changed"]
-const PRIVATE = ["What’s on your screen", "The most you’d pay", "Your passwords"]
-
-type There = { id: string; name: string }
-
-function Pausing({ mac, onClose }: { mac?: There | undefined; onClose: () => void }) {
-  const { busy, why, run } = useAction()
-  return (
-    <Dialog title={mac ? `Pause Pact on ${mac.name}?` : "Pause your passport?"} onClose={onClose}>
-      <p>Everything your Pact is doing{mac && ` on ${mac.name}`} stops at once, and nothing new starts until you resume it.</p>
-      <Problem why={why} />
-      <div className="buttons end">
-        <Button autoFocus onClick={onClose}>
-          Cancel
-        </Button>
-        <Button busy={busy} onClick={() => void run(async () => (await sendTo(mac?.id, "pause", { on: true }), onClose()))}>
-          {mac ? "Pause" : "Pause passport"}
-        </Button>
-      </div>
-    </Dialog>
-  )
-}
-
-/** mac: another Mac of the person. None: this one. */
-export function PauseButton({ paused, mac }: { paused: boolean; mac?: There }) {
-  const [pausing, setPausing] = useState(false)
+/** alone: it is the person's only Mac. */
+export function RevokeButton({ stamp, alone }: { stamp: Stamp; alone: boolean }) {
+  const [asking, setAsking] = useState(false)
   return (
     <>
-      <Act look={paused ? "go" : "plain"} icon={paused ? "play" : "pause"} onPress={() => (paused ? sendTo(mac?.id, "pause", { on: false }) : setPausing(true))}>
-        {mac ? (paused ? `Resume ${mac.name}` : `Pause ${mac.name}`) : paused ? "Resume passport" : "Pause passport"}
-      </Act>
-      {pausing && <Pausing mac={mac} onClose={() => setPausing(false)} />}
+      <Button look="danger" aria-label={`Revoke ${stamp.name}`} onClick={() => setAsking(true)}>
+        Revoke
+      </Button>
+      {asking && <Revoking stamp={stamp} alone={alone} onClose={() => setAsking(false)} />}
     </>
+  )
+}
+
+function StampCard({ name, note, print, mark, children }: { name: string; note: string; print?: string | undefined; mark: "Active" | "Paused" | "Revoked"; children?: ReactNode }) {
+  return (
+    <li className="panel gel stamp">
+      <div className="stamp-top">
+        <Icon name="laptop" size={26} />
+        <div>
+          <b>{name}</b>
+          <p className="note">{note}</p>
+          {print && <Print print={print} of={name} />}
+        </div>
+        <span className="stamp-mark" data-mark={mark}>
+          {mark}
+        </span>
+      </div>
+      {children && <div className="buttons">{children}</div>}
+    </li>
+  )
+}
+
+function ActiveStamp({ stamp, view }: { stamp: Stamp; view: Views["stamps"] }) {
+  const none = useNoMac() !== undefined, alone = view.active.length < 2
+  const { id, name, paused } = stamp
+  return (
+    <StampCard name={name} note={stampNote(stamp, { here: !away(), none })} print={stamp.print} mark={paused ? "Paused" : "Active"}>
+      {!alone && (
+        <Act look={paused ? "go" : "plain"} aria-label={`${paused ? "Resume" : "Pause"} ${name}`} onPress={() => send("stamp", { mac: id, do: paused ? "resume" : "pause" })}>
+          {paused ? "Resume" : "Pause"}
+        </Act>
+      )}
+      {(view.may || stamp.self) && <RevokeButton stamp={stamp} alone={alone} />}
+    </StampCard>
+  )
+}
+
+function RevokedStamp({ mac, view }: { mac: RevokedMac; view: Views["stamps"] }) {
+  const leads = view.active.some((one) => one.self && one.main)
+  return (
+    <StampCard name={mac.name} note={outNote(mac, leads)} print={mac.print} mark="Revoked">
+      {mac.code ? (
+        leads && <PairButton label="Stamp again" />
+      ) : view.may && !mac.back ? (
+        <Act aria-label={`Stamp ${mac.name} again`} onPress={() => send("stamp", { mac: mac.meet, do: "again" })}>
+          Stamp again
+        </Act>
+      ) : undefined}
+    </StampCard>
+  )
+}
+
+function Stamps({ seen: { view, older } }: { seen: Seen }) {
+  const id = useId()
+  const [at, setAt] = useState<"active" | "revoked">("active")
+  const { active, revoked } = view
+  const shown = revoked.length ? at : "active"
+  const list = (
+    <ul className="stamps">
+      {shown === "active" ? active.map((stamp) => (older ? <StampCard key={stamp.id} name={stamp.name} note={stampNote(stamp, { here: !away(), none: false })} print={stamp.print} mark={stamp.paused ? "Paused" : "Active"} /> : <ActiveStamp key={stamp.id} stamp={stamp} view={view} />)) : revoked.map((mac) => <RevokedStamp key={mac.meet} mac={mac} view={view} />)}
+    </ul>
+  )
+  return (
+    <section aria-labelledby={`${id}title`} className="stamps-part">
+      <h2 id={`${id}title`}>{active.length + revoked.length > 1 ? "Stamps" : "Stamp"}</h2>
+      {revoked.length ? (
+        <>
+          <TabList id={id} label="Stamps" at={shown} tabs={[["active", "Active", active.length], ["revoked", "Revoked", revoked.length]]} onPick={setAt} />
+          <div role="tabpanel" id={`${id}panel`} aria-labelledby={`${id}${shown}`}>
+            {list}
+          </div>
+        </>
+      ) : (
+        list
+      )}
+    </section>
   )
 }
 
@@ -156,17 +273,33 @@ function PassportSkeleton() {
             <Line w="5em" />
           </h2>
           <Line w="10em" />
-          <Line w="11em" />
           <Pill tall={30} w="5em" />
-          <Line w="17em" />
+          <Line w="12em" />
           <Line w="9em" />
         </section>
         <Pill />
-        <Line />
-        <Pill />
-        <Line />
       </div>
       <div className="passport-lists">
+        <section className="stamps-part">
+          <h2>
+            <Line w="4em" />
+          </h2>
+          <ul className="stamps">
+            <li className="panel gel stamp">
+              <div className="stamp-top">
+                <Round size={26} />
+                <div>
+                  <Line w="9em" />
+                  <Line w="6em" />
+                  <Line w="11em" />
+                </div>
+              </div>
+              <div className="buttons">
+                <Pill w="6em" />
+              </div>
+            </li>
+          </ul>
+        </section>
         {list}
         {list}
       </div>
@@ -174,19 +307,18 @@ function PassportSkeleton() {
   )
 }
 
-function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
+function PassportCard({ me, paused, rename }: { me: Views["me"]; paused: boolean; rename?: boolean }) {
   const id = useId()
   return (
     <section className="panel gel passport-card" data-small={!rename || undefined} aria-labelledby={id}>
       <OwnFace kind={me.avatar} size={rename ? 168 : 96} label={me.pact} />
       <h2 id={id}>{me.name}</h2>
       <p>Answers for this Pact</p>
-      <Print print={me.print} />
-      <Chip tone={me.paused ? "warm" : "good"}>
-        {!me.paused && <Icon name="check" size={14} />}
-        {me.paused ? "Paused" : "Valid"}
+      <Chip tone={paused ? "warm" : "good"}>
+        {!paused && <Icon name="check" size={14} />}
+        {paused ? "Paused" : "Valid"}
       </Chip>
-      <p className="note">Made on this Mac. The key never leaves it.</p>
+      <p className="note">Each Mac has its own stamp.</p>
       {rename && <Named value={me.name} label="Your name" button="Change your name" most={100} onSave={(name) => send("me", { name })} />}
     </section>
   )
@@ -195,13 +327,13 @@ function PassportCard({ me, rename }: { me: Views["me"]; rename?: boolean }) {
 export const PASSPORT = "/settings/passport"
 
 export function PassportTab({ onClose }: { onClose: () => void }) {
-  const me = useView("me")
+  const me = useView("me"), seen = useStamps(me)
   return (
     <>
-      {me ? (
+      {me && seen ? (
         <>
-          <PassportCard me={me} />
-          <PauseButton paused={me.paused} />
+          <PassportCard me={me} paused={allPaused(seen.view.active)} />
+          <PauseAll seen={seen} />
         </>
       ) : (
         <span className="hidden" role="status">
@@ -216,28 +348,22 @@ export function PassportTab({ onClose }: { onClose: () => void }) {
 }
 
 export function Passport() {
-  const me = useView("me")
-  const [resetting, setResetting] = useState(false)
+  const me = useView("me"), seen = useStamps(me)
   return (
     <Page title="Passport" back={{ to: "/settings", words: "Settings" }}>
-      {!me && (
+      {!(me && seen) && (
         <Skeleton>
           <PassportSkeleton />
         </Skeleton>
       )}
-      {me && (
+      {me && seen && (
         <div className="passport">
           <div className="passport-side">
-            <PassportCard me={me} rename />
-            <PauseButton paused={me.paused} />
-            <p className="note">Pausing stops everything at once, until you resume it.</p>
-            <Button look="danger" icon="triangle-alert" onClick={() => setResetting(true)}>
-              Reset passport
-            </Button>
-            <p className="note">Resetting gives your Pact a new key and number. It can’t be undone.</p>
-            {resetting && <Reset onClose={() => setResetting(false)} />}
+            <PassportCard me={me} paused={allPaused(seen.view.active)} rename />
+            <PauseAll seen={seen} />
           </div>
           <div className="passport-lists">
+            <Stamps seen={seen} />
             <section aria-labelledby="check">
               <h2 id="check">Others can check</h2>
               <ul className="facts">

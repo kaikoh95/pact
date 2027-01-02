@@ -15,7 +15,7 @@ import { Sorry, type Handlers } from "./line.ts"
 import type { CallKept } from "./call-files.ts"
 import type { Filmer } from "./filming.ts"
 import { hideText } from "./private-fields.ts"
-import { directed, weaving } from "./weave.ts"
+import { chatOf, directed, weaving } from "./weave.ts"
 import type { JobKept, Private } from "./private.ts"
 import type { Ledger } from "./record.ts"
 
@@ -301,11 +301,12 @@ export function openRecordings(o: {
     mkdirSync(o.folder, { recursive: true, mode: 0o700 })
     const { free, total } = await roomIn(o.folder)
     const calls = (o.calls?.(job) ?? []).filter(one => existsSync(one.file) && one.started + one.seconds * 1000 > (earlier?.until ?? 0)).map(one => ({ ...one, ...(one.lines && { lines: one.lines.map(line => ({ ...line, words: hideText(line.words) })) }) }))
-    const woven = weaving(parts.map(one => ({ file: one.file, started: one.started, seconds: one.seconds! })), calls, kept)
+    const chat = chatOf(store.list("message", job).filter(one => one.at > (earlier?.until ?? 0)).map(one => ({ ...one, words: hideText(one.words) })), calls, kept)
+    const woven = weaving(parts.map(one => ({ file: one.file, started: one.started, seconds: one.seconds! })), calls, kept, chat)
     const asked = store.list("message", job).findLast(one => one.from === "you" && !!earlier && one.at > earlier.until! && one.at <= first.started)?.words ?? kept.wish
     const result = kept.result && hideText(kept.result)
     const { found, wentSaid: went } = kept
-    const scenes = directed(woven, { asked: hideText(asked), result, found })
+    const scenes = directed(woven, { asked: hideText(asked), result, found, chat })
     if (free - scenes.seconds * BYTES < roomNeeded(total)) return false
     const second = (step: { second?: number | undefined }) => {
       const part = step.second === undefined ? undefined : parts.findLast(one => one.from <= step.second! + 0.001)
@@ -322,7 +323,7 @@ export function openRecordings(o: {
         to, small, sound, parts: { calls: scenes.calls, films: scenes.films },
         plan: {
           ...names, title: hideText(kept.title), ...(result && { result }), ...(found && { found, ...(went && { went }) }), state: kept.state as "done", took: Math.max(1, ((kept.ended ?? o.now()) - (earlier ? first.started : kept.started)) / 1000),
-          scenes: scenes.scenes, seconds: scenes.seconds,
+          scenes: scenes.scenes, seconds: scenes.seconds, ...(scenes.chat && { chat: scenes.chat }),
           steps: steps.flatMap(step => { const at = second(step); return at === undefined ? [] : [{ at, words: hideText(step.words), who: step.who, ...(step.spot && { spot: step.spot }) }] }),
         },
       }, share => {

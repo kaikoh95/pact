@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
+import { useViewOf } from "../look/there.ts"
+import { sendTo } from "./on-mac.ts"
 import { Button, Problem } from "../look/button.tsx"
 import { openReader } from "../look/reader.ts"
 import { Skeleton } from "../look/skeleton.tsx"
@@ -128,8 +130,8 @@ function ScanTab() {
   )
 }
 
-function CodeTab() {
-  const asks = useView("browsers")?.asks ?? []
+function CodeTab({ mac }: { mac?: string | undefined }) {
+  const asks = (useViewOf(mac, "browsers")?.asks ?? []).filter((ask) => mac === undefined || !ask.friend)
   const [code, setCode] = useState<{ code: string; until: number }>()
   const [time, setTime] = useState(Date.now)
   const [outcome, setOutcome] = useState<string>()
@@ -137,7 +139,7 @@ function CodeTab() {
   const fresh = () =>
     void run(async () => {
       setOutcome(undefined)
-      setCode(await send("code", { what: "mine" }))
+      setCode(await sendTo(mac, "code", { what: "mine" }))
       setTime(Date.now())
     })
   useEffect(fresh, [])
@@ -184,14 +186,15 @@ function CodeTab() {
 const TABS = [["code", "QR code"], ["scan", "Scan"], ["passport", "Passport"]] as const
 type Tab = (typeof TABS)[number][0]
 
-export function Devices({ onClose }: { onClose: () => void }) {
+/** mac: another Mac of the person, which the device is paired with. */
+export function Devices({ mac, onClose }: { mac?: string | undefined; onClose: () => void }) {
   const [at, setAt] = useState<Tab>("code")
   const id = useId()
   return (
     <Dialog title="Devices and passport" steady onClose={onClose}>
-      <TabList id={id} label="Add a device, or see your passport" at={at} tabs={TABS} onPick={setAt} />
+      <TabList id={id} label="Add a device, or see your passport" at={at} tabs={mac === undefined ? TABS : TABS.slice(0, 1)} onPick={setAt} />
       <div role="tabpanel" id={`${id}panel`} aria-labelledby={`${id}${at}`} className="devices-panel steady-panel">
-        {at === "code" ? <CodeTab /> : at === "scan" ? <ScanTab /> : <PassportTab onClose={onClose} />}
+        {at === "code" ? <CodeTab mac={mac} /> : at === "scan" ? <ScanTab /> : <PassportTab onClose={onClose} />}
       </div>
       <div className="buttons end">
         <Button onClick={onClose}>Close</Button>

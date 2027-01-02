@@ -3,7 +3,7 @@
 // it (hop.ts). Nothing of a job is stored on a Mac that doesn't hold it.
 import { limits, seconds } from "../../engine/src/limits.ts"
 import type { Recipe } from "../../engine/src/types.ts"
-import type { Commands, ForMac, Friend, Job, JobLine, MacCard, MacHas, MacLine, MacPact, On, Question, Views as Seen } from "./contract.ts"
+import type { Commands, ForMac, Friend, MacStamp, Pause, Job, JobLine, MacCard, MacHas, MacLine, MacPact, On, Question, Views as Seen } from "./contract.ts"
 import { farId, farOf } from "./mac-id.ts"
 import { Sorry, words } from "./line.ts"
 import { farCall } from "./hop.ts"
@@ -31,7 +31,7 @@ export function lineOf(id: string, card: MacCard, o: { main?: boolean; here?: bo
     id, name: card.name, ...(o.main && { main: true as const }), ...(o.here && { here: true as const }),
     reach: o.gone || !card.hands ? "away" : card.awake ? "here" : "asleep", ...(card.locked && { locked: true as const }), ...(o.paired !== undefined && { paired: o.paired }),
     running: card.jobs.filter(job => !over(job) && !job.promise?.asleep).length, has: card.has, ...(card.meet !== undefined && { meet: card.meet }),
-    ...(card.pact && { pact: card.pact }), ...(card.display && { display: card.display }), ...(card.login !== undefined && { login: card.login }), jobs: card.jobs, asks: card.asks,
+    ...(card.pact && { pact: card.pact }), ...(card.stamp && { stamp: card.stamp }), ...(card.display && { display: card.display }), ...(card.login !== undefined && { login: card.login }), jobs: card.jobs, asks: card.asks,
   }
 }
 
@@ -59,16 +59,27 @@ function readPact(said: unknown): MacPact | undefined {
   }
 }
 
+/** The day a time can be at the latest, in any calendar here. */
+const LAST = 8.64e15
+export const readPause = (said: unknown): Pause | undefined =>
+  isRecord(said) && typeof said.on === "boolean" && Number.isSafeInteger(said.at) && (said.at as number) >= 0 && (said.at as number) < LAST ? { on: said.on, at: said.at as number } : undefined
+export const readPauses = (said: unknown): Record<string, Pause> =>
+  isRecord(said) ? Object.fromEntries(Object.entries(said).flatMap(([meet, one]) => { const pause = readPause(one); return pause ? [[meet, pause]] : [] })) : {}
+function readStamp(said: unknown): MacStamp | undefined {
+  const pause = readPause(said), print = (said as { print?: unknown } | undefined)?.print
+  return pause && typeof print === "string" && print.length <= 40 ? { ...pause, print } : undefined
+}
+
 /** A card comes from another Mac of the person. Its shape is still checked, so a broken one can't break the lists here. */
 export function readCard(said: unknown): MacCard | undefined {
   if (!isRecord(said) || !isRecord(said.has) || !Array.isArray(said.jobs) || !Array.isArray(said.asks)) return
   const jobs = said.jobs.filter((job): job is JobLine => isRecord(job) && typeof job.id === "string" && !farOf(job.id) && typeof job.started === "number" && typeof job.state === "string" && typeof job.title === "string" && typeof job.line === "string")
   const asks = said.asks.filter((ask): ask is Question => isRecord(ask) && typeof ask.id === "string" && typeof ask.job === "string" && !farOf(ask.id) && !farOf(ask.job) && typeof ask.at === "number" && typeof ask.title === "string" && Array.isArray(ask.lines))
-  const pact = readPact(said.pact)
+  const pact = readPact(said.pact), stamp = readStamp(said.stamp)
   return {
     name: text(said.name, 100) || "Mac", awake: said.awake === true, locked: said.locked === true, hands: said.hands === true,
     has: { recipes: texts(said.has.recipes), apps: texts(said.has.apps), sites: texts(said.has.sites) },
-    ...(typeof said.meet === "string" && said.meet.length <= 200 && { meet: said.meet }), ...(pact && { pact }), jobs, asks,
+    ...(typeof said.meet === "string" && said.meet.length <= 200 && { meet: said.meet }), ...(pact && { pact }), ...(stamp && { stamp }), jobs, asks,
     ...(isRecord(said.display) && { display: { on: said.display.on === true, ...(said.display.promises === true && { promises: true as const }) } }), ...(typeof said.login === "boolean" && { login: said.login }),
   }
 }
@@ -138,7 +149,7 @@ const farFriend = <F extends { id: string; job?: string }>(one: F, mac: string):
 const SHOWN: Record<string, (value: never, mac: string) => unknown> = {
   stage: (stage: NonNullable<Seen["stage"]>, mac) => ({ ...stage, job: farId(mac, stage.job) }),
   friends: ({ list }: Seen["friends"], mac) => ({ list: list.map((one: Friend) => farFriend(one, mac)) }),
-  browsers: ({ list, asks }: NonNullable<Seen["browsers"]>, mac) => ({ list: list.map(one => farFriend(one, mac)), asks: (asks ?? []).map(one => farFriend(one, mac)) }),
+  browsers: ({ list, asks, whole }: NonNullable<Seen["browsers"]>, mac) => ({ ...(whole && { whole }), list: list.map(one => farFriend(one, mac)), asks: (asks ?? []).map(one => farFriend(one, mac)) }),
   eyes: ({ rooms, promises }: Seen["eyes"], mac) => ({ rooms, promises: Object.fromEntries(Object.entries(promises).map(([id, one]) => [farId(mac, id), one])) }),
 }
 export const farView = (name: string, value: unknown, mac: string): unknown =>
@@ -168,6 +179,12 @@ export function openAllMacs(o: {
   toMain: { here(): boolean; ask<T>(what: string, details: unknown): Promise<T> }
   changed(name: string): void
   lend?: Lend
+  /** What is known of a Mac that has said nothing since this one started. */
+  kept?(mac: string): Pick<MacCard, "meet" | "stamp"> | undefined
+  paused?(mac: MacLine): boolean
+  /** What another Mac said of pauses, or of being revoked. */
+  pauses?(said: Record<string, Pause>): void
+  off?(mac: string, said: "asked" | "done"): void
 }) {
   const others = new Map<string, Other>()
   const waiting = new Map<number, { mac: string; done(got: unknown): void; fail(why: Error): void; off(): void }>()
@@ -183,10 +200,11 @@ export function openAllMacs(o: {
   const blank = (name: string): MacCard => ({ name, awake: false, locked: false, hands: false, has: { recipes: [], apps: [], sites: [] }, jobs: [], asks: [] })
   const self = () => (o.main() ? MAIN : me ?? ALONE)
 
-  function lines(): MacLine[] {
+  const lines = (): MacLine[] => known().map(({ paused: _, ...mac }) => (o.paused?.(mac) ? { ...mac, paused: true as const } : mac))
+  function known(): MacLine[] {
     if (o.main()) {
       return [lineOf(MAIN, o.card(), { main: true, here: true }),
-        ...[...others].map(([id, other]) => lineOf(id, other.card ?? blank(other.name), { gone: !other.here || !other.card, ...(other.paired !== undefined && { paired: other.paired }) })).sort((a, b) => a.name.localeCompare(b.name))]
+        ...[...others].map(([id, other]) => lineOf(id, other.card ?? { ...blank(other.name), ...o.kept?.(id) }, { gone: !other.here || !other.card, ...(other.paired !== undefined && { paired: other.paired }) })).sort((a, b) => a.name.localeCompare(b.name))]
     }
     const mine = lineOf(self(), o.card(), { here: true })
     const told = fromMain ?? [lineOf(MAIN, blank(o.mainName() ?? "Your main Mac"), { main: true, gone: true })]
@@ -390,9 +408,11 @@ export function openAllMacs(o: {
     },
     /** On the main Mac: what another Mac of the person says of itself, or answers. */
     told(from: string, said: Commands["macTells"][0]) {
+      if (isRecord(said) && "off" in said) return o.off?.(from, said.off === "done" ? "done" : "asked")
       const other = others.get(from)
       if (!other || !isRecord(said)) return
       if ("card" in said) {
+        if (isRecord(said.card)) o.pauses?.(readPauses(said.card.pauses))
         const card = readCard(said.card)
         if (card) other.card = card
       } else if ("did" in said && isRecord(said.did) && typeof said.did.id === "number") {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { directed, linesOf, weaving, type CallLine } from "../src/weave.ts"
+import { chatOf, directed, linesOf, weaving, type CallLine } from "../src/weave.ts"
 
 const S = 1000
 const said: CallLine[] = [
@@ -55,4 +55,46 @@ test("the job's one video: an opening, the way to the Mac, its films, what came 
     assert.deepEqual(one.films, [{ file: "a.mp4", at: shown.at, from: 0, seconds: 10 }], "a film keeps its own sound")
     assert.ok(one.calls.every(part => part.at + part.seconds <= one.seconds))
   }
+})
+
+const films = [{ file: "a.mp4", started: 10 * S, seconds: 10 }, { file: "b.mp4", started: 60 * S, seconds: 10 }]
+const made = (messages: Parameters<typeof chatOf>[0], calls: Parameters<typeof chatOf>[1] = [], job = { started: 5 * S, ended: 70 * S }) => {
+  const chat = chatOf(messages, calls, job), all = directed(weaving(films, calls, job, chat), { asked: "Find a lamp", result: "Here it is.", chat })
+  return { ...all, whats: all.scenes.map(one => one.what), shown: all.scenes.filter(one => one.what === "film").map(one => one.at) }
+}
+
+test("what is typed after the way to the Mac is a chat beside the films: during one at its moment, between two in a time of its own", () => {
+  const { chat, whats, shown, scenes } = made([
+    { from: "you", words: "Only brass", at: 14 * S, about: "steer" }, { from: "pact", words: "That one is sold.", at: 16 * S },
+    { from: "you", words: "Under fifty", at: 30 * S, about: "steer" }, { from: "pact", words: "Here it is.", at: 70 * S, about: "result" },
+  ])
+  assert.deepEqual(whats, ["typed", "reach", "film", "said", "film", "result", "end"])
+  assert.deepEqual(chat!.map(one => [one.who, one.words, one.at]), [
+    ["you", "Find a lamp", 0], ["you", "Only brass", shown[0]! + 4], ["pact", "That one is sold.", shown[0]! + 6], ["you", "Under fifty", scenes[3]!.at],
+  ])
+  assert.ok(chat![1]!.long > 0 && chat![3]!.long < scenes[3]!.seconds, "it is written, and stands a moment before the next film")
+  assert.equal(shown[1], scenes[3]!.at + scenes[3]!.seconds)
+})
+
+test("what is said while a film runs is in the chat once, though the job's messages hold it too", () => {
+  const call = { file: "call.m4a", started: 8 * S, seconds: 40, lines: [{ who: "You", words: "Only brass", at: 12 * S }, { who: "Pact", words: "Brass it is.", at: 15 * S }, { who: "You", words: "Under fifty", at: 30 * S }] }
+  const { chat, whats, shown, calls } = made([
+    { from: "you", words: "Only brass", at: 14 * S, about: "steer", spoken: true }, { from: "pact", words: "Brass  it is.", at: 14.5 * S }, { from: "you", words: "Under fifty", at: 32 * S, about: "steer", spoken: true },
+  ], [call])
+  assert.deepEqual(chat!.map(one => [one.words, one.typed]), [["Find a lamp", true], ["Only brass", undefined], ["Brass it is.", undefined], ["Under fifty", undefined]])
+  assert.deepEqual([chat![1]!.at, chat![2]!.at], [shown[0]! + 2, shown[0]! + 5])
+  const between = calls.find(one => one.from + 8 > 25)!
+  assert.ok(whats.join().includes("film,said,film") && Math.abs(chat![3]!.at - between.at - (30 - 8 - between.from)) < 1e-9, "its words come with its sound")
+})
+
+test("words said before the films are in the chat from its start, and a spoken message whose call isn't there any more is still shown", () => {
+  const call = { file: "call.m4a", started: 0, seconds: 9, lines: [{ who: "You", words: "Find a lamp, please", at: 2 * S }] }
+  const { chat, whats } = made([{ from: "you", words: "Only brass", at: 15 * S, spoken: true }], [call])
+  assert.equal(whats[0], "said")
+  assert.deepEqual(chat!.map(one => [one.words, one.at > 0]), [["Find a lamp, please", false], ["Only brass", true]])
+})
+
+test("with nothing after the way to the Mac there is no chat", () => {
+  assert.equal(made([{ from: "you", words: "Quickly", at: 7 * S }, { from: "pact", words: "Here it is.", at: 69 * S, about: "result" }]).chat, undefined)
+  assert.equal(made([]).chat, undefined)
 })

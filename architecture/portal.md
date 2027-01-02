@@ -52,6 +52,9 @@ Sign in on the Mac and in the browser with the same account. The browser asks wh
 asks one to let it in. **The Mac checks the account itself** before it does. There are no words to compare, so here you
 trust the sign-in server.
 
+Your other Macs on the account show a Mac the same way that they are on it, and may then do there what the portal may: see
+[On the same account](several-macs.md#on-the-same-account).
+
 To add a Mac that isn't signed in yet, press "Add a Mac" in the portal. It shows a short code, which you type on the Mac under
 Settings, then Account. The portal then asks you to confirm with "Link this Mac".
 

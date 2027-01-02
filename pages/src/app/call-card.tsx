@@ -150,7 +150,7 @@ function Over({ ends }: { ends: number }) {
 function JobScreen({ job }: { job: Job }) {
   const mac = useThisMac()
   if (!afar(job.id) || ended(job.state) || (mac?.locked && !job.on)) return null
-  return <div className="call-screen"><Seen job={job} /></div>
+  return <div className="call-screen"><Seen job={job} turn /></div>
 }
 
 /** Between the box to ask in and a call the height changes smoothly, once. */
@@ -234,7 +234,7 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
   /** A button that was clicked keeps the focus, and would take the space bar from Hold to talk. One reached by keyboard keeps it. */
   const freeSpace = (event: MouseEvent) => { if (hold && event.detail > 0) (event.target as Element).closest("button")?.blur() }
   const quiet = still(settings), kind = me?.avatar ?? "fire", pact = me?.pact ?? "Pact"
-  const who = said && (said.who === "you" ? "You" : said.who === "pact" ? pact : said.name)
+  const who = said && (said.aside ? "Not for Pact" : said.who === "you" ? "You" : said.who === "pact" ? pact : said.name)
   const elsewhere = on && !calling.here && !madeUp(call.id)
   return (
     <section className="call-card panel gel" aria-label="Your call" onClick={freeSpace}>
@@ -265,7 +265,7 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
         {said ? (
           <>
             <span className="note">{who}</span>
-            <span lang={call!.language}>{said.words}</span>
+            <span lang={call!.language} data-aside={said.aside || undefined}>{said.words}</span>
           </>
         ) : (
           <span className="skeleton-shapes" aria-hidden="true">
@@ -360,8 +360,8 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
       {all && call && (
         <ol ref={lines} className="chat call-captions" aria-label="What was said" tabIndex={0}>
           {call.captions.map((caption) => (
-            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"} data-draft={caption.draft || undefined}>
-              <span className="note">{caption.who === "you" ? "You" : caption.who === "pact" ? pact : caption.name}</span>
+            <li key={caption.id} data-from={caption.who === "you" ? "you" : "pact"} data-draft={caption.draft || undefined} data-aside={caption.aside || undefined}>
+              <span className="note">{caption.aside ? "Not for Pact" : caption.who === "you" ? "You" : caption.who === "pact" ? pact : caption.name}</span>
               <p>{caption.words}</p>
             </li>
           ))}

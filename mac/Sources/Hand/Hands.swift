@@ -154,6 +154,7 @@ public actor Hands {
     case .reveal(let ask): try Opening.reveal(ask.file); return Nothing()
     case .stay(let ask): Stay.shared.set(ask.on, display: ask.display ?? false, mains: ask.mains ?? false); return Nothing()
     case .login(let ask): return ["on": try Login.set(ask.on)]
+    case .shortcut(let ask): try await HotKey.shared.set(ask.keys); return Nothing()
     case .live(let ask):
       try await living.start(window: ask.window, longest: ask.longest, rate: ask.rate, blank: ask.blank, whole: ask.whole == true, over: ask.over == true, off: ask.off ?? [])
       return Nothing()

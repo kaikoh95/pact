@@ -5,7 +5,7 @@ import Hand
 enum PageKind { case window, stage }
 
 enum ToApp: Equatable {
-  case areas([Frame]), at(String), drag, folder, go(String), typing(Bool)
+  case areas([Frame]), at(String), drag, folder, go(String), typing(Bool), open(Bool), call(String?)
 
   init?(_ body: Any) {
     guard let message = body as? [String: Any], let (name, value) = message.first, message.count == 1 else { return nil }
@@ -24,6 +24,13 @@ enum ToApp: Equatable {
     case "typing":
       guard let on = value as? Bool else { return nil }
       self = .typing(on)
+    case "open":
+      guard let on = value as? Bool else { return nil }
+      self = .open(on)
+    case "call" where value as? Bool == true: self = .call(nil)
+    case "call":
+      guard let job = value as? String, !job.isEmpty, job.count <= 200 else { return nil }
+      self = .call(job)
     default: return nil
     }
   }
@@ -37,16 +44,16 @@ enum ToApp: Equatable {
   func allowed(from page: PageKind) -> Bool {
     switch self {
     case .at, .drag, .folder: page == .window
-    case .areas, .go, .typing: page == .stage
+    case .areas, .go, .typing, .open, .call: page == .stage
     }
   }
 }
 
-enum CallAsk: String { case mute, end }
+enum CallAsk: String { case start, mute, end }
 
 enum FromApp {
-  case pointer(CGPoint?), clicked(Clicked), go(String)
-  case call(CallAsk)
+  case pointer(CGPoint?), clicked(Clicked), go(String), summon(Bool)
+  case call(CallAsk, job: String? = nil)
   case folder(String?)
 
   var detail: [String: Any] {
@@ -54,7 +61,8 @@ enum FromApp {
     case .pointer(let at): ["pointer": at.map { [Double($0.x), Double($0.y)] as Any } ?? NSNull()]
     case .clicked(let place): ["clicked": place.rawValue]
     case .go(let address): ["go": address]
-    case .call(let ask): ["call": ask.rawValue]
+    case .summon(let open): ["summon": open]
+    case .call(let ask, let job): job.map { ["call": ask.rawValue, "job": $0] } ?? ["call": ask.rawValue]
     case .folder(let path): ["folder": path as Any? ?? NSNull()]
     }
   }

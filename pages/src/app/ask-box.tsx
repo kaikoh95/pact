@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react"
 import { typedCents } from "../../../engine/src/money.ts"
 import { send, useNoMac, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Button, Problem, Switch } from "../look/button.tsx"
+import { Icon } from "../look/icon.tsx"
 import { Drop } from "../look/menu.tsx"
 import { macChips } from "../look/macs.ts"
 import { understood } from "../look/words.ts"
@@ -232,11 +233,62 @@ export function TaskField({ task, label, side, onEnter }: { task: TaskBox; label
   )
 }
 
-export function AskBox({ task, wish, change, held }: Props) {
+type Form = {
+  task: TaskBox
+  label: string
+  busy: boolean
+  why: string | undefined
+  /** What the last button says. Without it, it is the arrow. */
+  go?: string
+  off?: boolean
+  call?: ReactNode
+  left?: ReactNode
+  under?: ReactNode
+  children?: ReactNode
+  onSend: () => void
+  onType?: (() => void) | undefined
+}
+
+/** A box and its one row, the same wherever Pact is asked or told something. */
+export function TaskForm({ task, label, busy, why, go, off, call, left, under, children, onSend, onType }: Form) {
+  const form = useRef<HTMLFormElement>(null)
+  return (
+    <form ref={form} className="ask-box" onInput={onType} onSubmit={(event) => (event.preventDefault(), onSend())}>
+      <TaskField task={task} label={label} onEnter={() => form.current!.requestSubmit()} />
+      {under}
+      <div className="task-row">
+        <div className="task-left">{left}</div>
+        {call}
+        {go ? (
+          <Button submit look="go" busy={busy} aria-disabled={off} className="task-go">
+            {go}
+          </Button>
+        ) : (
+          <Button submit look="go" busy={busy} aria-disabled={off} className="round" aria-label="Send" title="Send">
+            <Icon name="arrow-up" />
+          </Button>
+        )}
+      </div>
+      {children}
+      <Problem why={why} />
+    </form>
+  )
+}
+
+export type NewTask = Props
+
+/** What is being written as something new. It outlives the box it is written in. */
+export function useNewTask(): NewTask {
+  const [wish, setWish] = useState(NO_WISH)
+  const held = useRef<string>(undefined)
+  return { task: useTaskBox(), wish, change: (part) => setWish((was) => ({ ...was, ...part })), held }
+}
+
+export function AskBox({ task, wish, change, held, call, onStarted }: Props & { call?: ReactNode; onStarted?: (job?: string) => void }) {
   const { busy, why, run, say } = useAction()
   const none = useNoMac()
   const currency = useView("me")?.currency ?? ""
-  const form = useRef<HTMLFormElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const chips = macChips(useView("myMacs")?.macs)
   // For this one ask only: it is never kept.
   const [named, setNamed] = useState<string>()
@@ -246,7 +298,7 @@ export function AskBox({ task, wish, change, held }: Props) {
   const promise = promised({ what: box.words, tags: box.tags, ...(most !== undefined && { mostCents: most }) })
   const words = usePromiseWords(box.words.trim() ? promise : undefined)
   useLayoutEffect(() => {
-    const here = form.current!
+    const here = root.current!
     if (held.current) here.querySelector<HTMLElement>(`[data-field="${held.current}"]`)?.focus({ preventScroll: true })
     return () => {
       const on = document.activeElement
@@ -254,8 +306,7 @@ export function AskBox({ task, wish, change, held }: Props) {
     }
   }, [held])
   useEffect(() => void send("suggest", { warm: true }).catch(() => {}), [])
-  function start(event: FormEvent) {
-    event.preventDefault()
+  function start() {
     const what = box.words.trim()
     if (!what) return
     const mostCents = wish.most.trim() ? typedCents(wish.most, currency) : undefined
@@ -266,42 +317,51 @@ export function AskBox({ task, wish, change, held }: Props) {
       setNamed(undefined)
       if (picks.length) void send("learn", { picks, ...(job !== undefined && { job }) }).catch(() => {})
       task.clear()
-      if (job !== undefined) go(made && made.first > Date.now() + 5000 && mac === undefined ? `/promises/${job}` : `/job/${job}`)
+      const later = !!made && made.first > Date.now() + 5000 && mac === undefined
+      if (onStarted) onStarted(later ? undefined : job)
+      else if (job !== undefined) go(later ? `/promises/${job}` : `/job/${job}`)
     })
   }
 
   return (
-    <form ref={form} className="ask-box" onSubmit={start}>
-      <TaskField task={task} label="What task?" onEnter={() => form.current!.requestSubmit()} />
-      {promise && words && (
-        <p className="task-promise" role="status">
-          {words.sentence !== undefined ? `That’s a promise: ${words.sentence}` : words.why}
-        </p>
-      )}
-      <div className="task-row">
-        <Drop label="Options" open={wish.options} onOpen={(options) => change({ options })}>
-          <Options wish={wish} change={change} say={say} />
-        </Drop>
-        <CallButton named={named} />
-        <Button submit look="go" busy={busy} aria-disabled={!!none} className="task-go">
-          {promise ? "Promise" : "Start"}
-        </Button>
-      </div>
-      {none && <p className="note" role="status">No Mac of yours is online, so nothing can start. Turn one on and open Pact there.</p>}
-      {chips.length > 0 && !none && (
-        <div className="task-macs" role="radiogroup" aria-label="Which Mac does this">
-          <button type="button" role="radio" className="task-chip" aria-checked={mac === undefined} onClick={() => setNamed(undefined)}>
-            Pact picks
-          </button>
-          {chips.map((chip) => (
-            <button key={chip.id} type="button" role="radio" className="task-chip" aria-checked={mac === chip.id} disabled={!!chip.off} onClick={() => setNamed(chip.id)}>
-              {chip.name}
-              {chip.off && <span className="task-mac-off">{chip.off}</span>}
+    <div ref={root}>
+      <TaskForm
+        task={task}
+        label="What task?"
+        busy={busy}
+        why={why}
+        go={promise ? "Promise" : "Start"}
+        off={!!none}
+        onSend={start}
+        call={call ?? <CallButton named={named} />}
+        left={
+          <Drop label="Options" open={wish.options} onOpen={(options) => change({ options })}>
+            <Options wish={wish} change={change} say={say} />
+          </Drop>
+        }
+        under={
+          promise && words && (
+            <p className="task-promise" role="status">
+              {words.sentence !== undefined ? `That’s a promise: ${words.sentence}` : words.why}
+            </p>
+          )
+        }
+      >
+        {none && <p className="note" role="status">No Mac of yours is online, so nothing can start. Turn one on and open Pact there.</p>}
+        {chips.length > 0 && !none && (
+          <div className="task-macs" role="radiogroup" aria-label="Which Mac does this">
+            <button type="button" role="radio" className="task-chip" aria-checked={mac === undefined} onClick={() => setNamed(undefined)}>
+              Pact picks
             </button>
-          ))}
-        </div>
-      )}
-      <Problem why={why} />
-    </form>
+            {chips.map((chip) => (
+              <button key={chip.id} type="button" role="radio" className="task-chip" aria-checked={mac === chip.id} disabled={!!chip.off} onClick={() => setNamed(chip.id)}>
+                {chip.name}
+                {chip.off && <span className="task-mac-off">{chip.off}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </TaskForm>
+    </div>
   )
 }

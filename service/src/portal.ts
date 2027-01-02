@@ -605,6 +605,8 @@ export function openPortal(o: {
       browser.account = account
       note()
     },
+    /** The pairing of another Mac of the person that has these keys: no other could have come in with them. */
+    macWith: (print: string, key: string): string | undefined => saved.browsers.find(b => b.print === print && b.key === key && b.what === "mine" && (b.mac === true || b.of !== undefined))?.id,
     byPrint: (print: string): string | undefined => saved.browsers.find(b => b.print === print || b.also?.some(one => one.print === print))?.id,
     proof(): { meet: string; line: string; authorization: string } {
       const at = o.now(), signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${new URL(o.at).host} ${b64(meet)} ${at}`), sign)

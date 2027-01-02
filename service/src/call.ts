@@ -5,10 +5,11 @@ import { freeFile, roomIn, roomNeeded } from "./recordings.ts"
 import { answerTo, openAloud, reading, type Line } from "./aloud.ts"
 import type { Call, Caption, Commands, Job, Question } from "./contract.ts"
 import type { RoomCalls } from "./room-call.ts"
+import type { ForPact, Heard } from "./for-pact.ts"
 import { heardCounts, openSpokenYes, SIGNED_WITHIN } from "./spoken.ts"
 import { newId } from "./keys.ts"
 import { hideText } from "./private-fields.ts"
-import { meant, ownWords, wordsFor, type Meant } from "./phrases.ts"
+import { meant, named as saysPact, ownWords, wordsFor, type Meant } from "./phrases.ts"
 import { en } from "./phrases/en.ts"
 import { readPacket, writePacket } from "./sound.ts"
 import { openTurns, type Turn } from "./turns.ts"
@@ -30,6 +31,7 @@ const LOOKS_AT_DISK = 10_000
 const YES_SHOWS = 2000
 const TAIL = 2000
 const BEFORE = 15
+const NOT_AGAIN = 30_000 // a room that talks on isn't asked about every sentence
 const GATHERS = 1200 // what is said in bursts is one thing to ask, not several
 const LETS_GO = 450 // the end of the last word is still on its way when the button comes up
 
@@ -66,6 +68,8 @@ export function openCalls(o: {
   speed?(): number
   spoken?: { covers(question: Question): boolean; yes(question: string): Promise<void>; pick?(below: number): number }
   rooms?: Pick<RoomCalls, "join">
+  /** Whether words were said to Pact. Nothing when it can't tell, and then they count as said to it. */
+  forPact?: { warm(): void; ask(heard: Heard, signal: AbortSignal): Promise<ForPact | undefined> }
   /** A call has ended and all of it is written down. */
   over?(jobs: string[]): void
   recorded?(file: { file: string; started: number; seconds: number; bytes: number; jobs: string[]; lines?: CallLine[] }): void
@@ -98,7 +102,10 @@ export function openCalls(o: {
     let turn: { ids: number[]; done: boolean; acted: boolean; began: number; ended: number; own?: string | undefined } | undefined
     let sorry = -AGAIN_SORRY
     let ends: number | undefined
-    let gathered: string[] = []
+    let gathered: { words: string; id: string; sure: boolean }[] = []
+    let judging: AbortController | undefined
+    let doubt: string | undefined, askedMe = -NOT_AGAIN
+    const lineOf = new Map<string, CallLine>()
     let seen: Job | undefined, unwatch: (() => void) | undefined
     const yes = o.spoken && room === undefined ? openSpokenYes({ now: o.now, ...(o.spoken.pick && { pick: o.spoken.pick }) }) : undefined
     const reads = new Map<string, string>()
@@ -126,7 +133,11 @@ export function openCalls(o: {
     const caption = (from: "you" | "pact", text: string) => {
       const id = newId()
       if (from === "you") drafted = undefined
-      if (recording) lines.push({ who: from === "you" ? "You" : "Pact", words: text, at: from === "you" ? turn?.began ?? o.now() : o.now() })
+      if (recording) {
+        const line = { who: from === "you" ? "You" : "Pact", words: text, at: from === "you" ? turn?.began ?? o.now() : o.now() }
+        lines.push(line)
+        if (from === "you") lineOf.set(id, line)
+      }
       captions.push({ id, who: from, name: from === "you" ? "You" : "Pact", words: text, at: o.now() })
       captions.splice(0, captions.length - CAPTIONS)
       changed()
@@ -350,7 +361,7 @@ export function openCalls(o: {
       if (all.some(words => words === undefined)) return
       const heard = all.join(" ").trim()
       if (!heard) return
-      const asked = !!seen?.questions.length
+      const asked = !!seen?.questions.length || doubt !== undefined
       const answered = yes?.hear({ words: heard, language, began: turn.began, muted })
       if (answered) {
         turn.acted = turn.done = true
@@ -392,14 +403,21 @@ export function openCalls(o: {
       leg?.said(mine, hideText(heard), false)
       const wrong = (error: unknown) => answer(error instanceof Sorry ? error.message : say.failed)
       if (!what) {
-        gathered.push(hideText(heard))
+        gathered.push({ words: hideText(heard), id: mine, sure: hold || !!leg || saysPact(heard) || !!seen?.questions.some(one => one.kind === "open") })
         show("heard")
         return after("send", GATHERS, sendOn)
       }
+      if (doubt !== undefined && (what === "yes" || what === "no") && !seen?.questions.length) {
+        const words = doubt
+        doubt = undefined
+        return what === "yes" ? void act(null, words).catch(wrong) : show("listening")
+      }
       // Who says stop, no or wait takes back what wasn't sent yet.
       if (["stop", "no", "wait", "mine"].includes(what)) {
-        const took = gathered.length > 0
+        const took = gathered.length > 0 || judging !== undefined
         gathered = []
+        judging?.abort()
+        judging = doubt = undefined
         if (took && (!seen || ["done", "stopped", "failed"].includes(seen.state))) return answer(words.stopped)
       } else if (gathered.length) sendOn()
       void act(what, hideText(heard)).catch(wrong)
@@ -408,10 +426,47 @@ export function openCalls(o: {
     function sendOn() {
       if (!gathered.length) return
       // What is asked while the one before is still on its way would become a second job.
-      if (pending) return after("send", GATHERS, sendOn)
-      const words = gathered.join(" ")
+      if (pending || judging) return after("send", GATHERS, sendOn)
+      const all = gathered, words = all.map(one => one.words).join(" ")
       gathered = []
-      void act(null, words).catch(error => answer(error instanceof Sorry ? error.message : say.failed))
+      void (async () => {
+        const mine = judging = all.some(one => one.sure) ? undefined : new AbortController()
+        const meant = mine && await judge(words, all.map(one => one.id), mine)
+        if (mine && judging !== mine) return
+        judging = undefined
+        if (over) return meant === "no" || meant === "unsure" ? undefined : void await o.jobs.spoke(seen?.id, words)
+        doubt = undefined
+        if (meant === "no" || meant === "unsure" && o.now() - askedMe < NOT_AGAIN) return aside(all.map(one => one.id))
+        if (meant === "unsure") {
+          doubt = words
+          askedMe = o.now()
+          return answer(say.forMe)
+        }
+        await act(null, words)
+      })().catch(error => answer(error instanceof Sorry ? error.message : say.failed))
+    }
+
+    async function judge(words: string, ids: string[], cut: AbortController): Promise<ForPact | undefined> {
+      if (!o.forPact) return
+      const before = captions.filter(one => !ids.includes(one.id) && !one.aside && (one.who === "you" || one.who === "pact")).map(one => ({ who: one.who as "you" | "pact", words: one.words }))
+      let late = () => {}
+      const waited = new Promise<undefined>(done => { late = o.later(limits.call.forPactSeconds * 1000, () => done(undefined)) })
+      const stopped = new Promise<undefined>(done => cut.signal.addEventListener("abort", () => done(undefined)))
+      const asked = o.forPact.ask({ words, before, ...(seen?.title && { job: seen.title }) }, cut.signal).catch(() => undefined)
+      const meant = await Promise.race([asked, waited, stopped])
+      late()
+      if (meant === undefined && judging === cut) cut.abort()
+      return meant
+    }
+
+    function aside(ids: string[]) {
+      for (const [i, one] of captions.entries()) if (ids.includes(one.id)) captions[i] = { ...one, aside: true }
+      for (const id of ids) {
+        const at = lines.indexOf(lineOf.get(id)!)
+        if (at >= 0) lines.splice(at, 1)
+      }
+      if (state === "heard") show("listening")
+      changed()
     }
 
     function echo() {
@@ -577,13 +632,18 @@ export function openCalls(o: {
     }, false)
     if (room !== undefined && !leg) throw new Sorry("Join that shared job first.")
 
+    if (!hold && !leg) o.forPact?.warm()
     const turns = openTurns({ model: o.model, turn: turned })
     const voice = o.voice({ heard: heardFrom, samples: (from, _, samples) => { if (from === 0 && !over) turns.hear(samples) }, packet: sounds })
 
     function end() {
       if (over) return
       over = true
-      if (gathered.length) void o.jobs.spoke(seen?.id, gathered.join(" ")).catch(() => {})
+      if (gathered.length) {
+        const job = seen?.id, all = gathered, words = all.map(one => one.words).join(" ")
+        void (all.some(one => one.sure) ? Promise.resolve(undefined) : judge(words, all.map(one => one.id), new AbortController()))
+          .then(meant => meant === "no" || meant === "unsure" ? undefined : o.jobs.spoke(job, words)).catch(() => {})
+      }
       for (const off of timers.values()) off()
       timers.clear()
       unwatch?.()

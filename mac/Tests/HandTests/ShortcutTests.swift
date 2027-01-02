@@ -3,6 +3,12 @@ import Testing
 @testable import Hand
 
 struct ShortcutTests {
+  @Test @MainActor func aShortcutForEveryAppNeedsMoreThanAPlainKey() throws {
+    for good in ["alt+space", "cmd+shift+p", "f6", "shift+f6", "ctrl+1"] { #expect(throws: Never.self, "\(good)") { try HotKey.keys(good) } }
+    for bad in ["p", "shift+p", "space", "return"] { #expect(throws: Sorry.self, "\(bad)") { try HotKey.keys(bad) } }
+    #expect(HotKey.carbon([.maskCommand, .maskShift]) == 0x300 && HotKey.carbon([.maskAlternate, .maskControl]) == 0x1800)
+  }
+
   @Test func keys() throws {
     let table: [(String, CGKeyCode, CGEventFlags)] = [
       ("Return", 36, []), ("shift+Tab", 48, .maskShift), ("cmd+a", 0, .maskCommand), ("cmd+f", 3, .maskCommand),
