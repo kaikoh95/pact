@@ -7,7 +7,7 @@ import type { FromVoice, ToVoice } from "../src/voice.ts"
 import { vowel } from "./vowel.ts"
 
 const STEP = 320 // 20 ms at 16,000 a second
-function call(t: TestContext) {
+function call(t: TestContext, early = 0) {
   let now = 1_000_000
   let view: () => unknown = () => null
   let watched: (v: number, job: unknown) => void = () => {}
@@ -26,7 +26,7 @@ function call(t: TestContext) {
     },
     model: fileURLToPath(new URL("../models/silero_vad.int8.onnx", import.meta.url)),
     now: () => now,
-    later(ms, done) { const one = { at: now + ms, done }; timers.add(one); return () => void timers.delete(one) },
+    later(ms, done) { const one = { at: now + Math.max(ms > 0 ? 1 : 0, ms - early), done }; timers.add(one); return () => void timers.delete(one) },
   })
   t.after(() => calls.close())
   const phone = (who = "phone") => {
@@ -63,7 +63,13 @@ function call(t: TestContext) {
       heard({ spoken: last.speak })
     }
   }
-  return { phone, pass, job, spoken, now: () => now, state, said, spoke, numbers, heard: (message: FromVoice) => heard(message), ends: () => said.flatMap((one) => ("end" in one ? [one.end] : [])) }
+  const spokenOnce = () => {
+    const last = said.findLast((one) => "speak" in one)!
+    sounds(new Uint8Array(6))
+    heard({ spoken: (last as { speak: number }).speak })
+    pass(1000)
+  }
+  return { phone, pass, job, spoken, spokenOnce, now: () => now, state, said, spoke, numbers, heard: (message: FromVoice) => heard(message), ends: () => said.flatMap((one) => ("end" in one ? [one.end] : [])) }
 }
 const settled = () => new Promise((done) => setImmediate(done))
 
@@ -217,4 +223,13 @@ test("what is said in bursts is sent once, and a stop takes back what wasn't sen
   await phone.hangUp()
   await settled()
   assert.equal(c.spoke.at(-1), "Tell me the weather", "hanging up doesn't lose it")
+})
+
+test("a timer that comes a moment early doesn't leave the call saying that Pact speaks", async (t) => {
+  const c = call(t, 1), phone = c.phone()
+  await phone.call({})
+  c.heard({ ready: true })
+  assert.equal(c.state()!.state, "speaking")
+  c.spokenOnce()
+  assert.equal(c.state()!.state, "listening")
 })

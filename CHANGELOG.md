@@ -9,6 +9,7 @@
 - Settings, Account has your name, a link to manage the account and one Sign out, which leaves your pairings as they are. Pairings marks the browser you are using, and a removed browser can sign in or pair again at once.
 - Passport can be paused from "Add a device". Windows with tabs keep their size, and titles in Settings stay in place.
 - A job's shared list shows again.
+- A call no longer stays on "speaking" now and then after Pact has finished its sentence.
 
 ## 0.1.43
 

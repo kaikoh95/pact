@@ -201,7 +201,12 @@ export function openCalls(o: {
 
     function next() {
       // What there is to say waits for a line that is gone.
-      if (over || !ready || state === "away" || someone || playing() || (turn && !turn.done)) return
+      if (over || !ready || state === "away" || someone || (turn && !turn.done)) return
+      if (playing()) {
+        // A timer can come a millisecond before its time by this clock.
+        if (saying?.whole && saying.first !== undefined) after("next", Math.max(1, saying.first + saying.packets * PACKET - o.now()), next)
+        return
+      }
       saying = undefined
       if (state === "speaking") show("listening")
       const wait = quietSince + AFTER_SOMEONE - o.now()
