@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
@@ -6,6 +6,7 @@ import { Button, Problem } from "../look/button.tsx"
 import { openReader } from "../look/reader.ts"
 import { Skeleton } from "../look/skeleton.tsx"
 import { Dialog } from "./dialog.tsx"
+import { TabList } from "./tabs.tsx"
 import { Ask, clock, Code, CodeSkeleton, CopyLink } from "./pair.tsx"
 import { PassportTab } from "./passport.tsx"
 
@@ -185,25 +186,11 @@ type Tab = (typeof TABS)[number][0]
 
 export function Devices({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState<Tab>("code")
-  const id = useId(), list = useRef<HTMLDivElement>(null)
-  const step = (event: KeyboardEvent) => {
-    const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
-    if (!by) return
-    event.preventDefault()
-    const next = (TABS.findIndex(([tab]) => tab === at) + by + TABS.length) % TABS.length
-    setAt(TABS[next]![0])
-    list.current?.querySelectorAll("button")[next]?.focus()
-  }
+  const id = useId()
   return (
-    <Dialog title={at === "passport" ? "Passport" : "Add a device"} onClose={onClose}>
-      <div ref={list} className="tabs devices-tabs" role="tablist" aria-label="Add a device, or see your passport" onKeyDown={step}>
-        {TABS.map(([tab, name]) => (
-          <button key={tab} type="button" role="tab" id={`${id}${tab}`} aria-selected={tab === at} aria-controls={`${id}panel`} tabIndex={tab === at ? 0 : -1} onClick={() => setAt(tab)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`${id}panel`} aria-labelledby={`${id}${at}`} className="devices-panel">
+    <Dialog title="Devices and passport" steady onClose={onClose}>
+      <TabList id={id} label="Add a device, or see your passport" at={at} tabs={TABS} onPick={setAt} />
+      <div role="tabpanel" id={`${id}panel`} aria-labelledby={`${id}${at}`} className="devices-panel steady-panel">
         {at === "code" ? <CodeTab /> : at === "scan" ? <ScanTab /> : <PassportTab onClose={onClose} />}
       </div>
       <div className="buttons end">

@@ -14,6 +14,7 @@
     "invitationWords": 20,
     "mailedAtOnce": 10,
     "mailedOpen": 40,
+    "perInvitation": 12,
     "mailedDays": 7,
     "mailedBytes": 32768,
     "placeDays": 7,
@@ -25,6 +26,21 @@
   },
   "call": {
     "overSeconds": 60
+  },
+  "found": {
+    "blocks": 12,
+    "options": 8,
+    "rows": 30,
+    "columns": 6,
+    "points": 60,
+    "items": 12,
+    "lines": 6,
+    "buttons": 4,
+    "sources": 8,
+    "letters": 200,
+    "wordLetters": 4000,
+    "buttonLetters": 60,
+    "addressLetters": 2000
   },
   "film": {
     "quietSeconds": 60
@@ -57,6 +73,12 @@
     "words": 8,
     "perPerson": 200,
     "tipHours": 24
+  },
+  "graph": {
+    "offered": 60,
+    "placeNotes": 20,
+    "unhelpful": 8,
+    "tasks": 60
   },
   "promise": {
     "whatLetters": 500,

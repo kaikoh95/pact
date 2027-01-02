@@ -1,10 +1,11 @@
+import { metOn, promisePlaces, walk } from "./graph.ts"
 import { days, limits, seconds } from "../../engine/src/limits.ts"
 import { NO_END } from "../../engine/src/state.ts"
 import { written } from "../../engine/src/money.ts"
 import { clock, dated, due, firstLook, GRACE, lowest, meets, missed, nextLook, rhythm, sentence, settle, summary, summaryDue, when, wrong, type Every, type Held, type Look, type Next, type Parts } from "../../engine/src/promise.ts"
 import type { Id, Money } from "../../engine/src/types.ts"
 import type { Got } from "./brains/brain.ts"
-import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseSighting, PromiseWhole, RoomPromise } from "./contract.ts"
+import type { Walk, Commands, PromiseLine, PromiseLook, PromiseNote, PromiseSighting, PromiseWhole, RoomPromise } from "./contract.ts"
 import type { Going, Jobs, Outcome, RoomSaid } from "./jobs.ts"
 import { question as steerQuestion, read as readSteer, under, type Added, type Reading } from "./promise-steer.ts"
 import { Sorry, type Handlers } from "./line.ts"
@@ -14,6 +15,7 @@ import type { Ledger } from "./record.ts"
 import { title as shortTitle } from "./title.ts"
 import type { Views } from "./views.ts"
 
+type LookKept = Look & { path?: Walk[] }
 export type PromiseKept = Held & { id: Id; title: string; sentence: string; room?: Id; news?: { at: number; words: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; seen?: PromiseSighting[]; from?: Id; proposed?: Added & { at: number } }
 declare module "./private.ts" {
   interface Kinds { promise: PromiseKept }
@@ -33,7 +35,7 @@ export const waiting = (p: Pick<Held, "next" | "paused" | "does">, now: number):
 export type Promises = ReturnType<typeof openPromises>
 
 export function openPromises(o: {
-  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "look" | "resting" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "ends" | "promiseSaid" | "inRoom">
+  jobs: Pick<Jobs, "promises" | "startPromise" | "sleep" | "pathOf" | "look" | "resting" | "sleepLine" | "endPromise" | "onEnded" | "desk" | "tell" | "keep" | "regrant" | "ends" | "promiseSaid" | "inRoom">
   record: Ledger; private: Private; views: Views
   now(): number
   later(ms: number, done: () => void): () => void
@@ -188,7 +190,10 @@ export function openPromises(o: {
     const trouble = d.trouble !== undefined && flat(d.trouble, 300) ? flat(d.trouble, 300) : undefined
     const where = d.where !== undefined && flat(d.where, 100) ? flat(d.where, 100) : undefined
     const used = usedBy(id)
-    const look: Look = {
+    const ran = { path: jobs.pathOf(id).map(one => ({ ...one })) }, place = promisePlaces({ looks: [{ ...(where && { where }) }] })[0]
+    if (place) walk(ran, { id: place, kind: "place", how: promisePlaces(p).includes(place) ? "given" : "new" }, at)
+    const look: LookKept = {
+      path: ran.path,
       n: p.looks.length + 1, at, due: mine.due, found: flat(d.found, 400) || (trouble ?? "Nothing to say"), ...(where && { where }),
       ...(d.cents !== undefined && trouble === undefined && { price: { cents: d.cents, currency: currency() } }),
       ...(trouble !== undefined && { trouble, ...((limited || hung) && { limit: true as const }) }), ...(mine.missed > 0 && { missed: mine.missed }),
@@ -394,14 +399,15 @@ export function openPromises(o: {
   }))
   if (o.onAwake) stops.push(o.onAwake(beat))
 
-  const shown = (look: Look): PromiseLook => ({
+  const shown = (look: LookKept): PromiseLook => ({
+    ...(look.path && { path: look.path }),
     n: look.n, at: look.at, found: look.found, ...(look.where && { where: look.where }), ...(look.price && { price: look.price }),
     ...(look.trouble !== undefined && { trouble: look.trouble }), ...(look.limit && { limit: true as const }), ...(look.told && { told: true as const }), ...(look.missed && { missed: look.missed }),
   })
   function line(p: PromiseKept): PromiseLine {
-    const last = p.looks.at(-1), used = Math.max(p.used, usedBy(p.id))
+    const last = p.looks.at(-1), used = Math.max(p.used, usedBy(p.id)), places = promisePlaces(p), task = store.get("job", p.id)?.task
     return {
-      id: p.id, title: titleOf(p), what: p.what, sentence: p.sentence, made: p.made,
+      id: p.id, title: titleOf(p), what: p.what, sentence: p.sentence, made: p.made, ...(places.length && { places }), ...(task && { task }),
       ...(p.by !== undefined && { by: p.by }), ...(p.every && { every: p.every, rhythm: rhythm(p.every) }), ...(p.tell && { tell: p.tell }), ...(p.budget && { budget: p.budget }),
       state: p.ended ? p.ended.outcome : looking.has(p.id) ? "looking" : p.paused ? "paused" : "open",
       ...(last && { last: shown(last) }), ...(p.next && !p.ended && { next: { ...p.next, clock: clock(p.next.at) } }),
@@ -426,8 +432,9 @@ export function openPromises(o: {
     const low = best(p)
     const kept = store.get("job", p.id), room = kept?.room, sends = kept?.sends, about = p.from !== undefined ? store.get("promise", p.from) : undefined
     const notes = [...p.notes ?? [], ...o.sightings?.notes(p.id, n => p.looks.find(look => look.n === n)?.at) ?? []].sort((a, b) => b.at - a.at)
+    const met = metOn(store, p.looks.flatMap(look => (look as LookKept).path ?? []))
     return {
-      ...line(p), trail: p.looks.map(shown).reverse(), ...(low && { lowest: low }), ...(notes.length && { notes }), ...(p.asked && { asked: p.asked }),
+      ...(met.length && { met }), ...line(p), trail: p.looks.map(shown).reverse(), ...(low && { lowest: low }), ...(notes.length && { notes }), ...(p.asked && { asked: p.asked }),
       ...(p.proposed && !p.ended && { proposed: proposal(p.proposed) }), ...(linked(p.id).length && { linked: linked(p.id).sort((a, b) => a.made - b.made).map(line) }),
       ...(about && { about: { id: about.id, title: titleOf(about) } }), ...(sends?.length && { sends: sends.map(one => one.name) }),
       ...(p.seen?.length && { seen: [...p.seen].reverse() }),

@@ -5,8 +5,9 @@ import { WebSocketServer, type WebSocket } from "ws"
 import { filePiece, readFileAsk } from "../../sealed/src/files.ts"
 import type { Commands, Tell, Welcome } from "./contract.ts"
 import type { openFiles } from "./files.ts"
+import type { Hops } from "./hop.ts"
 import { ours, type Door } from "./keys.ts"
-import { COMMANDS, everything, type Reach } from "./reach.ts"
+import { COMMANDS, everything, ownScreen, type Reach } from "./reach.ts"
 import { alone, SOUND } from "./sound.ts"
 import type { Views } from "./views.ts"
 import type { Viewing } from "./viewing.ts"
@@ -69,6 +70,8 @@ export function openLine(o: {
   server: Server; door: Door; views: Views; commands: Partial<Handlers>; files?: ReturnType<typeof openFiles>
   viewing?: Viewing
   calls?: Pick<Calls, "window" | "gone">
+  /** The way to a job on another Mac of the person, for a window that is the person's own. */
+  hops?(): Hops | undefined
   /** Goes around what one window or browser brings of its own. */
   keep?(own: Partial<Handlers>): Partial<Handlers>
   seen?(window: object, showing: boolean, mac: boolean): void
@@ -79,6 +82,7 @@ export function openLine(o: {
 
   function talk(wire: Wire, reach: Reach, more: Partial<Handlers> = {}, mac = false, who?: string) {
     const viewer = o.viewing?.(wire, reach)
+    const hop = ownScreen(reach) && !reach.ends ? o.hops?.()?.window(wire, mac ? undefined : who) : undefined
     const its: Partial<Handlers> = { ...more, ...(viewer && who !== undefined && o.calls?.window(who, viewer)) }
     const own = o.keep?.(its) ?? its
     const watching = new Map<string, () => void>()
@@ -126,7 +130,9 @@ export function openLine(o: {
     }
 
     async function ask(id: number, name: string, details: unknown) {
-      const command = name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
+      const far = hop?.takes(name, details)
+      const command = far !== undefined ? (details: unknown) => hop!.ask(far, name, details)
+        : name === "live" && viewer ? (details: unknown) => viewer.live(details as Commands["live"][0])
         : name === "touch" && own.touch ? (details: unknown) => (own.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
         : Object.hasOwn(own, name) ? own[name as keyof Commands] as (details: unknown) => Promise<unknown>
         : name === "touch" && o.commands.touch ? (details: unknown) => (o.commands.touch as (details: unknown, seen: number | undefined) => Promise<void>)(details, viewer?.drawn((details as { picture?: unknown }).picture))
@@ -201,8 +207,8 @@ export function openLine(o: {
         })())
       } catch (error) { failed(error) }
     }
-    wire.onpicture = data => { try { if (welcome) viewer?.heard(data) } catch (error) { failed(error) } }
-    wire.onsound = message => { try { if (welcome) viewer?.sounded(message) } catch (error) { failed(error) } }
+    wire.onpicture = data => { try { if (welcome && !hop?.picture(data)) viewer?.heard(data) } catch (error) { failed(error) } }
+    wire.onsound = message => { try { if (welcome && !hop?.sound(message)) viewer?.sounded(message) } catch (error) { failed(error) } }
     wire.onsignal = text => { try { if (welcome) viewer?.signal(text) } catch (error) { failed(error) } }
     wire.ondrain = () => {
       try {
@@ -218,6 +224,7 @@ export function openLine(o: {
       o.seen?.(wire, false, mac)
       if (viewer) o.calls?.gone(viewer)
       viewer?.close()
+      hop?.close()
       clearTimeout(late)
       for (const stop of watching.values()) stop()
       watching.clear()

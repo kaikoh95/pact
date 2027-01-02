@@ -10,8 +10,12 @@ import { OwnFace } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
 import { endCall, heardTone, muteCall, startCall, stopSound, useCalling } from "../sound/calling.ts"
 import { useFile } from "../wire.ts"
-import { callSecond, clock, filmSecond, hearing, languageOf, NEEDS_26, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
+import { callSecond, clock, filmSecond, hearing, languageOf, needs26, SPOKEN_NOTE, stateWord, TOOK_MICROPHONE } from "./call-words.ts"
 import { useSpokenYes } from "./call-yes.ts"
+import { useViewOf } from "../look/there.ts"
+import { callMac } from "../look/macs.ts"
+import { farOf } from "../../../service/src/mac-id.ts"
+import { sendTo } from "./on-mac.ts"
 import { Dialog } from "./dialog.tsx"
 import { atHome, Link } from "./router.tsx"
 
@@ -30,14 +34,24 @@ export function Clock({ since }: { since: number }) {
 export const callHere = (path: string, call: Pick<NonNullable<Call>, "job" | "room">) =>
   path === "/" || (call.job !== undefined && path === `/job/${call.job}`) || (call.room !== undefined && path === `/room/${call.room}`)
 
-export function CallButton({ job, room, words, onStarted }: { job?: string; room?: string; words?: string; onStarted?: () => void }) {
-  const voices = useView("voices")
+/** named: the Mac that was chosen for what is asked next. Without one Pact picks. A call about a job is taken by the Mac that has it. */
+export function CallButton({ job, room, words, named, instead, onStarted }: { job?: string; room?: string; words?: string; named?: string | undefined; instead?: true; onStarted?: () => void }) {
+  const view = useView("myMacs")
+  const far = farOf(job)?.mac
+  const nameOf = (mac: string | undefined) => view?.macs.find((one) => one.id === (mac ?? view.self))?.name
+  const taker = job === undefined && room === undefined ? callMac(view, named) : undefined
+  const picked = taker && "mac" in taker ? taker : undefined
+  const other = picked && picked.mac !== view?.self ? picked.mac : far
+  const voices = useViewOf(other, "voices")
+  const name = nameOf(other) ?? "Your Mac"
   const call = useView("call")
-  const { failed, starting } = useCalling()
-  const { busy, why, run } = useAction()
+  const { failed, missed, starting } = useCalling()
+  const { busy, why, run, say } = useAction()
   const [asking, setAsking] = useState(false)
+  const [no, setNo] = useState<string>()
+  const off = no ?? (job === undefined && room === undefined ? missed : undefined)
   const language = pageLanguage()
-  const hears = hearing(voices, language)
+  const hears = hearing(voices, language, name)
   if (call) {
     if (callHere(atHome() ? "/" : job !== undefined ? `/job/${job}` : "", call)) return null
     return (
@@ -47,20 +61,43 @@ export function CallButton({ job, room, words, onStarted }: { job?: string; room
       </Link>
     )
   }
+  const mac = picked?.mac
   const begin = () =>
     void run(async () => {
       setAsking(false)
-      const known = voices?.hears.some((one) => one.language === language && one.state === "ready")
-      await startCall({ ...(job !== undefined && { job }), ...(room !== undefined && { room }), ...(voices?.hold && { hold: true }), ...(known && { language }) })
+      setNo(undefined)
+      const ready = voices?.hears.some((one) => one.language === language && one.state === "ready")
+      const going = startCall({ ...(job !== undefined && { job }), ...(room !== undefined && { room }), ...(voices?.hold && { hold: true }), ...(ready && { language }), ...(mac !== undefined && { mac }) }, false, room === undefined ? nameOf(mac ?? far) ?? "your Mac" : undefined)
       onStarted?.()
+      await going
     })
+  const press = () => {
+    if (taker && "no" in taker) {
+      setNo(named)
+      return say(taker.no)
+    }
+    if ("ok" in hears) begin()
+    else setAsking(true)
+  }
+  const others = (view?.macs ?? []).filter((mac) => mac.id !== off && mac.reach === "here")
   return (
     <>
-      <Button className={words ? "" : "round"} busy={busy || !!starting} aria-label={words ? undefined : "Call Pact"} onClick={() => ("ok" in hears ? begin() : setAsking(true))}>
+      <Button className={words ? "" : "round"} busy={busy || !!starting} aria-label={words ? undefined : "Call Pact"} onClick={press}>
         <Icon name="phone" size={18} />
         {words}
       </Button>
-      <Problem why={why ?? failed} />
+      {(why ?? (instead ? undefined : failed)) !== undefined && (
+        <div className="call-missed">
+          <Problem why={why ?? failed} />
+          {off !== undefined && !instead && !starting && others.length > 0 && (
+            <span className="task-macs" role="group" aria-label="Call another Mac">
+              {others.map((mac) => (
+                <CallButton key={mac.id} named={mac.id} words={`Call ${mac.name}`} instead />
+              ))}
+            </span>
+          )}
+        </div>
+      )}
       {asking && !("ok" in hears) && (
         <Dialog title="Before you call" onClose={() => setAsking(false)}>
           <p>{"download" in hears ? hears.download : hears.cannot}</p>
@@ -68,12 +105,12 @@ export function CallButton({ job, room, words, onStarted }: { job?: string; room
           <div className="buttons end">
             <Button onClick={() => setAsking(false)}>Not now</Button>
             {"download" in hears && hears.done === undefined && (
-              <Act look="go" icon="download" onPress={() => send("hearIn", { language })}>
+              <Act look="go" icon="download" onPress={() => sendTo(other, "hearIn", { language })}>
                 Download
               </Act>
             )}
             {"cannot" in hears && (
-              <Button look="go" onClick={begin}>
+              <Button look="go" onClick={() => begin()}>
                 Call and type
               </Button>
             )}
@@ -189,8 +226,9 @@ function SpokenYes({ voices }: { voices: Voices }) {
 
 export function VoiceSettings() {
   const voices = useView("voices")
+  const mac = useView("me")?.mac.name
   const { why, run } = useAction()
-  if (!voices) return null
+  if (!voices || !mac) return null
   return (
     <section className="panel gel" aria-labelledby="voice">
       <h2 id="voice">Voice</h2>
@@ -198,8 +236,8 @@ export function VoiceSettings() {
         {voices.hears.length === 0 && (
           <li>
             <span>
-              <span>This Mac can’t hear{voices.old ? "" : " yet"}</span>
-              <span className="note">{voices.old ? NEEDS_26 : "On a call you can type, and Pact answers on the screen."}</span>
+              <span>{mac} can’t hear{voices.old ? "" : " yet"}</span>
+              <span className="note">{voices.old ? needs26(mac) : "On a call you can type, and Pact answers on the screen."}</span>
             </span>
           </li>
         )}
@@ -210,8 +248,8 @@ export function VoiceSettings() {
               <span>
                 <span>{named(one.language)}</span>
                 <span className="note">
-                  {one.state === "ready" ? "Your Mac understands it" : one.state === "downloading" ? `Downloading, ${Math.round((one.done ?? 0) * 100)}%` : "Your Mac has to download it first. Apple doesn’t say how big it is. English takes about 140 MB."}
-                  {speaks?.voice ? ` Spoken by ${speaks.voice}.${speaks.better ? "" : " You can get a better voice in the Mac’s settings, under Accessibility, Spoken Content."}` : one.state === "ready" ? " No voice on this Mac speaks it." : ""}
+                  {one.state === "ready" ? `${mac} understands it` : one.state === "downloading" ? `Downloading, ${Math.round((one.done ?? 0) * 100)}%` : `${mac} has to download it first. Apple doesn’t say how big it is. English takes about 140 MB.`}
+                  {speaks?.voice ? ` Spoken by ${speaks.voice}.${speaks.better ? "" : " You can get a better voice in the settings of ${mac}, under Accessibility, Spoken Content."}` : one.state === "ready" ? ` No voice on ${mac} speaks it.` : ""}
                 </span>
               </span>
               {one.state === "download" && (

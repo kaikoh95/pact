@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import type { Browser, Commands } from "../src/contract.ts"
-import { COMMANDS, VIEWS, everything, reachOf } from "../src/reach.ts"
+import { NAMED } from "../src/all-macs.ts"
+import { COMMANDS, NOT_FROM_A_MAC, VIEWS, everything, ownMac, reachOf } from "../src/reach.ts"
 
 /** Read from the contract's text: types are gone by the time this runs. */
 function namesIn(type: "Views" | "Commands") {
@@ -79,4 +80,44 @@ test("a browser's signing key for a circle is only ever given by that browser, u
   assert.ok(mine.may("circle", { id: "family", name: "Family" }), "the rest of the command is as before")
   for (const who of [reachOf(browser("second")), reachOf(browser("friend")), reachOf("mine"), everything]) assert.ok(!who.may("circle", { id: "family", phone: { id: "b", key } }))
   assert.ok(everything.may("circle", { id: "family", lostMac: "mac2" }))
+})
+
+// What every command does for another Mac of the person. A new one is in none of these until somebody decides.
+const OF_A_WHOLE_MAC = ["ai", "look", "switch", "pause", "login", "settings", "tidy", "saveCopy", "me", "voice", "mac"]
+const BY_ANOTHER_WAY: Record<string, string> = {
+  onCall: "the call it is about is the one the window is on", hangUp: "the call it is about is the one the window is on",
+  note: "every Mac copies the others' notes by itself", filePart: "a file is fetched when it is shown",
+  limits: "the main Mac keeps them for all", newer: "every Mac looks for itself", suggest: "it is about what is being written in this window",
+  update: "it names the Mac itself, and goes by the main Mac",
+  newCircle: "a room is on every Mac", invite: "a room is on every Mac", joinCircle: "a room is on every Mac", stopJoining: "a room is on every Mac", comeIn: "a room is on every Mac",
+  openRoom: "a room is on every Mac", room: "a room is on every Mac", vote: "a room is on every Mac", check: "a room is on every Mac", checkPart: "a room is on every Mac", paid: "a room is on every Mac",
+  letIn: "a room is on every Mac", circle: "a room is on every Mac", chat: "a room is on every Mac", share: "a room is on every Mac", reach: "a room is on every Mac", keepRecipe: "a room is on every Mac",
+  invitePeople: "each Mac mails for itself, and anybody can be invited from any of them", invitation: "each Mac keeps those it sent", friend: "each Mac keeps whom it knows",
+}
+
+test("every command can be done on another Mac of the person, or there is a reason why not", () => {
+  const ways = (name: string) => [Object.hasOwn(NAMED, name), OF_A_WHOLE_MAC.includes(name), Object.hasOwn(BY_ANOTHER_WAY, name)].filter(Boolean).length
+  for (const name of Object.keys(COMMANDS) as (keyof Commands)[]) {
+    const not = NOT_FROM_A_MAC[name]
+    if (not) assert.ok(not.why.length > 10, name)
+    if (!not) assert.equal(ways(name), 1, `${name}: does it name a thing (NAMED), is it about a whole Mac, or is there a reason?`)
+    if (not?.but) assert.equal(ways(name), 1, `${name}: a part of it is allowed, so there has to be a way to ask for it`)
+    if (not && !not.but && name !== "update") assert.equal(ways(name), 0, name)
+  }
+  for (const name of [...Object.keys(NAMED), ...OF_A_WHOLE_MAC, ...Object.keys(BY_ANOTHER_WAY)]) assert.ok(Object.hasOwn(COMMANDS, name), name)
+})
+
+test("another Mac of the person may do here what a browser paired with this Mac may, but for a short list", () => {
+  const far = ownMac(id => id === "kim"), mine = reachOf("mine")
+  for (const name of Object.keys(COMMANDS) as (keyof Commands)[]) assert.equal(far.may(name, {}), mine.may(name, {}) && !(NOT_FROM_A_MAC[name] && !["circle", "invitePeople"].includes(name)), name)
+  const rows: [keyof Commands, object, boolean][] = [
+    ["pair", { id: "kim", yes: true }, true], ["pair", { id: "phone", yes: true }, false], ["browser", { id: "kim", end: true }, true], ["browser", { id: "phone", end: true }, false],
+    ["code", { what: "friend" }, true], ["code", { what: "mine" }, false], ["code", { what: "mine", home: true }, false],
+    ["circle", { id: "c", name: "Home" }, true], ["circle", { id: "c", lostMac: "m" }, false], ["circle", { id: "c", phone: { id: "p", key: "k" } }, false],
+    ["invitePeople", { to: "a@example.com" }, true], ["invitePeople", { to: "a@example.com", second: 100 }, false], ["invitation", { id: "i", back: true }, true], ["invitation", { id: "i", let: true }, false],
+    ["mac", { main: true }, true], ["mac", { leave: true }, false], ["mac", { main: true, join: "x" }, false],
+  ]
+  for (const [name, details, may] of rows) assert.equal(far.may(name, details), may, JSON.stringify([name, details]))
+  for (const name of ["my/recipes", "my/job/j", "my/history/20/gym", "my/notes", "my/me", "browsers"]) assert.ok(far.view(name), name)
+  for (const name of ["recipes", "job/j", "my/job/mini@j", "my/my/job/j", "my/on/mini/me", "my/myMacs", "my/allNow", "my/account", "my/second", "my/macs", "my/", "my/passwords", "forMac"]) assert.ok(!far.view(name), name)
 })

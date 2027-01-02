@@ -304,7 +304,8 @@ export function openRecordings(o: {
     const woven = weaving(parts.map(one => ({ file: one.file, started: one.started, seconds: one.seconds! })), calls, kept)
     const asked = store.list("message", job).findLast(one => one.from === "you" && !!earlier && one.at > earlier.until! && one.at <= first.started)?.words ?? kept.wish
     const result = kept.result && hideText(kept.result)
-    const scenes = directed(woven, { asked: hideText(asked), result })
+    const { found, wentSaid: went } = kept
+    const scenes = directed(woven, { asked: hideText(asked), result, found })
     if (free - scenes.seconds * BYTES < roomNeeded(total)) return false
     const second = (step: { second?: number | undefined }) => {
       const part = step.second === undefined ? undefined : parts.findLast(one => one.from <= step.second! + 0.001)
@@ -320,7 +321,7 @@ export function openRecordings(o: {
       const work = o.film!({
         to, small, sound, parts: { calls: scenes.calls, films: scenes.films },
         plan: {
-          ...names, title: hideText(kept.title), ...(result && { result }), state: kept.state as "done", took: Math.max(1, ((kept.ended ?? o.now()) - (earlier ? first.started : kept.started)) / 1000),
+          ...names, title: hideText(kept.title), ...(result && { result }), ...(found && { found, ...(went && { went }) }), state: kept.state as "done", took: Math.max(1, ((kept.ended ?? o.now()) - (earlier ? first.started : kept.started)) / 1000),
           scenes: scenes.scenes, seconds: scenes.seconds,
           steps: steps.flatMap(step => { const at = second(step); return at === undefined ? [] : [{ at, words: hideText(step.words), who: step.who, ...(step.spot && { spot: step.spot }) }] }),
         },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { MacLine } from "../../service/src/contract.ts"
-import { everyMac, macChips, onMac, otherMacs } from "../src/look/macs.ts"
+import { callMac, everyMac, macChips, onMac, otherMacs } from "../src/look/macs.ts"
 import { nextOwn } from "../src/portal/which.ts"
 
 const mac = (id: string, name: string, reach: MacLine["reach"] = "here"): MacLine => ({ id, name, reach, running: 0, has: { recipes: [], apps: [], sites: [] }, jobs: [], asks: [] })
@@ -20,6 +20,20 @@ test("the Macs to pick from show only with more than one Mac, and one that can't
       [{ id: "main", name: "MacBook" }, { id: "b7", name: "Mac mini", off: "asleep" }, { id: "c9", name: "Old iMac", off: "out of reach" }]],
   ]
   for (const [name, macs, want] of rows) assert.deepEqual(macChips(macs), want, name)
+})
+
+test("a call is taken by the Mac that was named, or by the one Pact picks, and never by another in its place", () => {
+  const view = (self: string, ...macs: MacLine[]) => ({ macs, self })
+  const book = mac("main", "MacBook"), mini = mac("b7", "Mac mini")
+  const rows: [string, ReturnType<typeof view>, string | undefined, ReturnType<typeof callMac>][] = [
+    ["one Mac", view("main", book), undefined, undefined],
+    ["as good as each other: the one the page is at", view("b7", book, mini), undefined, { mac: "b7", name: "Mac mini" }],
+    ["the near one is busy", view("main", { ...book, running: 2 }, mini), undefined, { mac: "b7", name: "Mac mini" }],
+    ["the near one is locked", view("main", { ...book, locked: true }, mini), undefined, { mac: "b7", name: "Mac mini" }],
+    ["named, and busy", view("main", book, { ...mini, running: 3 }), "b7", { mac: "b7", name: "Mac mini" }],
+    ["named, and asleep", view("main", book, mac("b7", "Mac mini", "asleep")), "b7", { no: "Mac mini is asleep, so it can’t take the call. Call another Mac?" }],
+  ]
+  for (const [name, macs, named, want] of rows) assert.deepEqual(callMac(macs, named), want, name)
 })
 
 test("a browser whose Mac is away goes to the person's next Mac, and stops once each was tried", () => {

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
+import { farId } from "../../../service/src/mac-id.ts"
 import { YOUR_MAC } from "../../../service/src/reach.ts"
 import { send, useNoMac, useView } from "../line.ts"
 import { Live } from "../live/live.tsx"
@@ -8,9 +9,10 @@ import { Icon } from "../look/icon.tsx"
 import { keepLastTime, lastTime } from "../look/last-time.ts"
 import { apart, machines, type Machine } from "../look/macs.ts"
 import { useCounted } from "../look/resumes.ts"
+import { afar, useMeAt, useStage } from "../look/there.ts"
 import { Block, Line, Skeleton } from "../look/skeleton.tsx"
 import { away, backFromMac, browserAccount, direct } from "../wire.ts"
-import { onMacDo } from "./on-mac.ts"
+import { sendTo } from "./on-mac.ts"
 import { Dialog } from "./dialog.tsx"
 import { useEveryMac } from "./every-mac.ts"
 import { JoinMac } from "./join-mac.tsx"
@@ -20,7 +22,8 @@ import { go, Link } from "./router.tsx"
 // Set by another Mac's page as it sends the browser here to unlock this one.
 const UNLOCK = "unlock"
 
-export function Unlock({ name, onClose, onOpen }: { name: string; onClose: () => void; onOpen: () => void }) {
+/** mac: another Mac of the person, as this one knows it. */
+export function Unlock({ name, mac, onClose, onOpen }: { name: string; mac?: string | undefined; onClose: () => void; onOpen: () => void }) {
   const field = useRef<HTMLInputElement>(null)
   const { busy, why, run } = useAction()
   const [dark, setDark] = useState(false)
@@ -29,15 +32,15 @@ export function Unlock({ name, onClose, onOpen }: { name: string; onClose: () =>
       const input = field.current!, password = input.value
       input.value = ""
       if (!password) return input.focus()
-      await send("unlock", { password })
+      await send("unlock", { password, ...(mac !== undefined && { job: farId(mac, YOUR_MAC) }) })
       onOpen()
     })
   // No form around it, so that nothing offers to keep what is typed.
   return (
     <Dialog title={`Unlock ${name}`} onClose={onClose}>
-      {away() && typeof VideoDecoder !== "undefined" && (
+      {(away() || mac !== undefined) && typeof VideoDecoder !== "undefined" && (
         <div className="lock-picture">
-          {dark ? <p className="note">No picture just now. The password works without it.</p> : <Live mac bare job={YOUR_MAC} control="you" line="" still={<Skeleton>{picture}</Skeleton>} no={(why) => setDark(why !== undefined)} />}
+          {dark ? <p className="note">No picture just now. The password works without it.</p> : <Live mac bare job={mac === undefined ? YOUR_MAC : farId(mac, YOUR_MAC)} control="you" line="" still={<Skeleton>{picture}</Skeleton>} no={(why) => setDark(why !== undefined)} />}
         </div>
       )}
       <label className="labelled">
@@ -46,7 +49,7 @@ export function Unlock({ name, onClose, onOpen }: { name: string; onClose: () =>
       </label>
       <p className="ask-kept">
         <Icon name="lock" size={16} />
-        <span>It goes straight to your Mac’s lock screen. Pact doesn’t see or keep it.</span>
+        <span>{mac === undefined ? "It goes straight to your Mac’s lock screen. Pact doesn’t see or keep it." : `It goes over a sealed line to ${name}’s lock screen. Pact doesn’t keep it.`}</span>
       </p>
       <Problem why={why} />
       <div className="buttons end">
@@ -89,10 +92,11 @@ function MachineCard({ mac, asked, back }: { mac: Machine; asked: boolean; back?
   const { why, run } = useAction()
   const id = useId()
   const far = away()
-  // A browser goes to the Mac itself: a password never passes through another one.
+  // A browser paired with the Mac goes to it straight. Anything else goes by the Mac that shows this page.
   const hop = hopTo(mac)
   const none = useNoMac()
-  const reached = mac.self ? far && !none : !!hop
+  const reached = mac.self ? far && !none : !!hop || (mac.reach !== "away" && !apart(mac) && !none)
+  const screen = mac.self ? "/screen" : `/screen/${mac.id}`
   const unlocked = opened && !mac.locked
   return (
     <Card as="li" className="job-row your-mac" data-open={open || undefined}>
@@ -133,16 +137,16 @@ function MachineCard({ mac, asked, back }: { mac: Machine; asked: boolean; back?
                 Open
               </Button>
             ) : (
-              <Link className="btn plain" to="/screen" aria-label={`Open ${mac.name}’s whole screen`}>
+              <Link className="btn plain" to={screen} aria-label={`Open ${mac.name}’s whole screen`}>
                 Open
               </Link>
             )}
           </div>
         )}
         {mac.self && none && <p className="display-on note">{mac.name} is offline. Turn it on and open Pact there.</p>}
-        {!mac.self && !hop && !(apart(mac) && mac.reach !== "away") && (
+        {!mac.self && !reached && !(apart(mac) && mac.reach !== "away") && (
           <p className="display-on note">
-            {mac.reach === "away" ? `${mac.name} is offline. Turn it on and open Pact there.` : far ? `This browser isn’t paired with ${mac.name}. Pair it there, under Settings, Pairings, to unlock it and see its screen from here.` : `To unlock it or see its screen, use your phone or another browser paired with it.`}
+            {mac.reach === "away" ? `${mac.name} is offline. Turn it on and open Pact there.` : `This browser isn’t paired with ${mac.name}. Pair it there, under Settings, Pairings, to unlock it and see its screen from here.`}
           </p>
         )}
         {display && (
@@ -151,7 +155,7 @@ function MachineCard({ mac, asked, back }: { mac: Machine; asked: boolean; back?
               Keep the display on
               {display.promises && <span className="note">A promise is open, so {mac.name} doesn’t lock by itself while it’s plugged in.</span>}
             </span>
-            <Switch label={`Keep the display of ${mac.name} on`} on={display.on} onChange={() => void run(() => onMacDo(mac, "settings", { displayOn: !display.on }))} />
+            <Switch label={`Keep the display of ${mac.name} on`} on={display.on} onChange={() => void run(() => sendTo(mac.self ? undefined : mac.id, "settings", { displayOn: !display.on }))} />
           </div>
         )}
         <Problem why={why} />
@@ -164,7 +168,7 @@ function MachineCard({ mac, asked, back }: { mac: Machine; asked: boolean; back?
           </>
         )}
       </p>
-      {unlocking && mac.locked && <Unlock name={mac.name} onClose={() => (back?.(), setUnlocking(false))} onOpen={() => (back?.(), setUnlocking(false), setOpened(true))} />}
+      {unlocking && mac.locked && <Unlock name={mac.name} mac={mac.self ? undefined : mac.id} onClose={() => (back?.(), setUnlocking(false))} onOpen={() => (back?.(), setUnlocking(false), setOpened(true))} />}
     </Card>
   )
 }
@@ -246,8 +250,8 @@ export function Machines() {
 
 const BACK = { to: "/", words: "Now" }
 
-function JobNow() {
-  const stage = useView("stage")
+function JobNow({ at }: { at: string }) {
+  const stage = useStage(at)
   const said = useCounted(stage?.line ?? "", stage?.resumes)
   if (!stage) return null
   return (
@@ -258,19 +262,28 @@ function JobNow() {
 }
 
 // The picture itself stops as the page is left. A Mac with an older Pact knows no End, and goes on by itself after the quiet.
-const end = () => send("back", { job: YOUR_MAC }).catch(() => {}).then(() => (backFromMac() ?? (() => go("/")))())
+const end = (at: string) => send("back", { job: at }).catch(() => {}).then(() => (backFromMac() ?? (() => go("/")))())
 
 const picture = <Block shape="16 / 10" round={20} />
 
-export function YourMac() {
-  const me = useView("me")
+export function YourMac({ mac }: { mac?: string | undefined }) {
+  const at = mac === undefined ? YOUR_MAC : farId(mac, YOUR_MAC)
+  const me = useMeAt(at)
+  const gone = useView("myMacs")?.macs.every((one) => one.id !== mac || one.reach === "away")
   // Left by any way, the browser is again at the Mac it came from.
   useEffect(() => () => backFromMac()?.(), [])
   const [why, setWhy] = useState<string>()
-  if (!away()) {
+  if (!afar(at)) {
     return (
       <Page title="Your Mac" back={BACK}>
         <p className="note">You are at your Mac, so there is no picture of its screen here.</p>
+      </Page>
+    )
+  }
+  if (mac !== undefined && gone) {
+    return (
+      <Page title="Your Mac" back={BACK}>
+        <p className="note">Pact can’t reach that Mac right now. Check that it is on and Pact is open there.</p>
       </Page>
     )
   }
@@ -285,7 +298,7 @@ export function YourMac() {
   }
   const name = me.mac.name
   return (
-    <Page title="Your Mac" sub={`${name}’s whole screen. You use it yourself here, so Pact writes nothing down.`} back={BACK} side={<Act look="danger" className="your-mac-end" icon="x" onPress={end}>End</Act>}>
+    <Page title="Your Mac" sub={`${name}’s whole screen. You use it yourself here, so Pact writes nothing down.`} back={BACK} side={<Act look="danger" className="your-mac-end" icon="x" onPress={() => end(at)}>End</Act>}>
       {!me.mac.hands ? (
         <p className="note">The Pact app on {name} isn’t connected. Open it there to see its screen.</p>
       ) : typeof VideoDecoder === "undefined" ? (
@@ -297,8 +310,8 @@ export function YourMac() {
               {name} is asleep or locked. To unlock it, press Private field and type your Mac’s password. Pact doesn’t see or keep it.
             </p>
           )}
-          <JobNow />
-          <Live mac job={YOUR_MAC} control="you" line="" still={why ? null : <Skeleton>{picture}</Skeleton>} no={setWhy} />
+          <JobNow at={at} />
+          <Live mac job={at} control="you" line="" still={why ? null : <Skeleton>{picture}</Skeleton>} no={setWhy} />
           <Problem why={why} />
         </>
       )}

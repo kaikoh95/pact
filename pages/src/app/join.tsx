@@ -34,7 +34,7 @@ export function AvatarPick({ picked, onPick }: { picked: Kind; onPick: (kind: Ki
   )
 }
 
-function useMine() {
+export function useMine() {
   const me = useView("me")
   const circles = useView("circles")
   const [name, setName] = useState("")
@@ -231,29 +231,56 @@ export function Bring({ circle, onClose }: { circle: Circle; onClose: () => void
   )
 }
 
-export function Join({ code = "", onClose }: { code?: string; onClose: () => void }) {
-  const [link, setLink] = useState(code)
+export function Join({ joins, onClose }: { joins?: Joins | undefined; onClose: () => void }) {
+  const [link, setLink] = useState(joins?.links[0] ?? "")
+  const several = joins && joins.links.length > 1 ? joins : undefined
+  const joined = useRef(new Set<string>())
+  // Someone's invitation to their Circle is answered on its own page. Only a room's is joined here.
+  const asks = /^https:\/\/[^\s#]+#invite=[\w-]{86}$/.exec(link.trim())?.[0]
   const mine = useMine()
   const { busy, why, run, say } = useAction()
   function join(event: FormEvent) {
     event.preventDefault()
-    if (!link.trim() || !mine.name.trim()) return say(link.trim() ? "Type a name first." : "Paste the invitation first.")
+    if (asks) return onClose()
+    if (!link.trim() || !mine.name.trim()) return say(link.trim() ? "Type a name first." : "Paste the link first.")
     void run(async () => {
-      await send("joinCircle", { code: link.trim(), me: { name: mine.name.trim(), avatar: mine.avatar } })
+      for (const code of several?.links ?? [link.trim()]) {
+        if (joined.current.has(code)) continue
+        await send("joinCircle", { code, me: { name: mine.name.trim(), avatar: mine.avatar } })
+        joined.current.add(code)
+      }
       onClose()
-      go("/rooms")
+      go("/invitations")
     })
   }
   return (
-    <Dialog title="I have an invitation" onClose={onClose}>
+    <Dialog title={several ? "Join these rooms" : "I have a link"} onClose={onClose}>
       <form onSubmit={join}>
-        <label className="labelled">
-          The invitation
-          <input className="field" value={link} placeholder="Paste the link" autoComplete="off" onChange={(event) => setLink(event.target.value)} />
-        </label>
-        <Mine mine={mine} />
+        {several ? (
+          <p>
+            You join {several.links.length} rooms: <b>{several.rooms}</b>
+          </p>
+        ) : (
+          <label className="labelled">
+            The link
+            <input className="field" value={link} placeholder="Paste the link" autoComplete="off" onChange={(event) => setLink(event.target.value)} />
+          </label>
+        )}
+        {!asks && <Mine mine={mine} />}
         <Problem why={why} />
-        <Buttons go="Join" busy={busy} onClose={onClose} />
+        {asks ? (
+          <>
+            <p className="note">This one opens in your browser, where you see what it asks and confirm.</p>
+            <div className="buttons end">
+              <Button onClick={onClose}>Cancel</Button>
+              <a className="btn go" href={asks} target="_blank" rel="noreferrer" onClick={onClose}>
+                Open it
+              </a>
+            </div>
+          </>
+        ) : (
+          <Buttons go={several ? "Join them" : "Join"} busy={busy} onClose={onClose} />
+        )}
       </form>
     </Dialog>
   )
@@ -355,16 +382,18 @@ function ByPact({ link }: { link: string }) {
 }
 
 const JOIN = "pact.join"
-export function joinLater(link: string) {
+/** What an invitation handed over: a link for each room, and what the rooms are called together. */
+export type Joins = { links: string[]; rooms: string }
+export function joinLater(links: string[], rooms: string) {
   try {
-    sessionStorage.setItem(JOIN, link)
+    sessionStorage.setItem(JOIN, JSON.stringify({ links, rooms }))
   } catch {}
 }
-export function takeJoin(): string | undefined {
+export function takeJoin(): Joins | undefined {
   try {
-    const link = sessionStorage.getItem(JOIN) ?? undefined
+    const kept = JSON.parse(sessionStorage.getItem(JOIN) ?? "null") as Joins | null
     sessionStorage.removeItem(JOIN)
-    return link
+    return kept && Array.isArray(kept.links) && kept.links.length ? kept : undefined
   } catch {
     return undefined
   }

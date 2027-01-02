@@ -81,8 +81,8 @@ away, and you can add your own sign-in. [Deploy your own portal](architecture/de
 Pact is built so that you don't have to trust the AI.
 
 - **Code decides, not the AI.** The AI can only propose a step. Pact's own rules allow it, refuse it or ask you.
-- **It asks first.** Pact asks before it pays, books, sends, deletes, shares or signs in, unless you allowed it ahead of time. You
-  set the limits.
+- **It asks first.** Pact asks before it pays, books, sends, deletes, shares or signs in, every time. You set the limits:
+  a small amount it may pay, and people it may message, without asking.
 - **Your passwords and cards stay yours.** You type them yourself, and Pact covers them from the AI.
 - **Nobody can listen in.** Connections to your Mac are encrypted from end to end, and your Mac opens no port to the internet.
 - **Only who you let in.** You approve each browser you pair with a code, or it signs in to your own account. Remove one at any
@@ -107,7 +107,7 @@ look at the code, set low limits, and start with small jobs while you watch.
 ## Where it stands
 
 Pact is early work. It has had little use on real shops and sites, uses only the main display, and hasn't been tried with a
-real local AI. Notes and recipes stay on the Mac that has them. There is no version for Windows, Linux or Intel Macs.
+real local AI. Recipes stay on the Mac that has them. There is no version for Windows, Linux or Intel Macs.
 
 [Contributing](CONTRIBUTING.md) says how to help. MIT licence, © 2026 [Kai Koh](https://kaikoh.io): see [LICENSE](LICENSE) and
 [NOTICE.md](NOTICE.md).

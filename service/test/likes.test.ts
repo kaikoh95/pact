@@ -44,7 +44,7 @@ function world(t: TestContext, more: Partial<Parameters<typeof openJobs>[0]> = {
   }
   const visiting = new Set<string>()
   const jobs = openJobs({
-    home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), allow() {}, onPause: () => () => {},
+    home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), onPause: () => () => {},
     friend: job => visiting.has(job) ? "Ben" : undefined,
     ...more,
   })
@@ -218,7 +218,7 @@ test("the picker is sent titles and first lines by number, and only numbers of w
 test("what the picker chose is in the first brief whole, a recipe only as a plan to consider, and the job says what it uses", async t => {
   const sent: string[] = []
   let answer: string | undefined = '{"use":[1,3]}'
-  const recipe = { id: "weekly", name: "Weekly shop", about: "Order the usual from Little Lamps", unfinished: undefined, steps: [{ words: "Open {shop}" }, { words: "Enter the card", yours: "card" }] } as unknown as RecipeKept
+  const recipe = { id: "weekly", name: "Weekly shop", about: "Order the usual from Little Lamps", unfinished: undefined, needs: { macs: 1, apps: [], signedIn: [] }, worked: 0, failed: 0, steps: [{ words: "Open {shop}" }, { words: "Enter the card", yours: "card" }] } as unknown as RecipeKept
   const { store, like, working } = world(t, {
     picker: async words => { sent.push(words); return answer },
     recipes: { ready: () => { throw new Error("never") }, own: id => id === recipe.id ? recipe : undefined, usable: () => [recipe] },

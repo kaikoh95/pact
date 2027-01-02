@@ -21,6 +21,7 @@ pnpm build && mac/build.sh && mac/install.sh   # the app, built for the PORTAL i
 | `SUPABASE_KEY` | That project's publishable key. |
 | `PASSPORT_CLIENT` | The id of the OAuth client you registered in that project for your portal, with `PORTAL` followed by `/` as its only callback. A sign-in that comes back there is sent on to `/portal/`. |
 | `SIGN_IN_NAME` | What the pages call the sign-in, as in “Continue with example.com”. Empty: they say “Sign in”. |
+| `SIGN_IN_ACCOUNT` | Optional. The page where people manage that account, opened by “Manage account” in Settings. Empty: there is no such link. |
 | `INVITE_URL` | Optional. The address of the `pact-invite` function in that project, which mails an invitation to say a second yes: `https://<project>.supabase.co/functions/v1/pact-invite`. See [Invitations by email](../supabase/README.md#invitations). Empty: that invitation is a link you pass on yourself. |
 
 Only `PORTAL` is needed. Sign-in goes through the project's own sign-in page (its OAuth 2.1 server), so the project

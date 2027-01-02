@@ -1,5 +1,6 @@
 // What isn't in the tables below is refused, so that something new is never open by accident.
 import type { Browser, Commands } from "./contract.ts"
+import { farOf } from "./mac-id.ts"
 
 export type Reach = {
   view(name: string): boolean
@@ -7,6 +8,8 @@ export type Reach = {
   may(command: keyof Commands, details: unknown): boolean
   no?(): string
   whole?(job: string): boolean
+  /** Another Mac of the person: it asks only for what is on this one, and goes on to no third. */
+  ends?: true
 }
 
 // A name ending in "/" stands for all that start with it.
@@ -15,9 +18,9 @@ export const VIEWS: Record<string, boolean> = {
   stage: true, browsers: true, call: true, joining: true, circles: true, "room/": true, "circle/": true, helping: true, "job/": true, "recipe/": true, "draft/": true,
   second: true, friends: true, visit: true, closing: true,
   update: true,
-  "sharing/": true, theirs: true, macs: true, myMacs: true, allNow: true, "allHistory/": true, forMac: true, "at/": true, "macMachine/": true,
+  "sharing/": true, theirs: true, macs: true, myMacs: true, allNow: true, "allHistory/": true, forMac: true, "on/": true, "my/": true,
   voices: true, "calls/": true, "roomCall/": true,
-  account: true, known: true, invites: true,
+  account: true, known: true, invites: true, asked: true,
   "chat/": true,
   learnings: true, suggestion: true,
   promises: true, "promises/": true, "promise/": true, "roomPromises/": true,
@@ -39,7 +42,7 @@ export const COMMANDS: Record<keyof Commands, true> = {
   code: true, pair: true, invitePeople: true, invitation: true, friend: true, letFriendIn: true,
   newCircle: true, invite: true, joinCircle: true, stopJoining: true, comeIn: true, openRoom: true, room: true, vote: true, check: true, getHelp: true, list: true, help: true, checkPart: true, addFile: true, paid: true, letIn: true, circle: true,
   give: true, keepShowing: true, showScreen: true,
-  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, bringMac: true, updateMac: true, onOther: true, till: true, ownMac: true, onMac: true, macTells: true, filePart: true,
+  share: true, reach: true, sendRecipe: true, keepRecipe: true, mac: true, bringMac: true, updateMac: true, onOther: true, till: true, ownMac: true, onMac: true, macTells: true, filePart: true, note: true, letMac: true,
   work: true,
   account: true,
   chat: true,
@@ -81,7 +84,58 @@ const second = (id: string): Reach => ({
     (command === "browser" && typeof details === "object" && details !== null && (details as Record<string, unknown>).id === id),
 })
 
+type Details = Record<string, unknown>
+const DEVICES = "The person's own devices are let in and taken off where they are kept, never by another Mac."
+const THIRD = "It would go on to a third Mac."
+const BY_MAIN = "It is said over the line to the main Mac, which knows which Mac says it."
+const AT_IT = "It is for who sits at that Mac."
+/**
+ * What another Mac of the person may not do here, and why. Everything else it may, as a browser paired with this Mac.
+ * but: what of it is allowed all the same. friend: whether an id is a friend's visit, or a friend asking to come in.
+ */
+export const NOT_FROM_A_MAC: Partial<Record<keyof Commands, { why: string; but?: (details: Details, friend: (id: unknown) => boolean) => boolean }>> = {
+  pair: { why: DEVICES, but: ({ id }, friend) => friend(id) },
+  browser: { why: DEVICES, but: ({ id }, friend) => friend(id) },
+  code: { why: DEVICES, but: ({ what }) => what === "friend" },
+  circle: { why: DEVICES, but: ({ phone, lostMac }) => phone === undefined && lostMac === undefined },
+  door: { why: DEVICES },
+  account: { why: DEVICES },
+  notices: { why: DEVICES },
+  second: { why: "A second yes is another person's, said in their own browser." },
+  invitePeople: { why: "Who says a second yes is chosen at the Mac or in a browser paired with it.", but: ({ second }) => second === undefined },
+  invitation: { why: "It could let in who says a second yes.", but: ({ back }) => back === true },
+  resetPassport: { why: "It gives that Mac's Pact another key, and can't be undone." },
+  mac: { why: "Which Macs are one Pact is settled by the Mac that joins or leaves.", but: ({ main, ...more }) => main === true && !Object.keys(more).length },
+  bringMac: { why: THIRD }, updateMac: { why: THIRD }, onOther: { why: THIRD }, onMac: { why: THIRD },
+  update: { why: "It goes by the main Mac, so that a Mac whose Pact is older than this line can be updated too." },
+  letMac: { why: BY_MAIN }, macTells: { why: BY_MAIN }, ownMac: { why: BY_MAIN }, till: { why: BY_MAIN }, work: { why: BY_MAIN },
+  show: { why: AT_IT }, closing: { why: AT_IT },
+}
+// Views over all the Macs and of another one would come from a third. The rest is for one window or one device.
+const NOT_TO_A_MAC = new Set(["my/", "on/", "myMacs", "allNow", "allHistory/", "forMac", "second", "account", "macs"])
+
+/** my/<view>: that view of this Mac alone, for another Mac of the person. */
+export const MY = "my/"
+const keyOf = (name: string) => { const slash = name.indexOf("/"); return slash < 0 ? name : name.slice(0, slash + 1) }
+
+export const ownMac = (friend: (id: unknown) => boolean): Reach => ({
+  ends: true,
+  view(name) {
+    if (name === "browsers") return true
+    const of = name.startsWith(MY) ? name.slice(MY.length) : ""
+    return (of === "notes" || mine.view(of)) && !NOT_TO_A_MAC.has(keyOf(of)) && !farOf(of.slice(keyOf(of).length))
+  },
+  show: (_, value) => value,
+  may(command, details) {
+    if (!Object.hasOwn(COMMANDS, command) || !ownPhone(details, undefined)) return false
+    if (!Object.hasOwn(NOT_FROM_A_MAC, command)) return true
+    return NOT_FROM_A_MAC[command]!.but?.(Object(details) as Details, friend) ?? false
+  },
+  no: () => "That can't be done from another Mac.",
+})
+
 export const reachOf = (who: "mine" | Browser): Reach => {
+  if (who !== "mine" && who.what === "mine" && who.of !== undefined) return ownMac(() => false)
   if (who !== "mine" && who.what !== "mine") return who.what === "second" ? second(who.id) : nothing
   const id = who === "mine" ? undefined : who.id
   return { ...mine, may: (command, details) => mine.may(command, details) && (command !== "circle" || ownPhone(details, id)) }

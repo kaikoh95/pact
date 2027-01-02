@@ -11,6 +11,7 @@ import { ART, address } from "../light/draw.ts"
 import { stand, tieAt, type Rect, type Stand, type Tie } from "../stage/geometry.ts"
 import { STATES } from "../look/words.ts"
 import { plain, tookWords, wrap } from "./words.ts"
+import { broad, fitted, rows as rowsOf } from "./found.ts"
 
 const SCALE = 1.125, w = 1280, h = 800
 export const W = w * SCALE, H = h * SCALE
@@ -345,25 +346,50 @@ export async function openStage(plan: FilmPlan, level: (t: number) => number) {
   const ties = new WeakMap<Stop, Curve>()
   const tied = (stop: Stop, dots: Point[]) => { const known = ties.get(stop) ?? curve(...dots); ties.set(stop, known); return known }
 
-  const found = plan.result ? plain(plan.result) : []
+  const texts = plan.result ? plain(plan.result) : []
+  const WIDE = 860
+  const laid = plan.found && rowsOf(plan.found, plan.went, (broad(plan.found) ? WIDE : 640) - 76, { g, write, measure, tick })
+  const blocks = laid?.rows.length ? laid : undefined
+  const wider = !!blocks && broad(plan.found!)
   function result(scene: Scene, t: number, picture: VideoSample | undefined, shape: number, alpha: number) {
     const into = t - scene.at, k = smooth(into / 0.9), come = smooth((into - 0.25) / 0.8), v = level(t)
-    mac(between(large(shape), aside(shape), k), picture, 1, alpha)
-    glow(330, 130, 150 + v * 40, alpha * come * (0.3 + v * 0.5))
-    disc(330, 130, 66 * pop((into - 0.2) * 1.2) * (1 + v * 0.04), alpha)
-    if (v > 0.05) faded(alpha * v * 0.7, () => { g.beginPath(); g.arc(330, 130, 78 + v * 26, 0, 7); g.strokeStyle = tint(1); g.lineWidth = 3; g.stroke() })
-    pact(t, 330, 130, 122 * (1 + v * 0.05), scene.at + 0.3, { alpha })
+    // A wide result takes the Mac's room: its picture steps further aside and fades.
+    const to = wider ? fit(shape, 190, 500, 330, 220) : aside(shape), px = wider ? 190 : 330, py = wider ? 200 : 130
+    mac(between(large(shape), to, k), picture, 1, alpha * (wider ? 1 - 0.45 * k : 1))
+    glow(px, py, 150 + v * 40, alpha * come * (0.3 + v * 0.5))
+    disc(px, py, 66 * pop((into - 0.2) * 1.2) * (1 + v * 0.04), alpha)
+    if (v > 0.05) faded(alpha * v * 0.7, () => { g.beginPath(); g.arc(px, py, 78 + v * 26, 0, 7); g.strokeStyle = tint(1); g.lineWidth = 3; g.stroke() })
+    pact(t, px, py, 122 * (1 + v * 0.05), scene.at + 0.3, { alpha })
     faded(come * alpha, () => {
-      const x = 560 + (1 - come) * 90, heading = wrap(plan.title, 560, measure(33, 700)).slice(0, 2)
+      const across = wider ? WIDE : 640, x = (wider ? 380 : 560) + (1 - come) * 90, inside = across - 76
+      const heading = wrap(plan.title, inside - 4, measure(33, 700)).slice(0, 2)
+      const card = (high: number) => {
+        const y = Math.max(28, 400 - high / 2)
+        pane(x, y, across, high, 34, "#3a2d37", "#271e29", 60)
+        write(plan.pact, x + 38, y + 48, 20, { weight: 550, color: SOFT, align: "left" })
+        heading.forEach((words, i) => write(words, x + 38, y + 88 + i * 40, 33, { weight: 700, align: "left" }))
+        return y + 88 + (heading.length - 1) * 40
+      }
+      if (blocks) {
+        const head = 100 + (heading.length - 1) * 40, most = 744 - head - 34
+        const all = fitted(blocks, most)
+        const { shown, high, cut } = all.cut ? fitted(blocks, most - 34) : all
+        let line = card(head + high + (cut ? 34 : 0) + 30) + 12
+        const between = Math.min(0.22, 2 / Math.max(1, shown.length))
+        shown.forEach((row, i) => {
+          const from = 0.9 + i * between, q = soft(into, from, from + 0.4)
+          line += row.gap
+          faded(q, () => row.draw(x + 38, line + (1 - q) * 12, soft(into, from + 0.2, from + 1.5)))
+          line += row.high
+        })
+        if (cut) write(`The rest is in ${plan.pact}`, x + 38, line + 28, 18, { weight: 550, color: SOFT, align: "left" })
+        return
+      }
       const rows: { words: string; first: boolean }[] = []
       const room = Math.floor((470 - heading.length * 40) / 31)
-      for (const one of found) for (const [i, words] of wrap(one, 556, measure(22, 550)).entries()) rows.push({ words, first: i === 0 })
+      for (const one of texts) for (const [i, words] of wrap(one, 556, measure(22, 550)).entries()) rows.push({ words, first: i === 0 })
       const cut = rows.length > room, shown = cut ? rows.slice(0, room - 1) : rows
-      const high = 92 + heading.length * 40 + (shown.length ? 22 + shown.length * 31 + shown.filter((row) => row.first).length * 5 : 0) + (cut ? 34 : 0), y = Math.max(40, 400 - high / 2)
-      pane(x, y, 640, high, 34, "#3a2d37", "#271e29", 60)
-      write(plan.pact, x + 38, y + 48, 20, { weight: 550, color: SOFT, align: "left" })
-      heading.forEach((words, i) => write(words, x + 38, y + 88 + i * 40, 33, { weight: 700, align: "left" }))
-      let line = y + 88 + heading.length * 40 + 12, group = -1
+      let line = card(92 + heading.length * 40 + (shown.length ? 22 + shown.length * 31 + shown.filter((row) => row.first).length * 5 : 0) + (cut ? 34 : 0)) + 52, group = -1
       for (const row of shown) {
         if (row.first) { group++; line += 5 }
         const q = soft(into, 0.9 + group * 0.22, 1.3 + group * 0.22)

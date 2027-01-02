@@ -1,7 +1,7 @@
 import { canon } from "../../engine/src/canon.ts"
 import { print } from "../../engine/src/crypto.ts"
 import { decide, placeOff } from "../../engine/src/gate.ts"
-import { aboutPast, confirms, meaningOf, ordinary, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
+import { aboutPast, confirms, meaningOf, onlyOpens, opening, ordinary, receiptsOn, type Thing } from "../../engine/src/meaning.ts"
 import { kept, LEFT_OUT } from "../../engine/src/recipe.ts"
 import { amounts, atLeast, showsTotal, toPay, written } from "../../engine/src/money.ts"
 import { slot } from "../../engine/src/promise.ts"
@@ -15,6 +15,10 @@ import { askTheRoom, OVER, type Asked } from "./group.ts"
 import { newId } from "./keys.ts"
 import { Sorry } from "./line.ts"
 import type { Going, Floor } from "./jobs.ts"
+import { walk } from "./graph.ts"
+import { keepsNotes } from "./likes.ts"
+import { keepPress, openerOf, whatItDid, type Opener } from "./presses.ts"
+import { learning } from "./suggest.ts"
 import { clean, hide, hideText, onlyTheirs, privateField, privateNames } from "./private-fields.ts"
 import { roomPromisePays, waitsForRoom } from "./promise-room.ts"
 import type { Asking } from "./questions.ts"
@@ -84,6 +88,8 @@ export function fitting(controls: Control[], find: Find): Control[] {
 }
 
 type Reading = {
+  /** A button that books, sends, shares or signs in, and what it did before on this very page. */
+  opener?: Opener
   meaning: Meaning
   money?: Money
   keep?: Box[]
@@ -619,6 +625,12 @@ export function openAct(floor: Floor) {
       if (weighty.has(seen)) meaning = seen
     }
 
+    // What only opens the place to do it is an ordinary press: a room, a promise or someone let in is still asked.
+    const taken = state(sight).length > 0 || !!sight.over?.length || sight.controls.some(one => !!privateField(one)) || !!message(messageFields(sight))
+    const learns = keepsNotes(job.kept) && floor.friend(job.id) === undefined && learning(floor.store).on
+    const opener = learns && control && !taken && opening.has(meaning) && (wanted.act === "press" || wanted.act === "point") ? openerOf(floor.store, sight, control, meaning) : undefined
+    if (!hidden && wanted.ordinary === true && opener?.before !== "acts" && onlyOpens(thing, meaning, taken, opener?.before === "opens")) meaning = "unsure"
+
     // what can't be looked at is never taken for harmless on its name alone, which a page chooses
     if (hidden && (meaning === "harmless" || meaning === "look")) meaning = "unsure"
     // a key held down does more than the same key struck once, so it is never harmless by itself
@@ -669,7 +681,7 @@ export function openAct(floor: Floor) {
     const shutAs = closed(where, sight.window.url)
     const identity = identify(what), asSame = sameThing(what, wanted, sight.controls, control)
     const returns = meaning === "pay" && /(^|\+)\s*(return|enter)\s*$/i.test(key ?? "")
-    return { ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(chat && { chat }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(meaning === "unsure" && (presses || wanted.act === "keys") && { pressing: true }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
+    return { ...(opener && { opener }), ...(shutAs && { closed: shutAs }), ...(recipients?.length && { recipients }), ...(chat && { chat }), ...(more && { more }), ...(filled && { filled }), ...(asks && { asks }), ...(priced && { priced }), ...(plain && { plain }), ...(meaning === "unsure" && (presses || wanted.act === "keys") && { pressing: true }), ...(easy && { easy }), ...(easy && !unseen && wanted.ordinary && { vouched: true }), ...(returns && { returns }), meaning, where, place, identity, same: asSame, window: sight.window.id, ...(spot && { spot }), ...(hidden && { hidden }), ...(money && { money }), ...(prices?.length && { keep: prices }), ...(least && { least }), ...(to && { to }), ...(text && { message: text }), ...(field && { field }), act: wanted.act, ...(receiptsOn([sight.window.title, ...words]).length && { receipted: true }), ...(control && { control }), ...(frame && { at: frame }) }
   }
 
   /** window: the one a point reached into, or a member's finger is in. Otherwise the job's own. */
@@ -863,18 +875,9 @@ export function openAct(floor: Floor) {
       [finding, "found"], [before !== undefined && `Pact already did this once, at ${clock(before)}`, "found"],
     ], sum && { sum: written(sum, limits.currency), ...(!money && { orMore: true }) })
     const whom = inPromise(job, reading)
-    const ahead = whom ? `Always allow messages ${whom.chat ? "in this chat" : `to ${whom.name}`} for this promise` : meaning !== "unsure" && money || meaning === "pay" || reading.priced ? undefined
-      : weighty.has(meaning) ? reading.hidden ? undefined : `Don't ask again ${reading.where.site ? "on this site" : "in this app"} today`
-        : deed.may && `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job. Pact still asks before anything sensitive, like paying, sending, deleting or signing in.`
+    const ahead = whom ? `Always allow messages ${whom.chat ? "in this chat" : `to ${whom.name}`} for this promise`
+      : meaning === "unsure" && deed.may ? `Allow ordinary presses ${reading.where.site ? "on this site" : "in this app"} for this job. Pact still asks before anything sensitive, like paying, sending, deleting or signing in.` : undefined
     return { kind: "yes", title, lines, parts, yes, no: "Not now", ...(ahead && { ahead }), ...(job.spot && !job.used && { spot: job.spot, ...(reading.keep && { keep: reading.keep }) }) }
-  }
-
-  function allowAhead(reading: Reading) {
-    const { meaning, where } = reading
-    if (!weighty.has(meaning) || meaning === "pay" || reading.money) return
-    const tonight = new Date(floor.now())
-    tonight.setHours(23, 59, 59, 999)
-    floor.allow({ what: meaning as "book" | "send" | "delete" | "share" | "sign_in", where: where.site ?? where.app, until: tonight.getTime() })
   }
 
   async function answered(job: Going, wanted: Wanted, deed: Deed, signal: AbortSignal): Promise<"yes" | "no" | "gone"> {
@@ -894,7 +897,6 @@ export function openAct(floor: Floor) {
         if (deed.may && deed.reading.easy) floor.store.put("known", yesId(deed.reading), { name: "", times: yes ? (floor.store.get("known", yesId(deed.reading))?.times ?? 0) + 1 : 0 })
         const whom = inPromise(job, deed.reading)
         if (yes && ahead && deed.may) (job.eased ??= new Set()).add(siteOf(deed.reading))
-        else if (yes && ahead && !whom) allowAhead(deed.reading)
         if (yes && whom && (ahead || whom.allowed)) sentTo(job, whom)
         const { meaning, to, where } = deed.reading
         if (yes && meaning === "send" && to) floor.store.put("known", sentId(where, to), { name: to })
@@ -1477,6 +1479,12 @@ export function openAct(floor: Floor) {
       }
       const sight = await after(job, deed, result, signal, true)
       const came = deed.unpaid ? "failed" : result
+      const did = deed.reading.opener && result === "done" && sight && whatItDid(deed.reading.opener, from, sight)
+      if (did) {
+        const opener = deed.reading.opener!
+        keepPress(floor.store, opener, did, floor.now())
+        if (walk(job.kept, { id: opener.id, kind: "button", how: opener.before ? "given" : "new" }, floor.now())) floor.save(job)
+      }
       if (job.end) return { how: came === "failed" ? "not done" : came, words: answers.ended }
       const how = came === "failed" ? "not done" : came
       const mark = deed.reading.control?.mark

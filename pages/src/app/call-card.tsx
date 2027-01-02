@@ -12,6 +12,8 @@ import { Line } from "../look/skeleton.tsx"
 import { Talking } from "../look/talking.tsx"
 import { ended, STATES } from "../look/words.ts"
 import { endCall, goOnCall, muteCall, readKeepOpen, startCall, talkCall, useCalling } from "../sound/calling.ts"
+import { farOf } from "../../../service/src/mac-id.ts"
+import { afar, useViewOf } from "../look/there.ts"
 import { away } from "../wire.ts"
 import { TaskField, useTaskBox } from "./ask-box.tsx"
 import { callHere, Clock } from "./call.tsx"
@@ -40,6 +42,9 @@ export function useCallHere(path: string): { call: Call; asked?: string | undefi
 function Typed({ call, job }: { call: On; job: Job | null | undefined }) {
   const running = !!job && !ended(job.state)
   const task = useTaskBox(running)
+  const macs = useView("myMacs")
+  // What is asked for on a call is done by the Mac that took it.
+  const takes = (macs?.macs.length ?? 0) > 1 ? call.there?.mac ?? macs!.self : undefined
   const box = task.state()
   const { busy, why, run } = useAction()
   const form = useRef<HTMLFormElement>(null)
@@ -51,7 +56,7 @@ function Typed({ call, job }: { call: On; job: Job | null | undefined }) {
       // What is said after a job has ended goes on from that job, unless it is to be done at its own times.
       const next = running || (call.job !== undefined && !promised({ what, tags }))
         ? await send("say", { job: call.job!, words: running ? what : sentence(what, tags) })
-        : await startTask({ what, tags })
+        : await startTask({ what, tags, ...(takes !== undefined && { mac: takes }) })
       const started = next?.job
       if (picks.length) void send("learn", { picks, ...(started !== undefined && { job: started }) }).catch(() => {})
       task.clear()
@@ -90,10 +95,12 @@ function Row({ icon, title, line, children }: { icon: "monitor" | "lock"; title:
 
 /** One place for what the call is about. It is as tall with a job in it as with none, and grows only for a question. */
 function About({ call, job }: { call: Call; job: Job | null | undefined }) {
-  const mac = useThisMac()
+  const self = useThisMac(), macs = useView("myMacs")
+  const far = call?.there?.mac
+  const mac = far === undefined ? self : macs?.macs.find((one) => one.id === far)
   const [unlocking, setUnlocking] = useState(false)
   const question = job?.questions[0]
-  const locked = !!mac?.locked && !job?.on
+  const locked = !!mac?.locked && (far !== undefined || !job?.on)
   if (call && question && !(locked && question.private === "password")) {
     if (call.heard?.question === question.id) {
       return (
@@ -112,13 +119,13 @@ function About({ call, job }: { call: Call; job: Job | null | undefined }) {
   }
   if (locked) {
     return (
-      <Row icon="lock" title="Your Mac is locked" line="Jobs wait for it">
-        {away() && (
+      <Row icon="lock" title={far === undefined ? "Your Mac is locked" : `${mac.name} is locked`} line="Jobs wait for it">
+        {(away() || far !== undefined) && (
           <Button look="go" onClick={() => setUnlocking(true)}>
             Unlock
           </Button>
         )}
-        {unlocking && <Unlock name={mac.name} onClose={() => setUnlocking(false)} onOpen={() => setUnlocking(false)} />}
+        {unlocking && <Unlock name={mac.name} mac={far} onClose={() => setUnlocking(false)} onOpen={() => setUnlocking(false)} />}
       </Row>
     )
   }
@@ -142,7 +149,7 @@ function Over({ ends }: { ends: number }) {
 /** Only from afar: at the Mac its own screen is right there. Unlocking shows a picture of its own. */
 function JobScreen({ job }: { job: Job }) {
   const mac = useThisMac()
-  if (!away() || ended(job.state) || (mac?.locked && !job.on)) return null
+  if (!afar(job.id) || ended(job.state) || (mac?.locked && !job.on)) return null
   return <div className="call-screen"><Seen job={job} /></div>
 }
 
@@ -165,10 +172,15 @@ export function Grow({ by, children }: { by: string; children: ReactNode }) {
 
 /** within: it is on the page of its job or its shared job, which shows that itself and has a box to type in. */
 export function CallCard({ call, within }: { call: Call; within?: true }) {
-  const me = useView("me")
-  const settings = useView("settings")
-  const voices = useView("voices")
   const calling = useCalling()
+  const dialling = calling.starting?.name !== undefined ? calling.starting : undefined
+  const macs = useView("myMacs")
+  const there = call ? call.there?.mac ?? farOf(call.job)?.mac : dialling?.mac === macs?.self ? undefined : dialling?.mac ?? farOf(dialling?.job)?.mac
+  const own = useView("me")
+  const me = useViewOf(there, "me") ?? own
+  const mac = call?.room !== undefined ? undefined : call?.there?.name ?? (there === undefined ? own?.mac.name : macs?.macs.find((one) => one.id === there)?.name)
+  const settings = useView("settings")
+  const voices = useViewOf(there, "voices")
   const browser = useView("browsers")?.signer?.device
   const job = useView(call?.job !== undefined ? `job/${call.job}` : undefined)
   const [all, setAll] = useState(false)
@@ -226,15 +238,18 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
   const elsewhere = on && !calling.here && !madeUp(call.id)
   return (
     <section className="call-card panel gel" aria-label="Your call" onClick={freeSpace}>
-      <div className="call-head">
-        <Rings {...(call ? rings(call.state, calling.level(0), quiet) : { count: 0, scale: 1 })}>
+      <div className="call-head" data-dials={dialling ? kind : undefined}>
+        {dialling && <span className="dial-rings" aria-hidden="true"><i /><i /><i /></span>}
+        <Rings {...(call && !dialling ? rings(call.state, calling.level(0), quiet) : { count: 0, scale: 1 })}>
           {call?.state === "speaking" && calling.here ? <Talking kind={kind} size={FACE} level={calling.level(0)} quiet={quiet} /> : <Face kind={kind} size={FACE} mood={call?.state === "away" ? "asleep" : "working"} />}
         </Rings>
         <span className="call-row-words">
-          <b>{call ? (elsewhere && call.state === "away" ? "Call waiting" : stateWord(call)) : "Calling"}</b>
-          <span className="note">{call ? <Clock since={call.since} /> : "Connecting…"}</span>
+          <span className="call-state">
+            <b role={dialling ? "status" : undefined}>{dialling ? `Dialing ${dialling.name}…` : call ? (elsewhere && call.state === "away" ? "Call waiting" : stateWord(call)) : "Calling"}</b>
+            {call?.recording && <Chip tone="warm">Recording</Chip>}
+          </span>
+          <span className="note">{call && !dialling ? <><Clock since={call.since} />{mac && ` · On ${mac}`}</> : "Connecting…"}</span>
         </span>
-        {call?.recording && <Chip tone="warm">Recording</Chip>}
       </div>
       {call?.people && (
         <ul className="call-people" aria-label="On this call">
@@ -294,10 +309,10 @@ export function CallCard({ call, within }: { call: Call; within?: true }) {
         )}
         {!elsewhere && (
           <span>
-            <Button look="end" aria-label="Hang up" onClick={() => void endCall().catch(() => {})}>
+            <Button look="end" aria-label={on ? "Hang up" : "Cancel"} onClick={() => void endCall().catch(() => {})}>
               <Icon name="phone-off" size={20} />
             </Button>
-            <span aria-hidden="true">Hang up</span>
+            <span aria-hidden="true">{on ? "Hang up" : "Cancel"}</span>
           </span>
         )}
       </div>

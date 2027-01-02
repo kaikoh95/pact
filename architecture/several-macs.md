@@ -1,7 +1,7 @@
 # Several Macs
 
-Your Macs work as one Pact. **Each keeps its own jobs, record, recipes and notes**, and one of them, the main Mac, connects
-them.
+Your Macs work as one Pact. **Each keeps its own jobs, record and recipes**, and one of them, the main Mac, connects
+them. Notes and learnings are used by all of them: each Mac keeps a copy of the others' (`service/src/all-notes.ts`).
 
 ```mermaid
 flowchart LR
@@ -11,8 +11,30 @@ flowchart LR
   main <--> third["Third Mac<br/>its own jobs"]
 ```
 
-Each line is sealed and goes through the meeting point. Two Macs that aren't the main one never talk to each other directly:
-the main Mac passes things on.
+Each line is sealed and goes through the meeting point. The main Mac says which Macs there are, lets one into another and
+passes on an update. Everything else goes straight from Mac to Mac.
+
+## Using a job on another Mac
+
+Open a job of another Mac and it works as it does from your phone: its live screen, Take over, Hand back, a call about it,
+help from a circle, its shared list and friends you let in. From that Mac's card you can open its whole screen, unlock it,
+pause it, choose its AI, set its See and Click switches and save a copy.
+
+For that, the Mac you are at opens a sealed line of its own to the other Mac (`service/src/hop.ts`), as a paired browser
+would. One line carries what every page shows. A page that watches, controls or calls has one more for itself.
+
+1. It asks for a way in. The main Mac passes that on and says which Mac is asking, so no Mac can ask in another's name.
+2. The other Mac gives a code that works once. Nothing has to be compared, as both are yours already.
+3. Over this line it may do what a paired browser may, except what `NOT_FROM_A_MAC` in `service/src/reach.ts` lists with a
+   reason for each, such as pairing, removing devices or resetting the passport. It can't go on to a third Mac.
+4. A yes that has to be signed is signed by the Mac you are at. From your phone it is signed by the phone first, and
+   checked before it goes on.
+
+The way in is kept in memory only, and isn't shown under Pairings. **When you remove a Mac, its ways in end at once**, with
+anything that is open.
+
+A browser that is paired with the other Mac goes to it straight. One that isn't goes by the Mac it is paired with, and then
+a password typed to unlock passes through that Mac on its way. It is never kept.
 
 ## How they find each other
 
@@ -42,7 +64,7 @@ The main Mac keeps your limits, and the others copy them. There is one monthly t
 ## What Now shows
 
 Now puts the jobs and questions of all your Macs in one list, newest job first and longest-waiting question first. A job on
-another Mac says which one. Answer it from anywhere, and the main Mac passes your answer to the Mac that has the job.
+another Mac says which one. Answer it from anywhere, and your answer goes to the Mac that has the job.
 
 History, recipes, notes, learnings and promises work the same way (`service/src/all-kept.ts`). Everything about them can be
 done from any Mac or the portal: replay a job, save its video or its proof, forget it, use or rename a recipe, change a note
@@ -53,7 +75,7 @@ A video or a picture of another Mac is fetched a part at a time, when it is want
 
 ## Which Mac takes a new job
 
-You can name one. Otherwise `pickMac` in `service/src/all-macs.ts` chooses, with no AI involved:
+You can name one. Otherwise `pickMac` in `service/src/pick-mac.ts` chooses, with no AI involved:
 
 1. It has to be on, within reach and have Pact open. If you start from a recipe, it has to have that recipe.
 2. Macs known to have the apps and sign-ins the recipe needs come first.
@@ -63,6 +85,11 @@ You can name one. Otherwise `pickMac` in `service/src/all-macs.ts` chooses, with
 
 A locked Mac can still be picked. Its Pact asks you to unlock it, and never does so by itself.
 
+**A call follows the same choice.** One Mac takes the whole call: it listens, speaks, and does any new job asked for on it.
+The page picks it the moment you press Call, and the call says which Mac it is on. A call about a job is taken by the Mac
+that has the job. If the Mac you named can't be reached, Pact says so and offers the others. It never takes another by
+itself.
+
 ## When a Mac is off
 
 | What is off | What happens |
@@ -71,8 +98,10 @@ A locked Mac can still be picked. Its Pact asks you to unlock it, and never does
 | The main Mac | The others keep doing their own jobs, and ask you before paying. They can't see each other until it is back, or until you make another one main. |
 | All of them | Nothing runs. The portal shows what your browser saw last. |
 
+A job still uses the notes and learnings of a Mac that is off, from the copy. When a Mac stops being one of yours, its
+copy is deleted at once.
+
 ## What isn't shared
 
-Each thing shows on all your Macs but is kept, and used, only where it was made: a job uses the notes and learnings of the
-Mac it runs on, a recipe runs on the Mac that has it, and so does a promise. The live screen of a second Mac is reached from
-a browser paired with that Mac, and not from another Mac.
+Recipes and promises show on all your Macs but stay where they were made: a recipe runs on the Mac that has it, and so
+does a promise. You can share either to a circle from any of your Macs. A note from a circle is used only on its own Mac.

@@ -1,5 +1,6 @@
 import type { MacLine, On, Views } from "../../../service/src/contract.ts"
 import type { OwnMac } from "../wire.ts"
+import { pickMac } from "../../../service/src/pick-mac.ts"
 import { macVersion, type MacVersion } from "../../../service/src/newer.ts"
 
 export const onMac = (on: On): string => (on.away ? `Can’t reach ${on.name} right now` : `on ${on.name}`)
@@ -30,6 +31,16 @@ export type MacChip = { id: string; name: string; off?: "asleep" | "out of reach
 export function macChips(macs: MacLine[] | undefined): MacChip[] {
   if (!macs || macs.length < 2) return []
   return macs.map(({ id, name, reach }) => ({ id, name, ...(reach !== "here" && { off: reach === "asleep" ? ("asleep" as const) : ("out of reach" as const) }) }))
+}
+
+/** The Mac that takes a call about no job yet: the one that was named, or the one Pact picks. None when there is only one. */
+export function callMac(view: Views["myMacs"] | null | undefined, named?: string): { mac: string; name: string } | { no: string } | undefined {
+  if (!view || view.macs.length < 2) return
+  const of = (id: string) => view.macs.find((mac) => mac.id === id)!.name
+  const picked = pickMac(view.macs.map(({ here: _, ...mac }) => (mac.id === view.self ? { ...mac, here: true as const } : mac)), undefined, named)
+  if ("mac" in picked) return { mac: picked.mac, name: of(picked.mac) }
+  const off = named === undefined ? undefined : view.macs.find((mac) => mac.id === named)
+  return { no: off ? `${off.name} is ${off.reach === "asleep" ? "asleep" : "out of reach"}, so it can’t take the call. Call another Mac?` : picked.no }
 }
 
 export type OtherMac = Pick<MacLine, "id" | "name" | "main" | "reach" | "meet" | "display" | "login"> & { pact?: MacVersion }

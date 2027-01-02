@@ -248,3 +248,26 @@ test("the numbers the function and its database write a second time are those of
   assert.equal(Number(newest.match(/p_seal, now\(\) \+ interval '(\d+) days'/)?.[1]), limits.room.mailedDays, "room.mailedDays")
   assert.equal(Number(newest.match(/state = 'confirmed'.*greatest\(until, now\(\) \+ interval '(\d+) days'\)/)?.[1]), limits.room.placeDays, "room.placeDays")
 })
+
+test("a mail for several rooms names them together", async () => {
+  const { invitation } = await import("../../supabase/functions/pact-invite/mail.ts")
+  const mail = (rooms?: number) => invitation({ name: "Ana", portal: "https://pact.example", token: token("a"), circle: "Hikers and Bikers", rooms }).text
+  assert.match(mail(2), /and to the rooms: Hikers and Bikers/)
+  assert.match(mail(), /and to the room: Hikers and Bikers/)
+})
+
+test("what was mailed to an address waits in Pact for the account with that address, and for no other", async () => {
+  const owner = world()
+  assert.equal((await owner.ask({ action: "invite", invites: [invite("a", "sam@example.com"), invite("b")], seal: mac.public })).status, 200)
+  const kept = owner.rpcs.find(one => one.name === "invitation_keep")!.params as { p_codes: string[]; p_whose: string[]; p_tokens: string[] }
+  assert.deepEqual(kept.p_codes, [hashOf(token("a"))], "a link is for whoever holds it")
+  for (const not of ["sam@example.com", token("a")]) assert.ok(!JSON.stringify(owner.rpcs).includes(not))
+  const rows = { invitation_waiting: [{ code: kept.p_codes[0], token: kept.p_tokens[0], card: card("a"), until: 5 }] }
+  const sam = world({ id: SAM, email: "Sam@example.com", rpc: rows })
+  assert.deepEqual(await (await sam.ask({ action: "waiting" })).json(), { waiting: [{ token: token("a"), card: card("a"), until: 5 }] })
+  assert.equal(sam.rpcs[0]!.params.p_whose, kept.p_whose[0])
+  const other = world({ id: SAM, email: "alex@example.com", rpc: rows })
+  assert.deepEqual(await (await other.ask({ action: "waiting" })).json(), { waiting: [] }, "another address can't open it, even given the row")
+  assert.notEqual(other.rpcs[0]!.params.p_whose, kept.p_whose[0])
+  assert.deepEqual(await (await world({ signs: false, rpc: rows }).ask({ action: "waiting" })).json(), { waiting: [] })
+})

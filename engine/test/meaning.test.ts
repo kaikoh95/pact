@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { aboutPast, disguised, meaningOf, ordinary, receiptsOn, type Thing } from "../src/meaning.ts"
+import { languages } from "../src/words.ts"
+import { aboutPast, disguised, meaningOf, onlyOpens, ordinary, receiptsOn, type Thing } from "../src/meaning.ts"
 import type { Meaning, Role } from "../src/types.ts"
 
 type More = Partial<NonNullable<Thing["control"]>>
@@ -342,4 +343,32 @@ const everyday = [
 test("an everyday address is only opened", () => {
   assert.ok(everyday.length >= 40)
   assert.deepEqual(everyday.filter(url => opens(url) !== "look"), [])
+})
+
+test("what books, sends, shares or signs in is judged by the whole window: it only opens the place where there is nothing yet to do it with", () => {
+  const site = ["Lily Hair", "Our services", "Haircuts and colour", "About us"]
+  const opens = (name: string, page = site, o: { role?: "button" | "link"; shows?: string; chosen?: boolean } = {}) => {
+    const thing: Thing = { act: "press", app: "Safari", site: "lily.example", page, control: { role: o.role ?? "button", name, ...(o.shows && { shows: o.shows }) } }
+    return onlyOpens(thing, meaningOf(thing).meaning, o.chosen ?? false)
+  }
+  for (const name of ["Book", "Book now", "Réserver", "Buchen", "预订", "Sign in", "Log in", "Iniciar sesión", "Reply", "Comment", "Post", "Share", "共有", "Upload"]) {
+    assert.ok(opens(name), name)
+    assert.ok(opens(name, site, { role: "link" }), name)
+    assert.ok(!opens(name, site, { chosen: true }), `${name}: something is filled in`)
+    assert.ok(!opens(name, [...site, "Card number"]), `${name}: a page that asks for money`)
+    assert.ok(!opens(name, []), `${name}: a page that can't be read`)
+  }
+  for (const line of ["10:00", "Yoga at 7 pm", "18h30", "Monday", "12 January", "From $40", "€25", "明日 10時", "Confirm your details"]) assert.ok(!opens("Book", [...site, line]), line)
+  for (const name of ["Pay now", "Buy", "Delete", "Remove", "Remove Ana", "Entfernen", "移除", "Erase", "Unsubscribe", "Confirm booking", "Complete booking", "Reserve", "Reschedule", "Cancel booking", "Allow", "Give access", "Authorise",
+    "Continue with Google", "Sign in with Apple", "Send", "Submit", "Publish", "Invite", "Call", "Follow", "Connect", "Seguir", "Folgen", "フォロー", "팔로우", "Bооk"]) assert.ok(!opens(name), name)
+  assert.ok(!opens("Book now", site, { shows: "Pay now" }), "what it shows says something else")
+})
+
+test("“Remove” deletes, and “Remove from basket” doesn't", () => {
+  const press = (name: string) => meaningOf({ act: "press", app: "Safari", page: [], control: { role: "button", name } }).meaning
+  assert.deepEqual(["Remove", "Remove Ana", "Quitar", "Entfernen", "Remove from basket"].map(press), ["delete", "delete", "delete", "delete", "harmless"])
+})
+
+test("every language says which of its words act with the press", () => {
+  for (const [name, block] of Object.entries(languages)) assert.ok(block.atOnce.length > 5, name)
 })

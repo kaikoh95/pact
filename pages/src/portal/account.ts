@@ -290,7 +290,7 @@ async function run(circle?: string): Promise<{ friends: number }> {
   return { friends }
 }
 
-export async function circleInvitation(tie: string): Promise<{ code: string; circle: string } | "signed out" | undefined> {
+export async function circleInvitation(tie: string): Promise<{ codes: string[]; circle: string } | "signed out" | undefined> {
   await sync(tie)
   const keys = (await keptTies()).find((one) => one.tie === tie)
   if (!keys?.circle) return

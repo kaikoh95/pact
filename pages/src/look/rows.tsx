@@ -67,11 +67,12 @@ export function Rows<T extends { id: string }>({ items, total, more, label, clas
     let next = 0
     const from = frame.current ?? window
     const moved = () => (next ||= requestAnimationFrame(() => ((next = 0), placing.current())))
-    from.addEventListener("scroll", moved, { passive: true })
+    // A list in a dialog scrolls with the dialog, whose scrolling reaches the window only on the way down.
+    from.addEventListener("scroll", moved, { passive: true, capture: true })
     addEventListener("resize", moved)
     return () => {
       cancelAnimationFrame(next)
-      from.removeEventListener("scroll", moved)
+      from.removeEventListener("scroll", moved, { capture: true })
       removeEventListener("resize", moved)
     }
   }, [long])

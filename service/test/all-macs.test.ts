@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { farGot, farId, farIn, farJob, farOf, forMacOf, hasOf, lineOf, MAIN, mergeHistory, mergeNow, needsOf, openAllMacs, pickMac, readCard, relayed, seenFrom, type Needs } from "../src/all-macs.ts"
+import { farGot, farId, farIn, farJob, farOf, forMacOf, hasOf, lineOf, MAIN, mergeHistory, mergeNow, needsOf, openAllMacs, pickMac, readCard, seenFrom, type Needs } from "../src/all-macs.ts"
 import { LISTS } from "../src/all-kept.ts"
 import type { Job, JobLine, MacCard, MacLine, Question } from "../src/contract.ts"
 import { reachOf } from "../src/reach.ts"
@@ -95,9 +95,9 @@ test("a job of another Mac is shown with its recording and picture, at addresses
 })
 
 test("a command about a job of another Mac goes to that Mac, with the id it has there", () => {
-  const rows: [unknown, ReturnType<typeof farIn>][] = [
+  const rows: [unknown, ReturnType<typeof farIn>, string?][] = [
     [{ job: "mini@j1" }, { mac: "mini", details: { job: "j1" } }],
-    [{ question: "main@q1", yes: false }, { mac: MAIN, details: { question: "q1", yes: false } }],
+    [{ question: "main@q1", yes: false }, { mac: MAIN, details: { question: "q1", yes: false } }, "answer"],
     [{ job: "j1", words: "me@example.com" }, undefined],
     [{ words: "mini@j1" }, undefined],
     ["mini@j1", undefined],
@@ -105,18 +105,10 @@ test("a command about a job of another Mac goes to that Mac, with the id it has 
   assert.deepEqual(farIn({ id: "mini@l1", words: null }, "like"), { mac: "mini", details: { id: "l1", words: null } })
   assert.deepEqual(farIn({ words: "Gym", recipe: "mini@r1" }, "ask"), { mac: "mini", details: { words: "Gym", recipe: "r1" } })
   assert.equal(farIn({ id: "me@example.com" }, "invite"), undefined, "an address is no Mac")
-  for (const [details, want] of rows) assert.deepEqual(farIn(details), want, JSON.stringify(details))
+  for (const [details, want, command = "say"] of rows) assert.deepEqual(farIn(details, command), want, JSON.stringify(details))
   assert.deepEqual(farGot({ job: "j9" }, "mini"), { job: "mini@j9" })
   assert.deepEqual(farGot({ promise: "p9", sentence: "s", first: 1 }, "mini"), { promise: "mini@p9", sentence: "s", first: 1 })
   assert.equal(farGot(null, "mini"), null)
-})
-
-test("another Mac is shown the jobs and what is kept, and nothing else", () => {
-  const rows: [string, boolean][] = [
-    ["job/j1", true], ["history/20", true], ["history/20/gym", true], ["history/0", false], ["job/mini@j1", false], ["job/a/b", false],
-    ["machine", true], ["machine/x", false], ["now", false], ["limits", false], ["browsers", false], ["recipe/r1", true], ["recipes", true], ["likes", true], ["like/l1", true], ["like/mini@l1", false], ["learnings", true], ["promises", true], ["promises/20", true], ["promise/p1", true], ["draft/j1/exact", true], ["settings", false], ["me", false], ["circles", false], ["chat/c", false], ["second", false],
-  ]
-  for (const [name, want] of rows) assert.equal(relayed(name), want, name)
 })
 
 test("each Mac is told which of the Macs it is, and a browser is at none", () => {
@@ -133,7 +125,7 @@ test("each Mac is told which of the Macs it is, and a browser is at none", () =>
 test("a friend and a second yes see none of it and can ask none of it", () => {
   const friend = reachOf({ id: "f", name: "Ana", what: "friend", here: true, seen: 0 }), second = reachOf({ id: "s", name: "Ben", what: "second", here: true, seen: 0 })
   for (const reach of [friend, second]) {
-    for (const name of ["myMacs", "allNow", "allHistory/20", "forMac", "at/main/job/j1", "job/mini@j1"]) assert.equal(reach.view(name), false, name)
+    for (const name of ["myMacs", "allNow", "allHistory/20", "forMac", "on/main/job/j1", "my/job/j1", "job/mini@j1"]) assert.equal(reach.view(name), false, name)
     for (const command of ["onMac", "macTells", "update"] as const) assert.equal(reach.may(command, {}), false, command)
     assert.equal(reach.may("update", { to: "0.1.16", mac: "mini" }), false, "nor an update of any Mac")
   }
@@ -170,22 +162,41 @@ function twoMacs() {
   const ran: [string, string, unknown][] = []
   const state = { line: true, bookJobs: [job("b1", 10)], miniJobs: [job("m1", 20)], miniLocked: false }
   const mainWatches = new Map<string, (value: unknown) => void>()
+  const lines = new Map<string, { own(): unknown; heard(value: unknown): void }>()
   const whole = (id: string, name: string): Job => ({ ...job(id, 1), title: name, wish: "w", ai: "", control: "pact", plan: [], steps: [], chat: [], questions: [], recordings: [], why: [], labels: { allowed: "enforced", happened: "claimed" }, proof: { entries: 0, ok: true } })
-  const book = openAllMacs({ live: () => () => {},
+  const views = { book: (name: string): unknown => name === "now" ? { jobs: state.bookJobs, asks: [] } : name.startsWith("job/") ? whole(name.slice(4), "on the MacBook") : { jobs: [job("bh", 5, { state: "done" })], total: 1 },
+    mini: (name: string): unknown => name === "now" ? { jobs: state.miniJobs, asks: [] } : name.startsWith("job/") ? whole(name.slice(4), "on the Mac mini") : { jobs: [job("mh", 7, { state: "done" })], total: 2 } }
+  // The line straight from one to the other, as plain calls.
+  const lineTo = (from: "book" | "mini", _: () => unknown, name: string, asked: object): Parameters<typeof openAllMacs>[0]["line"] => ({
+    async ask<T>(_mac: string, what: string, details: unknown) {
+      if (!state.line) throw new Error("away")
+      ran.push([name, what, details])
+      return (what === "ask" ? asked : null) as T
+    },
+    watch(mac, view, heard) {
+      const key = `${from} ${mac} ${view}`
+      lines.set(key, { own: () => mac === "old" ? undefined : views[from === "book" ? "mini" : "book"](view), heard })
+      tell()
+      return () => void lines.delete(key)
+    },
+  })
+  const book = openAllMacs({
     later, main: () => true, mainName: () => undefined, card: () => card("MacBook", { jobs: state.bookJobs }),
-    own: name => (name === "now" ? { jobs: state.bookJobs, asks: [] } : name.startsWith("job/") ? whole(name.slice(4), "on the MacBook") : { jobs: [job("bh", 5, { state: "done" })], total: 1 }),
-    run: async (what, details) => { ran.push(["MacBook", what, details]); return what === "ask" ? { job: "b2" } : null },
-    toMain: { here: () => false, ask: () => Promise.reject(new Error("no main")), watch: () => () => {} },
+    own: views.book,
+    run: async (what, details) => { ran.push(["MacBook", what, details]); return null },
+    line: lineTo("book", () => mini, "Mac mini", { job: "m2" }),
+    toMain: { here: () => false, ask: () => Promise.reject(new Error("no main")) },
     changed: name => { changes.push(name); tell() },
   })
-  const mini = openAllMacs({ live: () => () => {},
+  const mini = openAllMacs({
     later, main: () => false, mainName: () => "MacBook", card: () => card("Mac mini", { jobs: state.miniJobs, locked: state.miniLocked }),
-    own: name => (name === "now" ? { jobs: state.miniJobs, asks: [] } : name.startsWith("job/") ? whole(name.slice(4), "on the Mac mini") : { jobs: [job("mh", 7, { state: "done" })], total: 2 }),
+    own: views.mini,
     run: async (what, details) => {
       ran.push(["Mac mini", what, details])
-      if (what === "answer") throw new Error("inside")
-      return what === "ask" ? { job: "m2" } : null
+      if (!(details as { to?: string }).to) throw new Error("inside")
+      return null
     },
+    line: lineTo("mini", () => book, "MacBook", { job: "b2" }),
     toMain: {
       here: () => state.line,
       ask: async <T,>(what: string, details: unknown) => {
@@ -193,20 +204,18 @@ function twoMacs() {
         if (what === "macTells") return void book.told("mini", details as never) as T
         return await book.onMac("mini", details as never) as T
       },
-      watch: (name, heard) => { mainWatches.set(name, heard); tell(); return () => void mainWatches.delete(name) },
     },
     changed: () => {},
   })
   // What the second Mac watches of the main Mac, sent as the main Mac's line would: its own part of each view.
-  const stops = new Map<string, () => void>()
   let telling = false
   function tell() {
     if (telling || !state.line) return
     telling = true
     for (const [name, heard] of [...mainWatches]) {
-      if (name.startsWith("at/") && !stops.has(name)) stops.set(name, book.views.liveAt(() => {}, name))
-      heard(name === "myMacs" ? seenFrom(book.views.myMacs(), "mini") : name === "forMac" ? forMacOf(book.views.forMac(), "mini") : book.views.at(name))
+      heard(name === "myMacs" ? seenFrom(book.views.myMacs(), "mini") : forMacOf(book.views.forMac(), "mini"))
     }
+    for (const { own, heard } of [...lines.values()]) heard(own())
     telling = false
   }
   const settle = async () => { for (let i = 0; i < 20; i++) { await new Promise(done => setImmediate(done)); tell() } }
@@ -229,8 +238,9 @@ test("two Macs of one person: each shows the other's jobs, and passes what is as
   assert.deepEqual(await book.pass("mini", "stop", { job: "m1" }), null)
   assert.deepEqual(await mini.pass(MAIN, "ask", { words: "hello" }), { job: "b2" })
   assert.deepEqual(ran, [["Mac mini", "stop", { job: "m1" }], ["MacBook", "ask", { words: "hello" }]])
-  await assert.rejects(book.pass("mini", "answer", { question: "q" }), /Something went wrong in Pact/, "what went wrong inside the other Mac is never shown")
-  await assert.rejects(book.onMac("mini", { mac: MAIN, do: "limits", with: {} }), /didn't understand/, "only what is in the table is passed on")
+  await assert.rejects(book.onMac("mini", { mac: MAIN, do: "stop", with: { job: "b1" } }), /didn't understand/, "the main Mac passes on nothing that goes straight")
+  await assert.rejects(book.byMain("mini", "update", {}), /Something went wrong in Pact/, "what went wrong inside the other Mac is never shown")
+  await assert.rejects(book.onMac("mini", { mac: MAIN, do: "limits", with: {} }), /didn't understand/, "and nothing else")
   await assert.rejects(book.onMac("mini", { mac: "mini", do: "stop", with: { job: "x" } }), /didn't understand/)
 
   const stopBook = book.views.liveJob(() => {}, "job/mini@m1"), stopMini = mini.views.liveJob(() => {}, "job/main@b1")
@@ -255,8 +265,8 @@ test("two Macs of one person: each shows the other's jobs, and passes what is as
   assert.deepEqual(mini.views.allNow().jobs.map(one => [one.id, one.on?.away]), [["m3", undefined], ["m1", undefined], ["main@b1", true]])
   assert.equal(book.views.job("job/mini@m1")?.on?.away, true)
   assert.deepEqual(book.views.allHistory("allHistory/20")!.away, ["Mac mini"])
-  await assert.rejects(book.pass("mini", "stop", { job: "m1" }), /Pact can't reach Mac mini right now/)
-  await assert.rejects(mini.pass(MAIN, "stop", { job: "b1" }), /Pact can't reach MacBook right now/)
+  await assert.rejects(book.byMain("mini", "letMac", {}), /Pact can't reach Mac mini right now/)
+  await assert.rejects(mini.byMain(MAIN, "letMac", {}), /Pact can't reach MacBook right now/)
 
   book.present([])
   assert.deepEqual(book.views.allNow().jobs.map(one => one.id), ["b1"], "a Mac that was removed or marked lost is gone from the lists")
@@ -269,15 +279,11 @@ test("a Mac that doesn't answer is given up on, and one Mac can't answer for ano
   book.present([{ id: "mini", name: "Mac mini", here: true }, { id: "old", name: "Old iMac", here: true }])
   mini.lineBack()
   await settle()
-  const asked = book.pass("old", "stop", { job: "o1" })
+  const asked = book.byMain("old", "update", { to: "0.1.16" })
   book.told("mini", { did: { id: 1, ok: true, got: "from the wrong Mac" } })
   for (const done of [...timers]) done()
   await assert.rejects(asked, /Old iMac didn't answer/)
   assert.deepEqual(book.views.forMac()!.old, { asks: [], watch: [] })
-  book.told("mini", { shows: { name: "job/never-asked-for", all: { id: "x" } } })
-  assert.equal(book.views.at("at/mini/job/never-asked-for"), null, "what the main Mac didn't ask to see isn't kept")
-  assert.equal(book.views.at("at/main/limits"), null)
-  assert.equal(mini.views.at("at/main/job/b1"), null, "only the main Mac passes things on")
   state.line = false
 })
 
@@ -288,16 +294,16 @@ test("an update is passed to the Mac it is for, by another Mac of the person onl
   await settle()
   assert.deepEqual([book.views.myMacs().self, mini.views.myMacs().self], [MAIN, "mini"])
 
-  assert.equal(await book.pass("mini", "update", { to: "0.1.16" }), null)
-  assert.equal(await mini.pass(MAIN, "update", { to: "0.1.16" }), null)
+  assert.equal(await book.byMain("mini", "update", { to: "0.1.16" }), null)
+  assert.equal(await mini.byMain(MAIN, "update", { to: "0.1.16" }), null)
   assert.equal(await book.onMac("mini", { mac: MAIN, do: "update", with: { later: true } }), null)
   assert.deepEqual(ran, [["Mac mini", "update", { to: "0.1.16" }], ["MacBook", "update", { to: "0.1.16" }], ["MacBook", "update", { later: true }]])
   await assert.rejects(book.onMac("mini", { mac: "mini", do: "update", with: { to: "0.1.16" } }), /didn't understand/, "a Mac asks its own window, not the main Mac, for itself")
 
   book.present([{ id: "mini", name: "Mac mini", here: false }])
-  await assert.rejects(book.pass("mini", "update", { to: "0.1.16" }), /Pact can't reach Mac mini right now/, "a Mac out of reach is not asked later")
+  await assert.rejects(book.byMain("mini", "update", { to: "0.1.16" }), /Pact can't reach Mac mini right now/, "a Mac out of reach is not asked later")
   book.present([])
-  await assert.rejects(book.pass("mini", "update", { to: "0.1.16" }), /Pact can't reach that Mac right now/, "a Mac that was removed or marked lost is asked nothing")
+  await assert.rejects(book.byMain("mini", "update", { to: "0.1.16" }), /Pact can't reach that Mac right now/, "a Mac that was removed or marked lost is asked nothing")
   assert.equal(ran.length, 3)
   state.line = false
 })

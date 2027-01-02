@@ -40,16 +40,16 @@ const named = (language: string) => {
 }
 
 /** Hearing is Apple's own, which came with macOS 26. */
-export const NEEDS_26 = "Pact’s voice needs macOS 26 or newer. On this Mac you can type, and Pact answers on the screen."
+export const needs26 = (mac: string) => `Pact’s voice needs macOS 26 or newer. On ${mac} you can type, and Pact answers on the screen.`
 
-export function hearing(voices: Pick<Voices, "hears" | "old"> | null | undefined, language: string): { ok: true } | { download: string; done?: number } | { cannot: string } {
-  if (voices?.old) return { cannot: NEEDS_26 }
+export function hearing(voices: Pick<Voices, "hears" | "old"> | null | undefined, language: string, mac: string): { ok: true } | { download: string; done?: number } | { cannot: string } {
+  if (voices?.old) return { cannot: needs26(mac) }
   if (!voices || !voices.hears.length) return { ok: true }
   const one = voices.hears.find(hears => hears.language === language)
   if (one?.state === "ready") return { ok: true }
   if (!one || one.state === "none") return { cannot: `Pact can’t hear ${named(language)} yet. You can type, and it can read to you.` }
   return {
-    download: `Your Mac needs to download ${named(language)} to understand you. ${one.bytes ? `It is about ${Math.round(one.bytes / 1e6)} MB.` : "Apple doesn’t say how big it is. English takes about 140 MB."}`,
+    download: `${mac} needs to download ${named(language)} to understand you. ${one.bytes ? `It is about ${Math.round(one.bytes / 1e6)} MB.` : "Apple doesn’t say how big it is. English takes about 140 MB."}`,
     ...(one.state === "downloading" && { done: one.done ?? 0 }),
   }
 }
@@ -68,7 +68,7 @@ export function filmSecond(call: Pick<CallFile, "started"> & { films: { from: nu
 }
 
 export const movedWords = (on: string, mine?: string) =>
-  mine !== undefined && on === mine ? "Your call is still on." : `Your call moved to your ${on === "mac" ? "Mac" : "phone"}.`
+  mine !== undefined && on === mine ? "Your call is still on." : `Your call moved to ${on === "mac" ? "your Mac" : "another device"}.`
 
 export const KEEP_OPEN = "Keep Pact open while you talk."
 export const HEARS_ITSELF = "Pact hears itself. Headphones help."

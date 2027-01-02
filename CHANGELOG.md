@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.44
+
+- Your Macs work from each other the way they do from the portal. From one Mac's app you can watch and use another Mac's screen, unlock it, let friends in, get help on a job and share its recipes. Each Mac's card has its AI, screen and click switches, Pause and Save a copy. A Mac on an older version can be updated from there, and used once it is.
+- A call goes to the Mac you chose, or the one Pact picks when you press Call. The card shows "Dialing" with that Mac's name, then which Mac it is on. That Mac takes the whole call and runs the jobs you ask for. If it can't be reached, Pact says so and offers the others.
+- Learnings has a List and a Map, which shows how notes, recipes, promises and sites belong together. Each job and each run of a promise shows what Pact used on the way and what it learned.
+- Circles has one layout for its tabs, with your invitations beside your rooms. An invitation sent by email is found again by signing in with that address, and only that address can use it.
+- Settings, Account has your name, a link to manage the account and one Sign out, which leaves your pairings as they are. Pairings marks the browser you are using, and a removed browser can sign in or pair again at once.
+- Passport can be paused from "Add a device". Windows with tabs keep their size, and titles in Settings stay in place.
+- A job's shared list shows again.
+
 ## 0.1.43
 
 - Each job ends with one finished video: what you asked, typed or spoken, Pact reaching your Mac, its work on the screen with its trail, and the result. A call about the job is in it too. Replay, Save and the signed proof all use this one video. It shows its progress while it is made, and the separate recordings are deleted once it is ready. If it can't be made, the recordings are kept and signed as before.

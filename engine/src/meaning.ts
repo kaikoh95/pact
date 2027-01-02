@@ -69,6 +69,8 @@ const carefulWithin = careful.filter(p => p.run === undefined || p.run.length > 
 const cardWords = gather(b => b.card)
 const receipts = gather(b => b.receipt)
 const past = gather(b => b.past)
+const atOnce = gather(b => b.atOnce)
+const days = gather(b => b.dates)
 const dates = new Set([...gather(b => b.dates).flatMap(p => p.words), ...sizes])
 
 type Span = { from: number; to: number; long: number; run: boolean }
@@ -313,6 +315,31 @@ export function ordinary({ act, control, page, keys }: Thing): boolean {
     if (disguised(text) || doubtful(text, words) || says(words, confirm) || agrees(words, confirmWithin)) return false
     return !/\p{Sc}/u.test(text) && amounts([text], "USD").length === 0
   })
+}
+
+const clock = /\d\s*[:.h]\s*\d\d(?!\d)|\d\s*(?:am|pm|uhr)\b|\d\s*[点點時时시]/iu
+
+export const opening: ReadonlySet<Meaning> = new Set<Meaning>(["book", "send", "share", "sign_in"])
+
+/** Whether something that books, sends, shares or signs in only opens the place to do it, as far as the whole window
+ *  shows. The AI has to have said so as well: this is what holds it to that. Paying and deleting are never let through,
+ *  nor is a word that does it with the press, and wherever the window holds what the press could act on, it acts.
+ *  opened: on a page that looked the same, that press was seen to only open the next step, so a date, a time or a price
+ *  on it says nothing new.
+ *  chosen: something is picked, filled in or written there, or a private field or something over the window is. */
+export function onlyOpens({ act, control, page }: Thing, meaning: Meaning, chosen: boolean, opened = false): boolean {
+  if (!control || chosen || !opening.has(meaning) || act !== "press" && act !== "point" || control.role !== "button" && control.role !== "link") return false
+  const names = [control.name, control.shows ?? ""].filter(text => text.replace(invisible, "").trim() !== "")
+  const clear = (text: string) => {
+    const words = tokens(text.replace(invisible, ""), true)
+    return !disguised(text) && !doubtful(text, words) && !says(words, confirm) && !agrees(words, confirmWithin) && ![...atOnce, ...cancel].some(p => places(words, p).length > 0)
+  }
+  if (!names.length || !names.every(clear)) return false
+  const own = new Set(names.map(name => tokens(name).join(" ")))
+  const lines = page.filter(line => tokens(line).length > 0 && !own.has(tokens(line).join(" ")))
+  if (lines.length < 2 || asksMoney(page) || lines.some(line => unreadable.test(line.normalize("NFKC")))) return false
+  return opened || meaning !== "book" || !lines.some(line =>
+    clock.test(line) || /\p{Sc}/u.test(line) || amounts([line], "USD").length > 0 || agrees(tokens(line), confirmWithin) || days.some(p => places(tokens(line), p).length > 0))
 }
 
 /** Whether a control's words agree to something or confirm it, or can't be told. */

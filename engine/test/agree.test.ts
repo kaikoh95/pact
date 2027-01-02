@@ -115,6 +115,8 @@ test("whatever the gate allows the record takes, and whatever the record takes t
       for (const reason of ["ok", "allowed_ahead"] as const) {
         // left out: a payment with no amount, "allowed ahead". The gate never writes it, but the record of 0.1 takes it, and its tests say so
         if (reason === "allowed_ahead" && deed.action.meaning === "pay" && !deed.action.money) continue
+        // left out too: what is sensitive, without a price. The gate asks every time since 0.1.44, and the record still takes what was allowed for the day before
+        if (reason === "allowed_ahead" && ["book", "send", "delete", "share", "sign_in"].includes(deed.action.meaning) && !deed.action.money) continue
         if (taken(state, id, reason) !== null) {
           seen.refused++
           continue

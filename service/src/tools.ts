@@ -3,12 +3,14 @@ import type { Acted, Actor, Wanted } from "./act.ts"
 import type { Got, Use } from "./brains/brain.ts"
 import { answers, refused, tools } from "./brief.ts"
 import type { Control, Sight } from "./hand.ts"
+import { walk } from "./graph.ts"
 import { arriving, keepsNotes, noteHow, placeOf, readNote } from "./likes.ts"
 import { newId } from "./keys.ts"
 import { mayEnd, noted, type Effort } from "./may-end.ts"
 import { Sorry } from "./line.ts"
 import type { Floor, Going } from "./jobs.ts"
 import { learning } from "./suggest.ts"
+import { readFound } from "./found.ts"
 import { asksPrivate, clean, hide, hideText, privateField, onlyTheirs, visible } from "./private-fields.ts"
 import { title } from "./title.ts"
 
@@ -169,12 +171,15 @@ function is(value: unknown, schema: Schema): boolean {
   }
 }
 
+// What is only laid out to look at never fails a finish: readFound() takes what it can of it.
+const LENIENT = new Set(["show", "from"])
+
 export function fits(tool: string, details: unknown): boolean {
   const known = tools.find(one => one.name === tool)
   if (!known || typeof details !== "object" || details === null || Array.isArray(details)) return false
   const { properties, required } = known.takes
   return required.every(name => Object.hasOwn(details, name)) &&
-    Object.entries(details).every(([name, value]) => value === undefined || (Object.hasOwn(properties, name) && is(value, properties[name] as Schema)))
+    Object.entries(details).every(([name, value]) => value === undefined || (Object.hasOwn(properties, name) && (LENIENT.has(name) || is(value, properties[name] as Schema))))
 }
 
 type Call = Record<string, any>
@@ -213,6 +218,7 @@ export function openTools(floor: Floor, actor: Actor) {
     if (job.kept.part) floor.part?.saw(job, acted.sight)
     const hints = arriving(floor.store, job, acted.sight.window)
     if (hints) told.push(hints)
+    if (hints && floor.walked(job)) floor.save(job)
     const window = actor.give(job, acted.sight, { ...how, ...(acted.listed !== undefined && { whole: acted.listed }) })
     if (window === "" && acted.words !== answers.same) told.push(answers.same)
     return { words: told.filter(Boolean).join("\n"), ...(window !== "" && { window }), ...(acted.sight.picture !== undefined && { picture: acted.sight.picture }) }
@@ -361,12 +367,17 @@ export function openTools(floor: Floor, actor: Actor) {
         if (!words) return { words: answers.notTheirs }
         const id = newId()
         floor.store.put("like", id, { id, words, at: floor.now(), job: job.id, ...job.kept.circle !== undefined && { circle: job.kept.circle } })
+        walk(job.kept, { id, kind: "note", how: "new" }, floor.now())
+        floor.save(job)
         return { words: answers.remembered }
       }
       case "note_how": {
         if (!keepsNotes(job.kept) || floor.friend(job.id) !== undefined || !learning(floor.store).on) return { words: answers.notKept }
         if (!job.sight || floor.at(job) === undefined) return { words: answers.nowhere }
-        return { words: noteHow(floor.store, { id: newId(), job: job.id, window: job.sight.window, words: d.words, at: floor.now() }) ? answers.noted : answers.unreadable }
+        const id = newId()
+        const kept = noteHow(floor.store, { id, job: job.id, window: job.sight.window, words: d.words, ...(d.instead_of !== undefined && { instead: d.instead_of }), at: floor.now() })
+        if (floor.store.get("like", id) && walk(job.kept, { id, kind: "note", how: "new" }, floor.now())) floor.save(job)
+        return { words: kept ? answers.noted : answers.unreadable }
       }
       case "read_note": {
         const note = readNote(floor.store, job.kept, d.title, { ...(job.sight && { where: placeOf(job.sight.window) }), ...(d.part !== undefined && { part: d.part }) })
@@ -394,7 +405,8 @@ export function openTools(floor: Floor, actor: Actor) {
         const missing = d.missing === undefined ? "" : said(d.missing, 200)
         if (missing) job.kept.missing = missing
         await job.picturing
-        floor.end(job, d.done ? "done" : "failed", "gate", [d.result === undefined ? d.result : visible(d.result), missing && `Pact can't do this yet: ${missing}`].filter(Boolean).join("\n\n") || undefined)
+        const found = readFound(d, floor.now())
+        floor.end(job, d.done ? "done" : "failed", "gate", [d.result === undefined ? d.result : visible(d.result), missing && `Pact can't do this yet: ${missing}`].filter(Boolean).join("\n\n") || undefined, { ...(found && { found }), helped: d.helped ?? [] })
         return { words: answers.ended, ended: true }
       }
     }

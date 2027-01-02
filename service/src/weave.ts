@@ -1,3 +1,5 @@
+import type { Found } from "./contract.ts"
+
 /** What was said on a call, and when it began. */
 export type CallLine = { who: string; words: string; at: number }
 type Film = { file: string; started: number; seconds: number }
@@ -57,6 +59,9 @@ export function weaving(films: Film[], calls: Call[], job: { started: number; en
 const REACH = 3.3, LEAD = 0.9, END = 3.4, UNSAID = 1, LATER = 1.4
 /** Long enough to read, and never so long that the video waits for a reader. */
 const readIn = (words: string) => Math.min(9, 3.5 + words.length / 40)
+/** What a laid-out result has to be read, without the addresses and buttons that aren't drawn. */
+const wordsOf = (value: unknown): string => typeof value === "string" || typeof value === "number" ? `${value} `
+  : value && typeof value === "object" ? Object.entries(value).filter(([key]) => !["is", "as", "url", "button", "buttons"].includes(key)).map(([, one]) => wordsOf(one)).join("") : ""
 
 export type Scene = { at: number; seconds: number } & (
   | { what: "typed"; words: string }
@@ -66,7 +71,7 @@ export type Scene = { at: number; seconds: number } & (
 export type Directed = { scenes: Scene[]; calls: Part[]; films: Part[]; seconds: number }
 
 /** One video from its opening to its end: the ask, the way to the Mac, the films, what came of it. */
-export function directed(woven: Woven, o: { asked: string; result?: string | undefined }): Directed {
+export function directed(woven: Woven, o: { asked: string; result?: string | undefined; found?: Found | undefined }): Directed {
   const out: Directed = { scenes: [], calls: [], films: [], seconds: 0 }
   const isFilm = (piece: Piece) => "film" in piece
   const first = woven.pieces.findIndex(isFilm), last = woven.pieces.findLastIndex(isFilm)
@@ -88,13 +93,14 @@ export function directed(woven: Woven, o: { asked: string; result?: string | und
     else add({ what: "said", lines: piece.scenes }, piece.seconds)
   }
   const after = woven.pieces.slice(last + 1)
-  if (after.length || o.result) {
+  const told = o.found ? wordsOf(o.found.blocks) : o.result
+  if (after.length || told) {
     let at = out.seconds + LEAD
     for (const piece of after) {
       sound(piece, at)
       at += piece.seconds
     }
-    add({ what: "result" }, Math.max(after.length ? at - out.seconds + UNSAID : 0, o.result ? LATER + readIn(o.result) : 0))
+    add({ what: "result" }, Math.max(after.length ? at - out.seconds + UNSAID : 0, told ? LATER + readIn(told) : 0))
   }
   add({ what: "end" }, END)
   return out

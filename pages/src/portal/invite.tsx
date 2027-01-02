@@ -55,7 +55,7 @@ function Asks({ card }: { card: Asked }) {
         </li>
         {card.circle !== undefined && (
           <li className="asked">
-            <strong>and to the room {card.circle}</strong>
+            <strong>and to the {card.rooms ? "rooms" : "room"} {card.circle}</strong>
             <span>A room is a group that starts jobs together, each with Pact on their own Mac.</span>
           </li>
         )}
@@ -133,7 +133,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
           setOffer(true)
           invited(null)
           await circleDone(tie)
-          joinLater(`${location.origin}${HOME}#join=${got.code}`)
+          joinLater(got.codes.map((code) => `${location.origin}${HOME}#join=${code}`), got.circle)
           return location.assign(`${HOME}circles`)
         }
       }
@@ -204,7 +204,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
   if (step === "over") {
     return (
       <Alone title="This invitation has ended">
-        <p>It was used, taken back, or is more than {shown(limits.room.mailedDays)} days old. Ask whoever sent it to invite you again.</p>
+        <p>It was used, revoked, or is more than {shown(limits.room.mailedDays)} days old. Ask whoever sent it to invite you again.</p>
         <Problem why={why} />
       </Alone>
     )
@@ -259,6 +259,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
     )
   }
   if (!card) return <Waits />
+  const many = card.rooms ? "rooms" : "room"
   const joining = circle === undefined ? undefined : circleStep({ macs, offer })
   return (
     <Alone title={linked ? `You’re in ${card.name}’s Circle` : "You confirmed"}>
@@ -271,7 +272,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
       {card.second && <p>When {card.name} needs your yes for a purchase above {written(card.second, card.second.currency)}, it shows in Pact in any browser where you are signed in.</p>}
       {joining === "get pact" && (
         <>
-          <p>To join the room “{circle}” you need Pact on your Mac, and Pact found no Mac of yours that is on.</p>
+          <p>To join the {many} “{circle}” you need Pact on your Mac, and Pact found no Mac of yours that is on.</p>
           <p>
             <a className="btn go" href={RELEASE}>
               Download Pact for Mac
@@ -280,7 +281,7 @@ export function Invite({ token, back }: { token: string; back?: Returned }) {
           <p>Open it and sign in there with this account. Then open this invitation again. Your place is kept for {shown(limits.room.placeDays)} days.</p>
         </>
       )}
-      {(joining === "waiting" || joining === "loading") && <p role="status">The room “{circle}”: {card.name}’s Mac hands its invitation to this browser when it is on. Keep this page open, or open the invitation again later.</p>}
+      {(joining === "waiting" || joining === "loading") && <p role="status">The {many} “{circle}”: {card.name}’s Mac hands its invitation to this browser when it is on. Keep this page open, or open the invitation again later.</p>}
       {joining === "ready" && <p role="status">Opening Pact on your Mac, to join “{circle}”.</p>}
       <Problem why={why} />
       <Button look={linked && joining !== "get pact" ? "go" : "plain"} onClick={() => location.assign(HOME)}>

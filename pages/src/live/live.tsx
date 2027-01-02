@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { answerPicture, onPicture, send, useLine, useView } from "../line.ts"
+import { answerPicture, onPicture, send, useLine } from "../line.ts"
 import { Act, Button, Problem } from "../look/button.tsx"
 import { Face } from "../look/face.tsx"
 import { OnPicture } from "../look/on-picture.tsx"
 import { useCounted } from "../look/resumes.ts"
-import { away } from "../wire.ts"
+import { afar, useMeAt, useStage } from "../look/there.ts"
 import { fingers, keyboard, type Mouse } from "./fingers.ts"
 import { FullKeyboard, type Struck } from "./keys.tsx"
 import { PrivateField, typeHere, useTypeHere } from "./private.tsx"
@@ -40,8 +40,8 @@ const number = (n: number) => {
 }
 
 function Bar({ job, line }: { job: string; line: string }) {
-  const stage = useView("stage")
-  const me = useView("me")
+  const stage = useStage(job)
+  const me = useMeAt(job)
   const here = stage?.job === job ? stage : undefined
   const said = useCounted(here?.avatar.mood === "resting" ? here.line : here?.bar?.words ?? line, here?.resumes)
   return (
@@ -53,8 +53,8 @@ function Bar({ job, line }: { job: string; line: string }) {
 }
 
 function Avatar({ job }: { job: string }) {
-  const stage = useView("stage")
-  const me = useView("me")
+  const stage = useStage(job)
+  const me = useMeAt(job)
   if (!me) return null
   const here = stage?.job === job ? stage : undefined
   const out = here?.control === "pact" && here.avatar.at === "out"
@@ -128,7 +128,7 @@ function Hands({ mac, job, box, canvas, shown, sign, old, bare }: { mac: boolean
   waits.current = old
   useEffect(() => { if (!old) setWhy((was) => (was === OLD_TAP ? undefined : was)) }, [old])
 
-  const me = useView("me"), stage = useView("stage")
+  const me = useMeAt(job), stage = useStage(job)
   const mouse = !!me?.mac.mouse && !sign && !bare
   const [pad, setPad] = useState(padWas)
   const padding = mouse && pad && coarse()
@@ -249,7 +249,7 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
   const box = useRef<HTMLDivElement>(null)
   const showing = useRef(0)
   const [offer, setOffer] = useState(false)
-  const fingering = away() && control === "you"
+  const fingering = afar(job) && control === "you"
   const what = useTypeHere(job)
   useEffect(() => (fingering ? () => typeHere(undefined) : undefined), [fingering])
   const line = useLine()
@@ -289,7 +289,7 @@ export function Live({ job, line: words, still, control, sign, shown: toFriend =
 
   return (
     <div className="seen live">
-      <div ref={box} className="live-screen" data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={away() && control === "pact" && !sign ? () => setOffer(true) : undefined} onLoad={shape}>
+      <div ref={box} className="live-screen" data-drawn={drawn || undefined} data-fingers={(fingering && drawn) || undefined} onClick={afar(job) && control === "pact" && !sign ? () => setOffer(true) : undefined} onLoad={shape}>
         {!drawn && still}
         <canvas ref={canvas} aria-hidden="true" hidden={!drawn} />
         {drawn && !paused && !toFriend && !mac && <Avatar job={job} />}

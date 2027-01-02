@@ -7,14 +7,16 @@ import type { Device, Hex, Id, Limits, Money, Print, Private as Theirs, Result }
 import { keptFrom, openAct, type Wanted } from "./act.ts"
 import { atLimit, type Ais } from "./ais.ts"
 import type { Brain, Got, News, Run, Use } from "./brains/brain.ts"
-import { answers, brief, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
-import type { Box, Commands, Message, Question, Stage } from "./contract.ts"
+import { answers, brief, mayCover, mayFit, theirsAlone, type Stuck, ON_CALL } from "./brief.ts"
+import type { Walk, Found, Box, Commands, Message, Question, Stage } from "./contract.ts"
 import { share } from "./places.ts"
 import { due, endsAfar, standing, turn, yielding, type Screen } from "./desktop.ts"
 import { SCREEN, type Made, type Sight, type Told, type Window } from "./hand.ts"
 import type { Hands } from "./hands.ts"
+import { limits as platform } from "../../engine/src/limits.ts"
+import { countUse, pathOf, placesOf, promisePlaces, shortlist, taskNamed, tasksOf, walk, type Point } from "./graph.ts"
 import { arriving, keepsNotes, notesFor, offeredNotes, pickedNotes, tastes } from "./likes.ts"
-import { asking, chosen, type Offered } from "./picking.ts"
+import { asking, chosen, kindSaid, type Offered } from "./picking.ts"
 import { learning } from "./suggest.ts"
 import { newId, type Keyring } from "./keys.ts"
 import { fits, Sorry, type Handlers } from "./line.ts"
@@ -93,6 +95,8 @@ export type Going = {
   unlockAsk?: Id
   noted?: Set<string>
   hinted?: Set<string>
+  /** The notes that went along, to count which of them help. */
+  had?: Set<Id>
   typed?: string
   at?: number
   /** The last window the job itself opened or acted in. Whoever is let in sees this one, never one that only came to the front. */
@@ -142,7 +146,6 @@ type Deps = {
   recipes?: Pick<Recipes, "ready" | "own" | "usable">
   picker?: (sent: string, signal: AbortSignal) => Promise<string | undefined>
   looked: Promise<unknown>
-  allow(free: Limits["free"][number]): void
   mayWork?(room: Id): string | undefined
   circleOf?(room: Id): Id | undefined
   group?(room: Id): Group
@@ -666,7 +669,7 @@ function openFloor(o: Deps) {
     }
   }
 
-  function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "", how: { told?: boolean; expired?: boolean; again?: NonNullable<JobKept["again"]> } = {}) {
+  function end(job: Going, outcome: Outcome, by: "person" | "gate", result = "", how: { told?: boolean; expired?: boolean; again?: NonNullable<JobKept["again"]>; found?: Found; helped?: string[] } = {}) {
     if (job.end) return
     // Everything stops first, in memory, whatever can be written.
     job.end = outcome
@@ -694,8 +697,12 @@ function openFloor(o: Deps) {
       job.kept.result = words
       if (!how.told) say(job, words, "pact", "result")
     }
+    if (how.found) job.kept.found = how.found
+    if (went) job.kept.wentSaid = went
     job.kept.ended = now()
     delete job.kept.endedWith
+    // one its person stopped says nothing of whether the notes were any good
+    if (how.helped && job.had && keepsNotes(job.kept) && learning(store).on) for (const id of countUse(store, job.had, how.helped, now())) walk(job.kept, { id, kind: "note", how: "helped" }, now())
     if (how.again) job.kept.again = how.again
     if (outcome === "done" && by === "gate") job.kept.plan = job.kept.plan.map(step => ({ ...step, state: "done" }))
     leave(job)
@@ -773,6 +780,7 @@ function openFloor(o: Deps) {
       // a part of somebody else's job has a brief of its own, which says nothing of whose Mac this is
       const part = job.kept.part && floor.part ? floor.part.brief(job) : undefined
       const told = part?.brief ?? brief(briefing(job, browser, was))
+      if (!part && walked(job)) save(job)
       job.said = []
       job.run = brain.run({
         job: job.id, wish: part?.wish ?? job.kept.wish, ...(chosen.model !== undefined && { model: chosen.model }),
@@ -853,24 +861,53 @@ function openFloor(o: Deps) {
     const recipe = o.recipes?.own(id)
     return recipe && mayFit({ name: recipe.name, about: recipe.about, steps: recipe.steps.map(step => step.yours ? theirsAlone(step.words) : step.words) })
   }
-  const usingNow = (job: Going) => [pickedNotes(store, job.kept), ...(job.kept.using?.recipes ?? []).map(recipeHint)].filter(Boolean).join("\n\n")
+  const coverHint = (id: Id) => {
+    const promise = store.get("promise", id)
+    return promise && !promise.ended && mayCover(promise)
+  }
+  const usingNow = (job: Going) => [pickedNotes(store, job.kept, job.had ??= new Set()), ...(job.kept.using?.recipes ?? []).map(recipeHint), ...(job.kept.using?.promises ?? []).map(coverHint)].filter(Boolean).join("\n\n")
+
+  /** Writes down what has gone along so far. True when there is something new on the path. */
+  function walked(job: Going): boolean {
+    const { using, recipe } = job.kept, at = now()
+    return [
+      ...(tastes(store, job.kept).length ? [{ id: "you", kind: "you" as const }] : []), ...[...new Set([...(recipe ? [recipe] : []), ...using?.recipes ?? []])].map(id => ({ id, kind: "recipe" as const })),
+      ...(using?.promises ?? []).map(id => ({ id, kind: "promise" as const })), ...[...job.had ?? []].map(id => ({ id, kind: "note" as const })),
+    ].map(one => walk(job.kept, { ...one, how: "given" }, at)).some(Boolean)
+  }
+
+  /** Everything of theirs that could fit this job. A promise isn't offered other promises: it is one itself. */
+  function points(job: Going): Point[] {
+    const recipes = (o.recipes?.usable() ?? []).map((recipe): Point => ({
+      id: recipe.id, kind: "recipe", title: visible(hideText(recipe.name)), first: visible(hideText(recipe.about)),
+      text: [recipe.about, ...recipe.steps.map(step => step.words)].join(" "), places: placesOf(recipe), ...(recipe.task && { task: recipe.task }), worth: (recipe.worked + 1) / (recipe.worked + recipe.failed + 2),
+    }))
+    const promises = job.kept.promise ? [] : store.list("promise").filter(promise => !promise.ended && promise.room === undefined).map((promise): Point => {
+      const task = store.get("job", promise.id)?.task
+      return { id: promise.id, kind: "promise", title: visible(hideText(promise.title)), first: visible(hideText(promise.sentence)), text: promise.what, places: promisePlaces(promise), ...(task && { task }), worth: 1 }
+    })
+    return [...offeredNotes(store, job.kept), ...recipes, ...promises]
+  }
 
   /** Asked beside the start, never before it: what comes back in time is in the first brief, and what comes later with the next answer. */
   function pick(job: Going) {
-    if (!o.picker || !keepsNotes(job.kept) || job.kept.follows || !learning(store).on) return
-    const offered: Offered[] = [
-      ...offeredNotes(store, job.kept),
-      ...(o.recipes?.usable() ?? []).map(recipe => ({ id: recipe.id, kind: "recipe" as const, title: visible(hideText(recipe.name)), first: visible(hideText(recipe.about)) })),
-    ]
-    if (!offered.length) return
-    void o.picker(asking(job.kept.wish, offered), job.cut.signal).then(said => {
-      const took = said === undefined || job.end ? [] : chosen(said, offered)
-      if (!took.length) return
+    if (!o.picker || job.kept.part || job.kept.room !== undefined || job.kept.circle !== undefined || job.kept.follows || !learning(store).on) return
+    const wishes = new Map<string, string>()
+    for (const { task, wish, id } of store.list("job")) if (task && id !== job.id) wishes.set(task, `${wishes.get(task) ?? ""} ${wish}`)
+    const offered = shortlist(job.kept.wish, points(job), wishes, platform.graph.offered)
+    const kinds = tasksOf(store).slice(0, platform.graph.tasks)
+    void o.picker(asking(job.kept.wish, offered, kinds), job.cut.signal).then(said => {
+      if (said === undefined || job.end) return
+      const task = taskNamed(kindSaid(said), kinds)
+      if (task) job.kept.task = task
+      const took = chosen(said, offered)
       const of = (kind: Offered["kind"]) => took.filter(one => one.kind === kind).map(one => one.id)
-      job.kept.using = { notes: of("note"), recipes: of("recipe") }
-      const late = job.run ? usingNow(job) : ""
-      if (late) job.notices.push(late)
-      save(job)
+      if (took.length) {
+        job.kept.using = { notes: of("note"), recipes: of("recipe"), ...(of("promise").length && { promises: of("promise") }) }
+        const late = job.run ? usingNow(job) : ""
+        if (late) job.notices.push(late), walked(job)
+      }
+      if (task || took.length) save(job)
     }, () => {})
   }
 
@@ -880,7 +917,7 @@ function openFloor(o: Deps) {
     // jobs kept from before a line to an ended job took that job up again
     const before = job.kept.after ? store.get("job", job.kept.after) : undefined
     const done = store.list("step", job.id).filter(step => step.state === "done").map(step => step.words)
-    const notes = [notesFor(store, job.kept), at && job.at === at.id ? arriving(store, job, at) : undefined].filter(Boolean).join("\n\n")
+    const notes = [notesFor(store, job.kept, undefined, job.had ??= new Set()), at && job.at === at.id ? arriving(store, job, at) : undefined].filter(Boolean).join("\n\n")
     return {
       name: me.name, pact: me.pact, at: now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, currency, browser,
       likes: tastes(store, job.kept),
@@ -971,6 +1008,7 @@ function openFloor(o: Deps) {
       if (!now) return
       const rest = before && kept.result?.startsWith(before) ? kept.result.slice(before.length).trim() : kept.result
       kept.line = now
+      kept.wentSaid = now
       kept.result = [now, rest].filter(Boolean).join("\n\n")
       const old = store.list("message", id).findLast(message => message.about === "result")
       const message: Message = { id: old?.id ?? newId(), from: "pact", at: old?.at ?? o.now(), about: "result", words: kept.result }
@@ -1191,6 +1229,7 @@ function openFloor(o: Deps) {
       pick(job)
       void start(job)
     }
+    if (promise && job.asleep !== undefined) pick(job)
     return id
   }
 
@@ -1228,6 +1267,8 @@ function openFloor(o: Deps) {
     })
     kept.endedWith = kept.result ?? NO_RESULT
     delete kept.result
+    delete kept.found
+    delete kept.wentSaid
     delete kept.ended
     delete kept.again
     delete kept.missing
@@ -1493,7 +1534,6 @@ function openFloor(o: Deps) {
     eyes: undefined as EyesHooks | undefined,
     promise: undefined as PromiseHooks | undefined,
     part: undefined as PartHooks | undefined,
-    allow: o.allow,
     till: () => o.till?.active() ? o.till : undefined,
     firstRun: (job: Going) => o.theirs?.firstRun(job.kept.recipe) ?? false,
     changes: () => changes,
@@ -1514,6 +1554,7 @@ function openFloor(o: Deps) {
       if (at === undefined || at > job.kept.plan.length) return
       job.kept.plan = job.kept.plan.map((step, i) => ({ ...step, state: i + 1 < at ? "done" : i + 1 === at ? "doing" : "next" }))
     },
+    walked,
     spentOn(job: Going, money: Money) {
       keep(job.id, kept => {
         kept.cents = (kept.cents ?? 0) + money.cents
@@ -1570,6 +1611,8 @@ function openFloor(o: Deps) {
     promises(hooks: PromiseHooks) { floor.promise = hooks },
     startPromise: (ask: Commands["ask"][0], promise: { what: string; until: number; asleep?: string; circle?: Id }): Id =>
       create(ask, ask.recipe === undefined || !o.recipes ? undefined : o.recipes.ready(ask.recipe, ask.blanks), undefined, undefined, promise),
+    /** What this look of a promise met, for the look to keep. */
+    pathOf(id: Id): Walk[] { const job = jobs.get(id); return job ? pathOf(job.kept) : [] },
     sleep(id: Id, line: string, facts: Asleep = {}) {
       const job = jobs.get(id)
       if (!job || job.end) return
@@ -1595,6 +1638,8 @@ function openFloor(o: Deps) {
       job.kept.promise = { what: job.kept.promise?.what ?? job.kept.title }
       job.skip = []
       job.say = "Looking"
+      delete job.had
+      delete job.kept.path
       save(job)
       void start(job)
       return true

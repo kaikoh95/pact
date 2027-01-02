@@ -115,7 +115,7 @@ export function Invitation({ code }: { code: string }) {
   return (
     <Alone title="You’re invited to a room">
       <p>Pact is an app that does things on your Mac for you, and asks before it pays or sends.</p>
-      <p>Open it in Pact on a Mac: Circle, then “I have an invitation”, and paste the link there.</p>
+      <p>Open it in Pact on a Mac: Circles, Invitations, then “I have a link”, and paste it there.</p>
       <CopyLink link={`${location.origin}${HOME}#join=${code}`} />
       <p>It works once.</p>
       <p>Get Pact</p>
@@ -435,13 +435,20 @@ function LinkMac({ mac }: { mac: { meet: string; state: string; code: string } }
   )
 }
 
-function SignIn({ why: first }: { why?: string }) {
+function SignIn({ why: first, gone, other }: { why?: string; gone?: boolean; other?: boolean | undefined }) {
   const [can, setCan] = useState<boolean>()
   const [at, setAt] = useState("")
   const [code, setCode] = useState(false)
   const { busy, why, run } = useAction()
   useEffect(() => void config().then((project) => (setAt(project?.name ?? ""), setCan(!!project))), [])
   if (can === undefined) return <Loading />
+  const toOther = other && (
+    <p>
+      <a className="btn plain" href={HOME}>
+        Go to your other Mac
+      </a>
+    </p>
+  )
   const pairing = (
     <div className="scan-alone">
       <p>In Pact on your Mac, press “Add a device”. It shows a QR code.</p>
@@ -450,7 +457,8 @@ function SignIn({ why: first }: { why?: string }) {
   )
   if (!can) {
     return (
-      <Alone title="No Mac is paired with this browser">
+      <Alone title={gone ? "This browser was removed" : "No Mac is paired with this browser"}>
+        {toOther}
         {pairing}
         <p>
           <a className="btn go" href="/">
@@ -466,7 +474,8 @@ function SignIn({ why: first }: { why?: string }) {
     )
   }
   return (
-    <Alone title="Sign in to Pact">
+    <Alone title={gone ? "This browser was removed" : "Sign in to Pact"}>
+      {toOther}
       <p>Sign in or create an account{at && ` on ${at}`}. You’ll return to Pact.</p>
       <Problem why={why ?? first} />
       <Button look="go" busy={busy} onClick={() => void run(start)}>
@@ -618,18 +627,7 @@ export function Portal({ code, back }: { code: string | undefined; back?: Return
       </Alone>
     )
   }
-  if (gone) {
-    return (
-      <Alone title="This Mac removed this browser">
-        <p>To use it again, sign in or pair it from your Mac.</p>
-        <p>
-          <a className="btn plain" href={HOME}>
-            Carry on
-          </a>
-        </p>
-      </Alone>
-    )
-  }
+  if (gone) return <SignIn gone other={macs?.some((one) => idOf(one) !== at.current && !one.as && !one.known)} />
   if (!macs || account === undefined) return <Loading />
   const out = () => void signOut().finally(() => (forgetLast(), location.assign(HOME)))
   if (account && add) return <AddMac back={() => setAdd(false)} />

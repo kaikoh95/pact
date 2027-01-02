@@ -130,7 +130,7 @@ export function Now() {
 
   if (!onCall && (!now ? lastTime().promises === 0 : now.jobs.length === 0 && now.asks.length === 0) && !joins.length && !rooms.length && !letIn) {
     return (
-      <div className="page hero">
+      <div className="page hero" data-told={told || undefined}>
         {!now && (
           <span className="hidden" role="status">
             Loading

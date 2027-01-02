@@ -12,7 +12,7 @@ import type { Hex, Id, Kind, Seen } from "../../engine/src/types.ts"
 import { open } from "../../sealed/src/browser.ts"
 import { b64, passOf, printOf, readCode, say, seal, unb64, type Sealed } from "../../sealed/src/seal.ts"
 import { words } from "../../sealed/src/words.ts"
-import { sealTo, wayAbout } from "../../sealed/src/invite.ts"
+import { roomsSaid, sealTo, wayAbout } from "../../sealed/src/invite.ts"
 import type { Circling } from "./browsers.ts"
 import { PEOPLE, readBetween, roomRule, type Between, type Card, type Left, type List, type Mac, type RoomRule, type Ruling, type Signed } from "./between.ts"
 import type { Circle, Joining, RoomLine } from "./contract.ts"
@@ -411,6 +411,7 @@ export function openCircles(o: {
     },
     async looked(look, way) {
       leaveWay = way
+      const byKey = new Map<string, { to: Mailed; asks: Mailed[] }>()
       for (const kept of o.private.list("mailed")) {
         let one = kept
         const c = live.get(one.circle)
@@ -439,19 +440,38 @@ export function openCircles(o: {
         }
         const key = asking.find(left => !left.way)?.key
         if (key === undefined) continue
-        let made: { code: string; until: number }
-        try { made = await c.portal!.code({ what: "circle", mail: one.to }) } catch { continue }
-        const print = printOf(passOf(readCode(made.code)!.secret))
-        if (!invitesHere(c) || live.get(one.circle) !== c || !o.private.get("mailed", one.id)) {
-          uninvite(c, print)
-          continue
+        const group = byKey.get(key) ?? { to: one, asks: [] }
+        byKey.set(key, group)
+        // What one key is sent is one message. The rest wait for the next key that browser leaves.
+        if (group.asks.length < limits.room.perInvitation) group.asks.push(one)
+      }
+      // One browser is handed every room it waits for together: a second message to its key would take the place of the first.
+      for (const [key, { to, asks }] of byKey) {
+        const given: { one: Mailed; c: Live; code: string; print: string }[] = []
+        for (const one of asks) {
+          const c = live.get(one.circle)
+          if (!invitesHere(c)) continue
+          let made: { code: string; until: number }
+          try { made = await c.portal!.code({ what: "circle", mail: one.to }) } catch { continue }
+          const print = printOf(passOf(readCode(made.code)!.secret))
+          if (!invitesHere(c) || live.get(one.circle) !== c || !o.private.get("mailed", one.id)) {
+            uninvite(c, print)
+            continue
+          }
+          o.private.put("mailed", one.id, { ...one, offered: { key, print, until: made.until } }) // before it is left: a Pact that stops here still knows whose code it is
+          given.push({ one, c, code: made.code, print })
         }
-        o.private.put("mailed", one.id, { ...one, offered: { key, print, until: made.until } }) // before it is left: a Pact that stops here still knows whose code it is
-        if (!await way(one.them, key, sealTo(key, wayAbout(one.tie, "circle"), { code: made.code, circle: listOf(c.kept).name }))) {
-          uninvite(c, print)
-          if (o.private.get("mailed", one.id)) o.private.put("mailed", one.id, one)
+        const [first, ...more] = given
+        if (!first) continue
+        const sealed = sealTo(key, wayAbout(to.tie, "circle"), { code: first.code, circle: roomsSaid(given.map(({ c }) => listOf(c.kept).name)), ...more.length > 0 && { more: more.map(({ code }) => code) } })
+        const left = await way(to.them, key, sealed)
+        for (const { one, c, print } of given) {
+          if (!left) {
+            uninvite(c, print)
+            if (o.private.get("mailed", one.id)) o.private.put("mailed", one.id, one)
+          }
+          changed(one.circle)
         }
-        changed(one.circle)
       }
     },
   }

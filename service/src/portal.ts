@@ -13,15 +13,15 @@ import { showOut } from "./leaving.ts"
 import { Sorry } from "./line.ts"
 import { newPushKeys, type PushKeys, type SealTo, type Subscriber } from "./push.ts"
 
-export type Visit = { what: "mine"; home?: true } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string }
+export type Visit = { what: "mine"; home?: true; of?: string } | { what: "friend"; job: string; may: "watch" | "control"; minutes: number; name?: string } | { what: "circle"; by?: string; mail?: string }
 export type Theirs = { print: string; key: string; sign: string; name: string }
 export type { Browser }
-export type Asking = { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string }
+export type Asking = { id: string; name: string; words: string[]; by?: string; mail?: string; note?: string; friend?: true }
 export type Member = { id: string; print: string; key: string }
 export type Guest = { name: string; note?: string; card: string; letIn(line: Sealed, open: () => boolean, used: () => void): void }
   | { refused: string }
 
-type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; mac?: true; seen: number; paired?: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
+type Kept = { id: string; print: string; key: string; name: string; sign: string; what: Browser["what"]; mac?: true; of?: string; seen: number; paired?: number; by?: "account"; account?: string; also?: Omit<Theirs, "name">[]; called?: string; job?: string; may?: "watch" | "control"; until?: number; push?: PushKeys; endpoint?: string; pushTo?: SealTo }
 type Code = { secret: Uint8Array; until: number; visit: Visit; theirs?: string; shown?: number; yes?: string; note?: string }
 type Saved = { me: { secret: string; public: string }; meet: string; browsers: Kept[]; codes?: (Omit<Code, "secret"> & { secret: string })[] }
 type Line = { print: string; feed(packet: Uint8Array): void; browser?: string; member?: string; code?: string; off?(): void; sealed?: Sealed; here?: boolean; ask?: string }
@@ -59,6 +59,8 @@ function load(path: string): Saved {
     if (![saved.me.secret, saved.me.public, saved.meet].every(key) || !saved.browsers.every(b => b.id && b.print && key(b.key))) throw new Error()
     if (!(saved.codes ?? []).every(c => typeof c.secret === "string" && unb64(c.secret).length === 16 && Number.isFinite(c.until) && c.visit?.what)) throw new Error()
     // Codes mailed under an older Pact, and ones that paired a browser to say a second yes, no longer work.
+    // The other Mac kept its side of these in memory only, and asks for a new code.
+    saved.browsers = saved.browsers.filter(b => b.of === undefined)
     if (saved.codes) saved.codes = saved.codes.filter(c => (c.visit.what as string) !== "known" && (c.visit.what as string) !== "second")
     return saved
   } catch {
@@ -127,6 +129,7 @@ export function openPortal(o: {
     id: b.id, name: b.name, what: b.what, here: [...lines.values()].some(l => l.here && l.browser === b.id), seen: b.seen, ...(b.paired !== undefined && { paired: b.paired }),
     ...b.by && { by: b.by },
     ...b.what === "mine" && b.mac === true && { mac: true as const },
+    ...b.of !== undefined && { of: b.of },
     ...b.what === "second" && { called: b.called },
     ...b.what === "friend" && { job: b.job, may: b.may, until: b.until },
   })
@@ -141,7 +144,9 @@ export function openPortal(o: {
   }
 
   function remove(who: (b: Kept) => boolean) {
-    const gone = saved.browsers.filter(who)
+    const named = saved.browsers.filter(who)
+    // With a Mac go the ways in it was given for jobs here.
+    const gone = saved.browsers.filter(b => named.includes(b) || named.some(one => one.mac && one.id === b.of))
     if (!gone.length) return false
     saved.browsers = saved.browsers.filter(b => !gone.includes(b))
     showOut({
@@ -331,6 +336,7 @@ export function openPortal(o: {
         const browser: Kept = {
           id, ...said, key: b64(about.them), what: visit.what, seen: o.now(), paired: o.now(),
           ...visit.what === "mine" && mac && { mac: true as const },
+          ...visit.what === "mine" && visit.of !== undefined && { of: visit.of },
           ...visit.what === "friend" && { job: visit.job, may: visit.may, until: o.now() + visit.minutes * 60_000 },
         }
         try {
@@ -359,7 +365,7 @@ export function openPortal(o: {
       done()
       shut(n)
     }
-    asks.set(id, { id, name, words: three, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
+    asks.set(id, { id, name, words: three, ...visit.what === "friend" && { friend: true as const }, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note }, ...visit.what === "circle" && { code: print }, until, off: later(until - o.now(), () => answer(id, false)), yes, no, drop })
     changed()
   }
 
@@ -474,9 +480,9 @@ export function openPortal(o: {
     // Shown only once the meeting point knows it, so that a quick scan never finds it closed.
     async code(visit: Visit): Promise<{ code: string; until: number }> {
       expire()
-      if (visit.what !== "circle" && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
+      if (visit.what !== "circle" && !(visit.what === "mine" && visit.of !== undefined) && saved.browsers.length >= BROWSERS) throw new Sorry("Too many browsers are paired. Remove one first.")
       const place = visit.what === "circle" ? 1 : 0, open = asking + [...codes.values()].filter(c => c.visit.what === "circle" && o.now() <= c.until).length
-      if (visit.what === "circle" && open >= CODES) throw new Sorry(`${figure(CODES)} invitations are open. Take one back first.`)
+      if (visit.what === "circle" && open >= CODES) throw new Sorry(`${figure(CODES)} invitations are open. Revoke one first.`)
       if (!ws && !closed) connect()
       const trying = ws
       if (trying?.readyState === WebSocket.CONNECTING) {
@@ -532,7 +538,11 @@ export function openPortal(o: {
     subscribers: (what: "mine" | "second" = "mine"): Subscriber[] => saved.browsers.flatMap(b => b.what === what && b.push && b.endpoint ? [{ id: b.id, endpoint: b.endpoint, keys: b.push, ...b.pushTo && { to: b.pushTo } }] : []),
     list(): Browser[] {
       expire()
-      return saved.browsers.map(shown)
+      return saved.browsers.filter(b => b.of === undefined).map(shown)
+    },
+    /** The ways in that other Macs of the person were given end, but for those that stay. */
+    endOwn(stays: (of: string) => boolean): void {
+      if (remove(b => b.of !== undefined && !stays(b.of))) note()
     },
     // Whoever calls this has checked the account.
     async admit(said: { print: string; key: string; sign: string; name: string }): Promise<string | undefined> {
@@ -600,7 +610,7 @@ export function openPortal(o: {
       const at = o.now(), signature = ed25519.sign(new TextEncoder().encode(`pact/1 meet ${new URL(o.at).host} ${b64(meet)} ${at}`), sign)
       return { meet: b64(meet), line: saved.me.public, authorization: `Pact ${b64(signer)}.${at}.${b64(signature)}` }
     },
-    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, mail, note }) => ({ id, name, words, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note } })),
+    asks: (): Asking[] => [...asks.values()].map(({ id, name, words, by, mail, note, friend }) => ({ id, name, words, ...friend && { friend }, ...by !== undefined && { by }, ...mail !== undefined && { mail }, ...note !== undefined && { note } })),
     codes: (): { id: string; until: number; note?: string }[] => [...codes].filter(([, c]) => o.now() <= c.until).map(([id, c]) => ({ id, until: c.until, ...c.note !== undefined && { note: c.note } })),
     drop(id?: string): void {
       for (const ask of [...asks.values()]) if (ask.code !== undefined && (id === undefined || ask.code === id)) ask.no()

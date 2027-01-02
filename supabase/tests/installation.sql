@@ -575,3 +575,38 @@ begin
 end
 $$;
 rollback;
+
+-- What waits for an address is found by that address alone, until it is answered or taken back. Never a link, never one's own.
+begin;
+do $$
+declare
+  a uuid := '00000000-0000-4000-8000-00000000000a';
+  b uuid := '00000000-0000-4000-8000-00000000000b';
+  mailed text := repeat('1', 64);
+  link text := repeat('2', 64);
+  other text := repeat('3', 64);
+  sam text := repeat('5', 64);
+  card text := repeat('c', 80);
+  token text := repeat('t', 150);
+begin
+  assert (select relrowsecurity from pg_class where oid = 'pact.invitation_for'::regclass);
+  assert not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) as who_ (role)
+    where has_table_privilege(role, 'pact.invitation_for', 'select') or has_table_privilege(role, 'pact.invitation_for', 'insert'));
+  assert not has_function_privilege('authenticated', 'pact.invitation_waiting(text, uuid)', 'execute');
+  assert not has_function_privilege('anon', 'pact.invitation_keep(uuid, text[], text[], text[])', 'execute');
+  set local role service_role;
+  assert pact.invitation_send(a, array[mailed, link, other], array[repeat('b', 64), null, repeat('e', 64)], array[card, card, card], false, false, repeat('m', 43)) = 'ok';
+  perform pact.invitation_keep(b, array[mailed], array[sam], array[token]);
+  assert pact.invitation_waiting(sam, b) = '[]'::jsonb; -- only its own sender keeps one
+  perform pact.invitation_keep(a, array[mailed, link, other], array[sam, sam, repeat('6', 64)], array[token, token, token]);
+  assert jsonb_array_length(pact.invitation_waiting(sam, b)) = 1;
+  assert pact.invitation_waiting(sam, b) -> 0 ->> 'code' = mailed and pact.invitation_waiting(sam, b) -> 0 ->> 'token' = token;
+  assert pact.invitation_waiting(sam, a) = '[]'::jsonb;
+  assert pact.invitation_decline(mailed, repeat('b', 64)) = 'ok';
+  assert pact.invitation_waiting(sam, b) = '[]'::jsonb;
+  perform pact.invitation_cancel(a, mailed);
+  reset role;
+  assert not exists (select 1 from pact.invitation_for where code = mailed);
+end
+$$;
+rollback;

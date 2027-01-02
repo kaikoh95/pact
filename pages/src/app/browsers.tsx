@@ -4,7 +4,7 @@ import type { Browser } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Problem } from "../look/button.tsx"
+import { Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { Rows, useShown } from "../look/rows.tsx"
 import { day, time } from "../look/words.ts"
@@ -12,13 +12,13 @@ import { Dialog } from "./dialog.tsx"
 import { Devices } from "./devices.tsx"
 import { Ask } from "./pair.tsx"
 
-export function Remove({ browser, onClose }: { browser: Browser; onClose: () => void }) {
+export function Remove({ browser, self, onClose }: { browser: Browser; self?: boolean; onClose: () => void }) {
   const { busy, why, run } = useAction()
   const limits = useView("limits")
   const above = limits?.second && written({ cents: limits.second.cents, currency: limits.currency }, limits.currency)
   return (
-    <Dialog title={`Remove ${browser.what === "second" ? browser.called : browser.name}?`} onClose={onClose}>
-      <p>{browser.by === "account" ? "It is out at once, and has to sign in again to come back." : "It is out at once, and has to be paired again to come back."}</p>
+    <Dialog title={self ? "Remove this browser?" : `Remove ${browser.what === "second" ? browser.called : browser.name}?`} onClose={onClose}>
+      <p>{self ? `You are using it now. It is out at once${browser.by === "account" ? " and signed out" : ""}, and you have to ${browser.by === "account" ? "sign in" : "pair it"} again to come back.` : browser.by === "account" ? "It is out at once, and has to sign in again to come back." : "It is out at once, and has to be paired again to come back."}</p>
       {browser.what === "second" && above && (
         <p>
           <b>
@@ -56,13 +56,14 @@ export function PairButton({ label }: { label: string }) {
   )
 }
 
-function Paired({ browser }: { browser: Browser }) {
+function Paired({ browser, self }: { browser: Browser; self: boolean }) {
   const [removing, setRemoving] = useState(false)
   return (
     <Card className="kept browser">
       <Icon name="monitor" size={22} />
       <span>
         <b>{browser.name}</b>
+        {self && <Chip tone="good">This browser</Chip>}
         {browser.what === "second" && <span className="note">{browser.called} says a second yes</span>}
         <span className="note">{browser.by === "account" ? "Added by signing in" : "Paired with a code"}</span>
         <span className="note">{browser.here ? "Here now" : `Last here ${day(browser.seen)}, ${time(browser.seen)}`}</span>
@@ -70,7 +71,7 @@ function Paired({ browser }: { browser: Browser }) {
       <Button aria-label={`Remove ${browser.name}`} onClick={() => setRemoving(true)}>
         Remove
       </Button>
-      {removing && <Remove browser={browser} onClose={() => setRemoving(false)} />}
+      {removing && <Remove browser={browser} self={self} onClose={() => setRemoving(false)} />}
     </Card>
   )
 }
@@ -79,7 +80,8 @@ export function Browsers() {
   const view = useView("browsers")
   const [many, more] = useShown()
   if (!view) return null
-  const list = view.list.filter((one) => !one.mac)
+  const self = away() ? view.signer?.device : undefined
+  const list = view.list.filter((one) => !one.mac).sort((a, b) => Number(b.id === self) - Number(a.id === self))
   return (
     <section aria-labelledby="browsers">
       <div className="row">
@@ -91,7 +93,7 @@ export function Browsers() {
       ))}
       {list.length === 0 && <p className="note">None yet. A paired browser, on a phone too, can use Pact from anywhere.</p>}
       <Rows scroll items={list.slice(0, many)} total={list.length} more={more} label="Browsers" className="rows" tall={84}>
-        {(browser) => <Paired browser={browser} />}
+        {(browser) => <Paired browser={browser} self={browser.id === self} />}
       </Rows>
     </section>
   )

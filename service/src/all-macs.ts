@@ -1,39 +1,30 @@
-// One Pact over all of a person's Macs. Each Mac keeps its own jobs. The main Mac passes what the others say of
-// themselves and what they ask of each other, over the sealed line each of them paired with it: there is no other way
-// between two Macs, and nothing of a job is stored on a Mac that doesn't hold it.
+// One Pact over all of a person's Macs. Each Mac keeps its own jobs. Each says to the main Mac how it is and what goes on
+// there, and the main Mac tells the others. Everything else of another Mac is shown and done over a sealed line straight to
+// it (hop.ts). Nothing of a job is stored on a Mac that doesn't hold it.
 import { limits, seconds } from "../../engine/src/limits.ts"
 import type { Recipe } from "../../engine/src/types.ts"
-import type { Commands, ForMac, Job, JobLine, Machine, MacCard, MacHas, MacLine, MacPact, On, OnOther, Question, Views as Seen } from "./contract.ts"
+import type { Commands, ForMac, Friend, Job, JobLine, MacCard, MacHas, MacLine, MacPact, On, Question, Views as Seen } from "./contract.ts"
 import { farId, farOf } from "./mac-id.ts"
 import { Sorry, words } from "./line.ts"
-import { KEPT, LISTS, ONE } from "./all-kept.ts"
+import { farCall } from "./hop.ts"
+import { NOTHING, type Needs } from "./pick-mac.ts"
+import { farPath, KEPT, LISTS, ONE } from "./all-kept.ts"
 import { parts } from "./newer.ts"
 
 export const MAIN = "main"
 const ALONE = "this"
-const LINGERS = 10_000, AGAIN = 2000
+const AGAIN = 2000
+const WAITS = 3000 // ms
 export { farId, farOf }
+export { NOTHING, pickMac, type Needs } from "./pick-mac.ts"
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const over = (job: Pick<JobLine, "state">) => job.state === "done" || job.state === "stopped" || job.state === "failed"
 const newest = (a: JobLine, b: JobLine) => b.started - a.started
 
-// What isn't named here is never done for another Mac, and never shown to one.
-// update: the Mac that updates still looks for the release, checks its signer and writes the yes down itself.
-export const PASSED: Partial<Record<keyof Commands, true>> = { ask: true, promise: true, say: true, answer: true, stop: true, close: true, carryOn: true, update: true, settings: true, login: true, tidy: true, mac: true, forget: true, joinFilm: true, saveProof: true, filePart: true, saveRecipe: true, changeRecipe: true, like: true, learn: true, changePromise: true, steerPromise: true, addPromise: true }
-
-// Of these only what a Mac's own card has is done for another Mac. Everything else in them stays with the Mac itself.
-const OF_A_CARD: Record<OnOther, (details: Record<string, unknown>) => boolean> = {
-  settings: ({ displayOn, ...more }) => typeof displayOn === "boolean" && !Object.keys(more).length,
-  login: ({ on, ...more }) => typeof on === "boolean" && !Object.keys(more).length,
-  tidy: () => true,
-  mac: ({ main, ...more }) => main === true && !Object.keys(more).length,
-}
-export const mayPass = (what: unknown, details: unknown): what is keyof Commands =>
-  typeof what === "string" && Object.hasOwn(PASSED, what) && isRecord(details) && (!Object.hasOwn(OF_A_CARD, what) || OF_A_CARD[what as OnOther](details))
-export const ofCard = (what: unknown): what is OnOther => typeof what === "string" && Object.hasOwn(OF_A_CARD, what)
-const RELAYED = /^(machine|likes|learnings|recipes|promises(\/[1-9]\d{0,6})?|(job|like|recipe|promise)\/[^/@]+|draft\/[^/@]+\/(steps|exact)|history\/[1-9]\d{0,6}(\/[^/]*)?)$/
-export const relayed = (name: string): boolean => name.length <= 300 && RELAYED.test(name)
+// What the main Mac passes on by itself. The way in comes before there is a line, and only the main Mac knows who asks for
+// it. An update has to reach a Mac whose Pact is too old for the line.
+const PASSED = new Set<unknown>(["letMac", "update"])
 
 export function lineOf(id: string, card: MacCard, o: { main?: boolean; here?: boolean; gone?: boolean; paired?: number } = {}): MacLine {
   return {
@@ -96,11 +87,11 @@ function farAsk(ask: Question, mac: Pick<MacLine, "id" | "name" | "reach">): Que
 /** lend: an address here for a file that Mac has. */
 export type Lend = (mac: string, url: string) => string
 export function farJob(job: Job, mac: Pick<MacLine, "id" | "name" | "reach">, lend?: Lend): Job {
-  const { list: _, part: __, recipe, ...rest } = job
+  const { list, recipe, ...rest } = job
   const lent = (url: string) => lend?.(mac.id, url)
   const picture = job.picture && lent(job.picture)
   return {
-    ...farLine(rest, mac), ...(picture && { picture }), ...(recipe && { recipe: farId(mac.id, recipe) }), questions: job.questions.map(ask => farAsk(ask, mac)),
+    ...farLine(rest, mac), ...farPath(rest, mac), ...(picture && { picture }), ...(recipe && { recipe: farId(mac.id, recipe) }), ...(list && { list: { ...list, id: farId(mac.id, list.id), ...(list.job !== undefined && { job: farId(mac.id, list.job) }) } }), questions: job.questions.map(ask => farAsk(ask, mac)),
     recordings: job.recordings.flatMap(film => { const url = lent(film.url); return url ? [{ ...film, url }] : [] }),
   }
 }
@@ -122,12 +113,18 @@ export function mergeHistory(own: History, others: { mac: MacLine; got: History 
   }
 }
 
-const NAMED: Partial<Record<keyof Commands, string[]>> = { like: ["id"], changeRecipe: ["id"], learn: ["remove"], changePromise: ["id"], steerPromise: ["id"], addPromise: ["id"], ask: ["after", "recipe"], promise: ["after", "recipe"] }
+/** Where a command names a thing that stays on one Mac. It is done on the Mac that the thing is on. */
+export const NAMED: Partial<Record<keyof Commands, string[]>> = {
+  ...Object.fromEntries(["say", "take", "back", "touch", "keys", "enter", "unlock", "copy", "paste", "stop", "close", "carryOn", "live", "call", "hearIn", "saveRecipe", "forget", "saveProof", "joinFilm", "letFriendIn", "code", "getHelp"].map(name => [name, ["job"]])),
+  answer: ["question"], give: ["job", "to"], keepShowing: ["job", "to"], showScreen: ["job", "to"], pair: ["id"], browser: ["id"],
+  list: ["list"], help: ["list"], addFile: ["job", "list"], sendRecipe: ["recipe"], eyes: ["promise"], offer: ["job", "id"],
+  like: ["id"], changeRecipe: ["id"], learn: ["remove"], changePromise: ["id"], steerPromise: ["id"], addPromise: ["id"], ask: ["after", "recipe"], promise: ["after", "recipe"],
+}
 
 /** The Mac that holds what a command is about, when that is another one, and the command as that Mac takes it. */
-export function farIn(details: unknown, command?: string): { mac: string; details: Record<string, unknown> } | undefined {
+export function farIn(details: unknown, command: string): { mac: string; details: Record<string, unknown> } | undefined {
+  const keys = Object.hasOwn(NAMED, command) ? NAMED[command as keyof Commands]! : []
   if (!isRecord(details)) return
-  const keys = NAMED[command as keyof Commands] ?? ["job", "question"]
   const mac = keys.map(key => farOf(details[key])?.mac).find(one => one !== undefined)
   if (mac !== undefined) return { mac, details: { ...details, ...Object.fromEntries(keys.flatMap(key => { const far = farOf(details[key]); return far ? [[key, far.id]] : [] })) } }
 }
@@ -136,8 +133,17 @@ export function farIn(details: unknown, command?: string): { mac: string; detail
 export const farGot = (got: unknown, mac: string): unknown =>
   isRecord(got) ? { ...got, ...(typeof got.job === "string" && { job: farId(mac, got.job) }), ...(typeof got.promise === "string" && { promise: farId(mac, got.promise) }), ...(typeof got.recipe === "string" && { recipe: farId(mac, got.recipe) }) } : got
 
-export type Needs = { recipe?: { id: string; name: string }; apps: string[]; sites: string[] }
-export const NOTHING: Needs = { apps: [], sites: [] }
+const farFriend = <F extends { id: string; job?: string }>(one: F, mac: string): F => ({ ...one, id: farId(mac, one.id), ...(one.job !== undefined && { job: farId(mac, one.job) }) })
+/** Views of another Mac with things in them that a command names. Those are called by that Mac's id and their own. */
+const SHOWN: Record<string, (value: never, mac: string) => unknown> = {
+  stage: (stage: NonNullable<Seen["stage"]>, mac) => ({ ...stage, job: farId(mac, stage.job) }),
+  friends: ({ list }: Seen["friends"], mac) => ({ list: list.map((one: Friend) => farFriend(one, mac)) }),
+  browsers: ({ list, asks }: NonNullable<Seen["browsers"]>, mac) => ({ list: list.map(one => farFriend(one, mac)), asks: (asks ?? []).map(one => farFriend(one, mac)) }),
+  eyes: ({ rooms, promises }: Seen["eyes"], mac) => ({ rooms, promises: Object.fromEntries(Object.entries(promises).map(([id, one]) => [farId(mac, id), one])) }),
+}
+export const farView = (name: string, value: unknown, mac: string): unknown =>
+  isRecord(value) && Object.hasOwn(SHOWN, name) ? SHOWN[name]!(value as never, mac) : value
+
 export const needsOf = (recipe: Pick<Recipe, "id" | "name" | "needs"> | undefined): Needs =>
   recipe ? { recipe: { id: recipe.id, name: recipe.name }, apps: recipe.needs.apps, sites: recipe.needs.signedIn } : NOTHING
 export const hasOf = (recipes: Pick<Recipe, "id" | "needs">[]): MacHas => ({
@@ -146,49 +152,20 @@ export const hasOf = (recipes: Pick<Recipe, "id" | "needs">[]): MacHas => ({
   sites: [...new Set(recipes.flatMap(recipe => recipe.needs.signedIn))],
 })
 
-type Facts = Pick<MacLine, "id" | "name" | "main" | "here" | "reach" | "locked" | "running" | "has">
-const cannot = (mac: Facts) => (mac.reach === "asleep" ? `${mac.name} is asleep` : `Pact can't reach ${mac.name}`)
-
-/**
- * The Mac for a new ask, with no AI in it. A Mac counts when it is on, within reach and Pact is open there. A locked
- * one counts too: its Pact asks the person to unlock it, and never unlocks by itself.
- * forced: the person named the Mac for this one ask.
- */
-export function pickMac(macs: Facts[], needs: Needs = NOTHING, forced?: string): { mac: string } | { no: string } {
-  const lacks = (mac: Facts) => (needs.recipe && !mac.has.recipes.includes(needs.recipe.id) ? `${mac.name} doesn't have the recipe “${needs.recipe.name}”` : undefined)
-  const why = (mac: Facts) => (mac.reach !== "here" ? cannot(mac) : lacks(mac))
-  if (forced !== undefined) {
-    const mac = macs.find(one => one.id === forced)
-    if (!mac) return { no: "That Mac isn't one of yours any more. Pick another." }
-    const no = why(mac)
-    return no ? { no: `${no}, so it can't take this. Pick another Mac, or let Pact pick.` } : { mac: mac.id }
-  }
-  const able = macs.filter(mac => !why(mac))
-  if (!able.length) return { no: `No Mac of yours can take this right now: ${macs.map(why).join(", ")}.` }
-  const known = able.filter(mac => needs.apps.every(app => mac.has.apps.includes(app)) && needs.sites.every(site => mac.has.sites.includes(site)))
-  const having = known.length ? known : able
-  const unlocked = having.filter(mac => !mac.locked)
-  const open = unlocked.length ? unlocked : having
-  const fewest = Math.min(...open.map(mac => mac.running))
-  const least = open.filter(mac => mac.running === fewest)
-  const best = least.find(mac => mac.here) ?? least.find(mac => mac.main) ?? least.toSorted((a, b) => a.id.localeCompare(b.id))[0]!
-  return { mac: best.id }
-}
-
-type Other = { name: string; here: boolean; paired?: number | undefined; card?: MacCard; shown: Map<string, unknown>; asks: ForMac["asks"]; watch: Map<string, number> }
+type Other = { name: string; here: boolean; paired?: number | undefined; card?: MacCard; asks: ForMac["asks"] }
 
 export function openAllMacs(o: {
   later(ms: number, done: () => void): () => void
   main(): boolean
   mainName(): string | undefined
   card(): MacCard
-  /** This Mac's own job/<id>, history/<n>/<search>, machine or now. */
+  /** A view of this Mac alone. */
   own(name: string): unknown
-  /** Some of those are only worked out while somebody looks. */
-  live(name: string, changed: () => void): () => void
-  /** Something another Mac passed on, done here as the window of this Mac would. */
+  /** A way in or an update that the main Mac passed on. */
   run(what: string, details: Record<string, unknown>): Promise<unknown>
-  toMain: { here(): boolean; ask<T>(what: string, details: unknown): Promise<T>; watch(name: string, heard: (value: unknown) => void): () => void }
+  /** The line straight to another Mac. heard: undefined takes back what was shown. */
+  line: { ask<T>(mac: string, what: keyof Commands, details: unknown): Promise<T>; watch(mac: string, name: string, heard: (value: unknown) => void): () => void }
+  toMain: { here(): boolean; ask<T>(what: string, details: unknown): Promise<T> }
   changed(name: string): void
   lend?: Lend
 }) {
@@ -197,12 +174,11 @@ export function openAllMacs(o: {
   let ids = 0
 
   let fromMain: MacLine[] | undefined
+  let presented = false
   let me: string | undefined
   const begun = new Set<number>()
-  let pushing: string[] = []
-  const looking = new Map<string, () => void>()
-  const pushed = new Map<string, string>()
-  const viaMain = new Map<string, { value: unknown; users: number; stop(): void }>()
+  let pushed: string | undefined
+  const far = new Map<string, { value: unknown; users: number; stop(): void }>()
 
   const blank = (name: string): MacCard => ({ name, awake: false, locked: false, hands: false, has: { recipes: [], apps: [], sites: [] }, jobs: [], asks: [] })
   const self = () => (o.main() ? MAIN : me ?? ALONE)
@@ -221,46 +197,30 @@ export function openAllMacs(o: {
   const nameOf = (mac: string) => lines().find(one => one.id === mac)?.name ?? "that Mac"
 
   function stir() {
-    for (const name of ["myMacs", "allNow", "allHistory/", "job/", "at/", "macMachine/", "forMac", ...KEPT]) o.changed(name)
+    for (const name of ["myMacs", "allNow", "allHistory/", "job/", "on/", "my/", "call", "forMac", ...KEPT]) o.changed(name)
     for (const name of merged.keys()) follow(name)
   }
 
   function watchFar(mac: string, name: string): () => void {
-    if (o.main()) {
-      const other = others.get(mac)
-      if (!other) return () => {}
-      other.watch.set(name, (other.watch.get(name) ?? 0) + 1)
-      o.changed("forMac")
-      return () => {
-        other.watch.set(name, Math.max(0, (other.watch.get(name) ?? 1) - 1))
-        // Not at once: looked at again before that Mac noticed, it would never be sent again.
-        o.later(LINGERS, () => {
-          if (other.watch.get(name) !== 0) return
-          other.watch.delete(name)
-          other.shown.delete(name)
-          o.changed("forMac")
-        })
-      }
+    const key = `${mac}/${name}`
+    let one = far.get(key)
+    if (!one) {
+      const mine = one = { value: undefined as unknown, users: 0, stop: () => {} }
+      far.set(key, mine)
+      mine.stop = o.line.watch(mac, name, value => { mine.value = value; stir() })
     }
-    const key = `at/${mac}/${name}`
-    let via = viaMain.get(key)
-    if (!via) {
-      const mine = via = { value: undefined as unknown, users: 0, stop: () => {} }
-      viaMain.set(key, mine)
-      mine.stop = o.toMain.watch(key, value => { mine.value = value; stir() })
-    }
-    const watched = via
+    const watched = one
     watched.users++
     return () => {
       if (--watched.users) return
       watched.stop()
-      viaMain.delete(key)
+      far.delete(key)
     }
   }
-  const farValue = (mac: string, name: string): unknown => (o.main() ? others.get(mac)?.shown.get(name) : viaMain.get(`at/${mac}/${name}`)?.value)
+  const farValue = (mac: string, name: string): unknown => far.get(`${mac}/${name}`)?.value
 
   // A view over all the Macs follows each other Mac for as long as it is watched, and takes up a Mac that comes later.
-  const merged = new Map<string, { of: string; macs: Map<string, () => void> }>()
+  const merged = new Map<string, { of: string; macs: Map<string, () => void>; late: boolean }>()
   function follow(name: string) {
     const all = merged.get(name)
     if (!all) return
@@ -269,15 +229,32 @@ export function openAllMacs(o: {
     for (const mac of now) if (!all.macs.has(mac)) all.macs.set(mac, watchFar(mac, all.of))
   }
   function live(name: string, of: string): () => void {
-    merged.set(name, { of, macs: new Map() })
+    const mine: NonNullable<ReturnType<typeof merged.get>> = { of, macs: new Map(), late: false }
+    merged.set(name, mine)
     follow(name)
+    const off = o.later(WAITS, () => { mine.late = true; o.changed(name) })
     return () => {
+      off()
       for (const stop of merged.get(name)?.macs.values() ?? []) stop()
       merged.delete(name)
     }
   }
 
-  function pass<T>(mac: string, what: keyof Commands, details: unknown): Promise<T> {
+  /** A list says nothing until every Mac within reach has answered, or has had its time: half a list looks like the whole one. */
+  const waits = (name: string, of: string) => merged.get(name)?.late === false && elsewhere().some(mac => mac.reach !== "away" && farValue(mac.id, of) === undefined)
+
+  function callThere(): { mac: string; call: NonNullable<Seen["call"]> } | undefined {
+    for (const mac of elsewhere()) {
+      const call = mac.reach === "away" ? null : farCall(farValue(mac.id, "call") as Seen["call"] ?? null, mac)
+      if (call) return { mac: mac.id, call }
+    }
+  }
+
+  const pass = <T>(mac: string, what: keyof Commands, details: unknown): Promise<T> => o.line.ask<T>(mac, what, details)
+
+  function byMain<T>(mac: string, what: "letMac" | "update", details: unknown, from = MAIN): Promise<T> {
+    // Which Mac is let in is said by the main Mac, which knows who asks. The asking Mac can't name another.
+    if (what === "letMac" && o.main()) details = { of: from }
     if (mac === self()) return o.run(what, Object(details) as Record<string, unknown>) as Promise<T>
     if (!o.main()) {
       if (!o.toMain.here()) return Promise.reject(new Sorry(`Pact can't reach ${nameOf(mac)} right now.`))
@@ -289,7 +266,7 @@ export function openAllMacs(o: {
     other.asks.push({ id, do: what, with: details })
     o.changed("forMac")
     return new Promise<T>((done, fail) => {
-      const off = o.later(seconds(limits.app.macAnswerSeconds), () => settle(id, undefined, new Sorry(`${other.name} didn't answer. ${what === "update" ? "Try again." : "Look at the job before you try again."}`)))
+      const off = o.later(seconds(limits.app.macAnswerSeconds), () => settle(id, undefined, new Sorry(`${other.name} didn't answer. Try again.`)))
       waiting.set(id, { mac, done: done as (got: unknown) => void, fail, off })
     })
   }
@@ -307,35 +284,38 @@ export function openAllMacs(o: {
 
   function push() {
     if (o.main() || !o.toMain.here()) return
-    const tell = (name: string, value: unknown, details: Commands["macTells"][0]) => {
-      const now = JSON.stringify(value) ?? "null"
-      if (pushed.get(name) === now) return
-      pushed.set(name, now)
-      void o.toMain.ask("macTells", details).catch(() => {
-        if (pushed.get(name) !== now) return
-        pushed.delete(name)
-        o.later(AGAIN, push)
-      })
-    }
-    const card = o.card()
-    tell("", card, { card })
-    for (const name of pushing) {
-      const all = o.own(name) ?? null
-      tell(name, all, { shows: { name, all } })
-    }
+    const card = o.card(), now = JSON.stringify(card)
+    if (pushed === now) return
+    pushed = now
+    void o.toMain.ask("macTells", { card }).catch(() => {
+      if (pushed !== now) return
+      pushed = undefined
+      o.later(AGAIN, push)
+    })
   }
 
   return {
-    lines, self, nameOf, pass,
+    lines, self, nameOf, pass, byMain, callThere,
+    far: {
+      /** The person's other Macs, only from a list really heard: a line that is lost takes none off. */
+      macs(): { id: string; away: boolean }[] | undefined {
+        if (o.main()) return presented ? [...others].map(([id, other]) => ({ id, away: !other.here })) : undefined
+        if (!fromMain?.some(mac => mac.id === me)) return
+        return fromMain.filter(mac => mac.id !== me).map(mac => ({ id: mac.id, away: !o.toMain.here() || mac.reach === "away" }))
+      },
+      watch: watchFar,
+      value: farValue,
+    },
     /** A change on this Mac: to its jobs, to whether it is locked or asleep, or to its line to the main Mac. */
     stir() { stir(); push() },
     views: {
       myMacs: (): Seen["myMacs"] => ({ macs: lines(), self: self() }),
       allNow: (): Seen["allNow"] => mergeNow(o.own("now") as Seen["now"], elsewhere()),
-      allHistory(name: string): Seen[`allHistory/${string}`] | null {
+      allHistory(name: string): Seen[`allHistory/${string}`] | null | undefined {
         const of = `history/${name.slice(name.indexOf("/") + 1)}`
         const own = o.own(of) as Seen[`history/${string}`] | null
         if (!own) return null
+        if (waits(name, of)) return
         return mergeHistory(own, elsewhere().map(mac => ({ mac, got: farValue(mac.id, of) as Seen[`history/${string}`] | null | undefined })), Number(of.split("/")[1]))
       },
       liveHistory: (_: () => void, name: string) => live(name, `history/${name.slice(name.indexOf("/") + 1)}`),
@@ -354,6 +334,7 @@ export function openAllMacs(o: {
       /** What every Mac keeps of a kind, in one list. */
       list(kind: string, name: string): unknown {
         const own = o.own(name)
+        if (waits(name, name)) return
         return LISTS[kind]!(own as never, elsewhere().flatMap(mac => { const got = farValue(mac.id, name); return got ? [{ mac, got }] : [] }) as never, name)
       },
       liveList: (_: () => void, name: string) => live(name, name),
@@ -368,29 +349,29 @@ export function openAllMacs(o: {
         const far = farOf(name.slice(kind.length))
         return far ? watchFar(far.mac, kind + far.id) : () => {}
       },
-      at(name: string): unknown {
-        const [, mac = "", ...rest] = name.split("/")
-        const of = rest.join("/")
-        if (!o.main() || !relayed(of)) return null
-        return mac === MAIN ? o.own(of) ?? null : farValue(mac, of) ?? null
+      /** on/<mac>/<view>: a view of another Mac. undefined: on its way. */
+      on(name: string): unknown {
+        const [, id = "", ...of] = name.split("/"), view = of.join("/")
+        const mac = lines().find(one => one.id === id)
+        if (!mac || mac.here) return null
+        const got = farValue(id, view)
+        return got === undefined ? mac.reach === "away" ? null : undefined : farView(view, got, id)
       },
-      liveAt(_: () => void, name: string): () => void {
-        const [, mac = "", ...rest] = name.split("/")
-        const of = rest.join("/")
-        if (!o.main() || !relayed(of)) return () => {}
-        return mac === MAIN ? o.live(of, () => o.changed(name)) : watchFar(mac, of)
+      liveOn(_: () => void, name: string): () => void {
+        const [, mac = "", ...of] = name.split("/")
+        return mac && of.length ? watchFar(mac, of.join("/")) : () => {}
       },
-      machine(name: string): Machine | null | undefined {
-        const mac = lines().find(one => one.id === name.slice("macMachine/".length))
-        if (!mac || mac.here || !mac.display) return null // one that says nothing of its display has an older Pact, and never answers this
-        return farValue(mac.id, "machine") as Machine | null | undefined ?? undefined
+      /** The one call: on this Mac, or else on another. */
+      call(): Seen["call"] {
+        return o.own("call") as Seen["call"] ?? callThere()?.call ?? null
       },
-      liveMachine: (_: () => void, name: string) => watchFar(name.slice("macMachine/".length), "machine"),
-      forMac: (): Record<string, ForMac> | null => (o.main() ? Object.fromEntries([...others].map(([id, other]) => [id, { asks: other.asks, watch: [...other.watch.keys()] }])) : null),
+      liveCall: () => live("call", "call"),
+      forMac: (): Record<string, ForMac> | null => (o.main() ? Object.fromEntries([...others].map(([id, other]) => [id, { asks: other.asks, watch: [] as [] }])) : null),
     },
 
     /** On the main Mac: the Macs paired with it, and which of them are on its line now. */
     present(list: { id: string; name: string; here: boolean; paired?: number }[]) {
+      presented = true
       const now = new Map(list.map(one => [one.id, one]))
       for (const [id, other] of others) {
         const one = now.get(id)
@@ -400,34 +381,32 @@ export function openAllMacs(o: {
         if (!one) others.delete(id)
       }
       for (const one of list) {
-        const other: Other = others.get(one.id) ?? { name: one.name, here: false, shown: new Map(), asks: [], watch: new Map() }
+        const other: Other = others.get(one.id) ?? { name: one.name, here: false, asks: [] }
         others.set(one.id, other)
         other.here = one.here
         other.paired = one.paired
       }
       stir()
     },
-    /** On the main Mac: what another Mac of the person says of itself, shows of a job, or answers. */
+    /** On the main Mac: what another Mac of the person says of itself, or answers. */
     told(from: string, said: Commands["macTells"][0]) {
       const other = others.get(from)
       if (!other || !isRecord(said)) return
       if ("card" in said) {
         const card = readCard(said.card)
         if (card) other.card = card
-      } else if ("shows" in said && isRecord(said.shows) && typeof said.shows.name === "string") {
-        if (other.watch.has(said.shows.name)) other.shown.set(said.shows.name, said.shows.all ?? null)
       } else if ("did" in said && isRecord(said.did) && typeof said.did.id === "number") {
         if (waiting.get(said.did.id)?.mac !== from) return
         return settle(said.did.id, said.did.got, said.did.ok === true ? undefined : new Sorry(text(said.did.why, 500) || `${other.name} said no.`))
       }
       stir()
     },
-    /** On the main Mac: one Mac of the person asks something of another, or of this one. */
+    /** On the main Mac: one Mac of the person asks another, or this one, for a way in or to update. */
     async onMac(from: string, details: Commands["onMac"][0]): Promise<unknown> {
       const { mac, do: what, with: more } = Object(details) as Partial<Commands["onMac"][0]>
-      if (typeof mac !== "string" || !mayPass(what, more) || mac === from) throw new Sorry("Pact didn't understand that.")
+      if (typeof mac !== "string" || !PASSED.has(what) || !isRecord(more) || mac === from) throw new Sorry("Pact didn't understand that.")
       if (!o.main()) throw new Sorry("This isn't your main Mac any more.")
-      return pass(mac, what, more)
+      return byMain(mac, what as "letMac" | "update", more, from)
     },
 
     /** On another Mac: the main Mac's list of the person's Macs. */
@@ -438,31 +417,22 @@ export function openAllMacs(o: {
       me = macs.find(mac => mac.here)?.id
       stir()
     },
-    /** On another Mac: what the main Mac wants done here, and which of this Mac's jobs it wants to see. */
+    /** On another Mac: what the main Mac passes on to be done here. */
     heardForMac(slice: unknown) {
-      if (!isRecord(slice) || !Array.isArray(slice.asks) || !Array.isArray(slice.watch)) return
+      if (!isRecord(slice) || !Array.isArray(slice.asks)) return
       const asks = slice.asks as ForMac["asks"]
       for (const id of begun) if (!asks.some(ask => ask.id === id)) begun.delete(id)
       for (const ask of asks) {
         if (begun.has(ask.id)) continue
         begun.add(ask.id)
         const did = (ok: boolean, more: object) => void o.toMain.ask("macTells", { did: { id: ask.id, ok, ...more } }).catch(() => {})
-        const able = mayPass(ask.do, ask.with)
+        const able = PASSED.has(ask.do) && isRecord(ask.with)
         void (able ? o.run(ask.do, ask.with as Record<string, unknown>) : Promise.reject(new Sorry("Pact didn't understand that."))).then(got => did(true, { got: got ?? null }), error => did(false, { why: words(error) }))
       }
-      pushing = (slice.watch as unknown[]).filter((name): name is string => typeof name === "string" && relayed(name))
-      for (const [name, stop] of looking) if (!pushing.includes(name)) { stop(); looking.delete(name) }
-      for (const name of pushing) if (!looking.has(name)) looking.set(name, o.live(name, push))
-      for (const name of pushed.keys()) if (name && !pushing.includes(name)) pushed.delete(name)
-      push()
     },
     /** On another Mac: its line to the main Mac is new, so the main Mac has nothing from it yet. */
-    close() {
-      for (const stop of looking.values()) stop()
-      looking.clear()
-    },
     lineBack() {
-      pushed.clear()
+      pushed = undefined
       begun.clear()
       push()
     },

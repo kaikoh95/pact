@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import type { Ai, Settings as Chosen } from "../../../service/src/contract.ts"
 import type { Kind } from "../../../engine/src/types.ts"
 import { chooseFolder, inApp } from "../bridge.ts"
 import { send, useView } from "../line.ts"
 import { away } from "../wire.ts"
+import { useViewOf } from "../look/there.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem, Switch } from "../look/button.tsx"
 import { Skeleton } from "../look/skeleton.tsx"
@@ -17,6 +18,7 @@ import { LinesSkeleton, Page, PanelSkeleton } from "./page.tsx"
 import { NoticesSetting, useNotices } from "./notices.tsx"
 import { useAllNotes } from "./notes.tsx"
 import { VoiceSettings } from "./call.tsx"
+import { sendTo } from "./on-mac.ts"
 import { Named } from "./passport.tsx"
 import { go, Link } from "./router.tsx"
 import { MacUpdate, PastUpdates, Versions } from "./version.tsx"
@@ -57,11 +59,11 @@ function planned({ used, until }: NonNullable<Ai["plan"]>) {
   return `${percent(used)} of your plan used${again ? `, starts again ${again}` : ""}`
 }
 
-function AiRow({ ai }: { ai: Ai }) {
+function AiRow({ ai, mac }: { ai: Ai; mac: string | undefined }) {
   const [asking, setAsking] = useState(false)
   const { busy, why, run } = useAction()
   const [state, tone] = AI_STATE[ai.state]
-  const use = (use: boolean) => void run(async () => (await send("ai", { id: ai.id, use }), setAsking(false)))
+  const use = (use: boolean) => void run(async () => (await sendTo(mac, "ai", { id: ai.id, use }), setAsking(false)))
   return (
     <li className="ai">
       <span>
@@ -93,7 +95,7 @@ function AiRow({ ai }: { ai: Ai }) {
         <label className="model">
           <span>Which one</span>
           <span className="select">
-            <select className="field" aria-label={`${ai.name} model`} value={ai.model ?? ""} onChange={(event) => void run(() => send("ai", { id: ai.id, use: true, model: event.target.value || null }))}>
+            <select className="field" aria-label={`${ai.name} model`} value={ai.model ?? ""} onChange={(event) => void run(() => sendTo(mac, "ai", { id: ai.id, use: true, model: event.target.value || null }))}>
               <option value="">Its own choice</option>
               {ai.models.map((model) => (
                 <option key={model}>{model}</option>
@@ -186,6 +188,15 @@ export const SWITCHES = [
   ["click", "Click and type", "So it can do them for you"],
 ] as const
 
+/** mac: another Mac of the person. None: this one. */
+export function ScreenSwitches({ mac }: { mac?: { id: string; name: string } }) {
+  const switches = useViewOf(mac?.id, "me")?.switches
+  const opens = mac ? ` This opens the settings on ${mac.name}.` : away() ? ` ${OPENS_ON_MAC}` : ""
+  return SWITCHES.map(([which, name, about]) => switches && (
+    <SwitchRow key={which} name={name} about={switches[which] ? about : `Off. Turn it on in the Mac’s settings.${opens}`} on={switches[which]} onChange={() => sendTo(mac?.id, "switch", { which })} />
+  ))
+}
+
 function Screen() {
   const me = useView("me")
   if (!me) return null
@@ -193,9 +204,7 @@ function Screen() {
     <section className="panel gel" aria-labelledby="screen">
       <h2 id="screen">Screen</h2>
       <ul className="lines">
-        {SWITCHES.map(([which, name, about]) => (
-          <SwitchRow key={which} name={name} about={me.switches[which] ? about : `Off. Turn it on in the Mac’s settings.${away() ? ` ${OPENS_ON_MAC}` : ""}`} on={me.switches[which]} onChange={() => send("switch", { which })} />
-        ))}
+        <ScreenSwitches />
         {me.login !== undefined && <SwitchRow name="Open Pact when you log in" about="So your phone can reach this Mac after a restart" on={me.login} onChange={() => send("login", { on: !me.login })} />}
       </ul>
     </section>
@@ -260,24 +269,25 @@ type Section = (typeof SECTIONS)[number]
 export const isSection = (name: string | undefined): name is Section | undefined => name === undefined || SECTIONS.some((one) => one === name)
 const BACK = { to: "/settings", words: "Settings" }
 
-function Ais() {
-  const ais = useView("ais")
+export function Ais({ mac }: { mac?: string }) {
+  const id = useId()
+  const ais = useViewOf(mac, "ais")
   return (
-    <section className="panel gel" aria-labelledby="ai">
+    <section className={mac === undefined ? "panel gel" : undefined} aria-labelledby={id}>
       <div className="row">
-        <h2 id="ai">AI</h2>
-        <Act look="quiet" onPress={() => send("look", {})}>
+        <h2 id={id}>AI</h2>
+        <Act look="quiet" onPress={() => sendTo(mac, "look", {})}>
           Look again
         </Act>
       </div>
-      {!ais && (
+      {ais === undefined && (
         <Skeleton>
           <LinesSkeleton rows={3} />
         </Skeleton>
       )}
       <ul className="lines">
         {ais?.map((ai) => (
-          <AiRow key={ai.id} ai={ai} />
+          <AiRow key={ai.id} ai={ai} mac={mac} />
         ))}
       </ul>
     </section>

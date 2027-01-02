@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from "react"
 import type { Browser, Machine } from "../../../service/src/contract.ts"
 import { send, useNoMac, useView } from "../line.ts"
+import { useViewOf } from "../look/there.ts"
 import { useAction } from "../look/action.ts"
-import { Button, Card, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Card, Problem, Switch } from "../look/button.tsx"
 import { Block, Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Icon, type IconName } from "../look/icon.tsx"
 import { apart, UPDATE_STEPS, type OtherMac } from "../look/macs.ts"
@@ -15,7 +16,9 @@ import { Dialog } from "./dialog.tsx"
 import { Page } from "./page.tsx"
 import { Ask } from "./pair.tsx"
 import { useDisplayOn } from "./your-mac.tsx"
-import { onMacDo } from "./on-mac.ts"
+import { sendTo } from "./on-mac.ts"
+import { PauseButton } from "./passport.tsx"
+import { Ais, ScreenSwitches } from "./settings.tsx"
 import { Link } from "./router.tsx"
 import { away } from "../wire.ts"
 import { Tabs } from "./tabs.tsx"
@@ -171,12 +174,13 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
   const [done, setDone] = useState("")
   const joins = !self && apart(mac) && mac.reach !== "away"
   const to = self ? version.to : mac.pact?.to
-  const at = self ? undefined : mac.pact?.at
+  const step = self ? undefined : mac.pact?.at
+  const at = self ? undefined : mac.id
   // It opens by itself while its person has something to see or do there.
   const open = chosen ?? (self ? !!(macs?.joining || macs?.missing || macs?.both || (macs?.role === "other" && !macs.here)) : to !== undefined || (joins && !!(listed?.older || listed?.off)))
   const reached = mac.reach !== "away" && (self || !!mac.display)
-  const own = useView(open && self && reached ? "machine" : undefined), far = useView(open && !self && reached ? `macMachine/${mac.id}` : undefined)
-  const machine = self ? own : far
+  const machine = useViewOf(at, open && reached ? "machine" : undefined)
+  const there = useViewOf(at, open && reached && !self ? "me" : undefined)
   const display = self ? ownDisplay : mac.display, login = self ? me?.login : mac.login
   const kept = machine?.kept.find((kept) => kept.what === cleaning)
   const { memory, storage } = machine ?? {}
@@ -188,7 +192,7 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
         <Icon name="laptop" size={22} />
         <span>
           <b>{name}</b>
-          <span className="note">{[main && "Main Mac", state, pact ? `Pact ${pact}` : joins && listed?.older && "Older Pact", to && (at ? UPDATE_STEPS[at](to) : "Update ready")].filter(Boolean).join(" · ")}</span>
+          <span className="note">{[main && "Main Mac", state, pact ? `Pact ${pact}` : joins && listed?.older && "Older Pact", to && (step ? UPDATE_STEPS[step](to) : "Update ready")].filter(Boolean).join(" · ")}</span>
           {main && <span className="note">{KEEPS}</span>}
         </span>
         <Icon name={open ? "chevron-down" : "chevron-right"} size={20} />
@@ -209,7 +213,7 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
           {joined && !main && reached && !apart(mac) && (
             <div className="display-on">
               <span className="note">Make it the main Mac, and it keeps your limits for all.</span>
-              <Button aria-label={`Make ${name} the main Mac`} onClick={() => void run(() => onMacDo(mac, "mac", { main: true }))}>
+              <Button aria-label={`Make ${name} the main Mac`} onClick={() => void run(() => sendTo(at, "mac", { main: true }))}>
                 Make main
               </Button>
             </div>
@@ -238,7 +242,7 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
             <section aria-labelledby={`display-${id}`}>
               <div className="row">
                 <h2 id={`display-${id}`}>Keep the display on</h2>
-                <Switch label={`Keep the display of ${name} on`} on={display.on} onChange={() => void run(() => onMacDo(mac, "settings", { displayOn: !display.on }))} />
+                <Switch label={`Keep the display of ${name} on`} on={display.on} onChange={() => void run(() => sendTo(at, "settings", { displayOn: !display.on }))} />
               </div>
               <p className="note">{display.promises ? `A promise is open, so ${name} doesn’t lock by itself while it’s plugged in.` : "The display doesn’t go to sleep while Pact is open."} Closing the lid still wins.</p>
             </section>
@@ -247,10 +251,21 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
             <section aria-labelledby={`login-${id}`}>
               <div className="row">
                 <h2 id={`login-${id}`}>Open Pact when you log in</h2>
-                <Switch label={`Open Pact when you log in to ${name}`} on={login} onChange={() => void run(() => onMacDo(mac, "login", { on: !login }))} />
+                <Switch label={`Open Pact when you log in to ${name}`} on={login} onChange={() => void run(() => sendTo(at, "login", { on: !login }))} />
               </div>
               <p className="note">So your phone can reach {name} after a restart.</p>
             </section>
+          )}
+          {at !== undefined && there && (
+            <>
+              <Ais mac={at} />
+              <section aria-labelledby={`screen-${id}`}>
+                <h2 id={`screen-${id}`}>Screen</h2>
+                <ul className="lines">
+                  <ScreenSwitches mac={{ id: at, name }} />
+                </ul>
+              </section>
+            </>
           )}
           {machine && (
               <section aria-labelledby={`keeps-${id}`}>
@@ -282,6 +297,12 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
           )}
           <Problem why={why} />
           <div className="buttons">
+            {at !== undefined && there && (
+              <>
+                <PauseButton paused={there.paused} mac={{ id: at, name }} />
+                <Act onPress={async () => (await sendTo(at, "saveCopy", {}), setDone(`Saved on ${name} in Documents › Pact copies`))}>Save a copy</Act>
+              </>
+            )}
             {self && macs?.role === "other" && (
               <Button look="danger" onClick={() => void run(() => send("mac", { leave: true }))}>
                 Use {name} by itself
@@ -295,7 +316,7 @@ function MacCard({ mac, browser, state, joined }: { mac: OtherMac & { self?: tru
           </div>
         </div>
       )}
-      {kept && <CleanUp kept={kept} tidy={(ids) => onMacDo(mac, "tidy", { what: kept.what, ids })} onClose={() => setCleaning(null)} onDone={setDone} />}
+      {kept && <CleanUp kept={kept} tidy={(ids) => sendTo(at, "tidy", { what: kept.what, ids })} onClose={() => setCleaning(null)} onDone={setDone} />}
       {removing && browser && <Remove browser={browser} onClose={() => setRemoving(false)} />}
     </Card>
   )

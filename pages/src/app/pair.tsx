@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { encode } from "uqr"
 import { send } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -69,7 +69,7 @@ export function CodeSkeleton({ words }: { words?: boolean }) {
   )
 }
 
-export function CopyLink({ link, about }: { link: string; about?: string }) {
+export function CopyLink({ link, about, beside }: { link: string; about?: string; beside?: ReactNode }) {
   const [copied, setCopied] = useState(false)
   const { why, run } = useAction()
   return (
@@ -85,6 +85,7 @@ export function CopyLink({ link, about }: { link: string; about?: string }) {
       >
         Copy link
       </Button>
+      {beside}
       <p className="note" role="status">{copied ? "Copied" : ""}</p>
       <Problem why={why} />
     </div>

@@ -4,8 +4,6 @@ import { away, browserAccount } from "../wire.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
-import { PASSPORT } from "./passport.tsx"
-import { go } from "./router.tsx"
 
 async function signIn() {
   const { link } = await send("account", { in: true })
@@ -50,24 +48,24 @@ export function Account() {
         <div>
           <h2 id="account">{account.name ?? "Account"}</h2>
           <p className="note" role="status">
-            {account.name ? `Signed in${account.with ? ` with ${account.with}` : ""}. Browsers you sign in on reach this Mac.` : state(account)}
+            {account.name ? `Signed in${account.with ? ` with ${account.with}` : ""}` : state(account)}
           </p>
         </div>
       </div>
       <div className="buttons">
-        {account.name ? (
-          <>
-            <Act onPress={() => go(PASSPORT)}>Open Passport</Act>
-            <Act onPress={() => send("account", { out: true })}>{out ? "Sign this Mac out" : "Sign out"}</Act>
-          </>
-        ) : (
+        {account.name && account.manage && (
+          <a className="btn plain" href={account.manage} target="_blank" rel="noreferrer">
+            Manage account
+          </a>
+        )}
+        {!account.name && (
           <Act look={account.asked ? "plain" : "go"} onPress={signIn}>
             {account.asked ? "Open sign-in again" : "Sign in"}
           </Act>
         )}
-        {out && <Button onClick={out}>Sign out of this browser</Button>}
+        {away() ? out && <Button onClick={out}>Sign out</Button> : account.name && <Act onPress={() => send("account", { out: true })}>Sign out</Act>}
       </div>
-      {account.name ? <p className="note full">Signing out removes the browsers that came in by signing in.</p> : <Code />}
+      {!account.name && <Code />}
     </Card>
   )
 }

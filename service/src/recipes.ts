@@ -142,7 +142,7 @@ export function openRecipes(o: { record: Ledger; private: Private; views: Views;
       const unfinished = job.state !== "done" && { unfinished: true as const }
       const recipe: RecipeKept = {
         id: newId(), version: 1, name: title, kind, ...holds, made: { by: o.keys.person.id, at: o.now(), from: id },
-        worked: 0, failed: 0, avatar: store.get("me", "me")!.avatar, ...unfinished,
+        worked: 0, failed: 0, avatar: store.get("me", "me")!.avatar, ...unfinished, ...(job.task && { task: job.task }),
       }
       sign(recipe)
       store.put("recipe", recipe.id, recipe)

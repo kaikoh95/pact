@@ -2,10 +2,12 @@ import type { Every } from "../../engine/src/promise.ts"
 import type { Quick } from "./brains/brain.ts"
 import type { Ais } from "./ais.ts"
 import type { Commands, TaskAsk, TaskOption, TaskPart, TaskPick } from "./contract.ts"
+import { joined } from "./all-notes.ts"
 import { habits, summary, type Habit } from "./habits.ts"
 import { newId } from "./keys.ts"
 import { Sorry, type Handlers } from "./line.ts"
 import type { LearnKept, Private } from "./private.ts"
+import { pressesShown } from "./presses.ts"
 import type { Views } from "./views.ts"
 
 const PARTS: TaskPart[] = ["when", "often", "how", "budget"]
@@ -169,6 +171,8 @@ export const learning = (store: Private): LearnKept => store.get("learn", "learn
 export function openSuggest(o: {
   ais: Pick<Ais, "pick">; private: Private; views: Views; now(): number
   later?: (ms: number, done: () => void) => () => void
+  /** The learnings of the person's other Macs. */
+  others?(): Habit[]
 }): { handlers: Pick<Handlers, "suggest" | "learn">; close(): void } {
   const store = o.private
   const later = o.later ?? ((ms, done) => { const timer = setTimeout(done, ms).unref(); return () => clearTimeout(timer) })
@@ -177,11 +181,15 @@ export function openSuggest(o: {
   let known: Habit[] | undefined
   const all = () => known ??= habits({ jobs: store.list("job"), recipes: store.list("recipe"), picks: store.list("pick"), learn: learn() })
   const off = store.onChange(kind => {
+    if (kind === "pressed") return o.views.changed("learnings")
     if (kind !== "job" && kind !== "recipe" && kind !== "pick" && kind !== "learn") return
     known = undefined
     o.views.changed("learnings")
   })
-  o.views.provide("learnings", () => ({ on: learn().on, lines: all().map(({ id, words, from }) => ({ id, words, from })) }))
+  o.views.provide("learnings", () => {
+    const buttons = pressesShown(store)
+    return { on: learn().on, lines: all().map(({ id, words, from }) => ({ id, words, from })), ...(buttons.length && { buttons }) }
+  })
 
   let helper: { id: string; model: string | undefined; quick: Quick } | undefined
   let rest = () => {}
@@ -215,7 +223,7 @@ export function openSuggest(o: {
     const mine = new AbortController()
     cut = mine
     asking.warm()
-    const known = all() // none with learning off: then nothing of the person goes but what is in the box
+    const known = joined(all(), o.others?.() ?? []) // none with learning off: then nothing of the person goes but what is in the box
     const habitsNow = summary(known)
     const sent = JSON.stringify({ text, tags: tags.map(({ part, say }) => ({ part, say })), skipped, ...(habitsNow && { habits: habitsNow }), now: clock(o.now()) })
     shown = { id: id ?? "", parts: [] }
@@ -252,8 +260,10 @@ export function openSuggest(o: {
       (job !== undefined && !text(100)(job)) || (picks !== undefined && !(Array.isArray(picks) && picks.length <= 20))) throw new Sorry("Pact couldn't use that. Check what you entered and try again.")
     const now = learn()
     if (on !== undefined) store.put("learn", "learn", { ...now, on })
+    if (remove !== undefined && store.get("pressed", remove)) return store.remove("pressed", remove)
     if (remove !== undefined && !now.removed.includes(remove)) store.put("learn", "learn", { ...learn(), removed: [...learn().removed, remove].slice(-200) })
     if (clear) {
+      for (const one of store.list("pressed")) store.remove("pressed", one.id)
       for (const one of store.list("pick")) store.remove("pick", one.id)
       store.put("learn", "learn", { on: learn().on, since: o.now(), removed: [] })
     }

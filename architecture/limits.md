@@ -28,6 +28,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `room.invitationWords` | 20 | Times one invitation may show new words to compare. Both sides hold to it. |
 | `room.mailedAtOnce` | 10 | Addresses in one send of invitations. |
 | `room.mailedOpen` | 40 | Mailed invitations of one person that wait for an answer at once. |
+| `room.perInvitation` | 12 | Rooms one invitation can add somebody to. Their codes travel in one sealed message of at most 2,048 characters. |
 | `room.mailedDays` | 7 | Days a mailed invitation or its link works. |
 | `room.mailedBytes` | 32768 | Bytes one request to the function that mails invitations may hold. |
 | `room.placeDays` | 7 | Days a place is kept for someone who confirmed, until their Mac joins. |
@@ -35,6 +36,19 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `chat.lines` | 500 | Lines of a room's chat that a Mac keeps. |
 | `chat.letters` | 4000 | Letters of one line: in a room's chat, in a shared job and on a call. |
 | `call.overSeconds` | 60 | Seconds a call waits for more words after its job is over, before it ends. |
+| `found.blocks` | 12 | Pieces a finished job's result is made of. |
+| `found.options` | 8 | Choices in one piece. |
+| `found.rows` | 30 | Rows of one comparison or receipt. |
+| `found.columns` | 6 | Columns of one comparison. |
+| `found.points` | 60 | Points of one chart. |
+| `found.items` | 12 | Things in one list of a result. |
+| `found.lines` | 6 | Extra lines of one choice. |
+| `found.buttons` | 4 | Free buttons in one piece. |
+| `found.sources` | 8 | Places a result names as its sources. |
+| `found.letters` | 200 | Letters of one name, line or cell. |
+| `found.wordLetters` | 4000 | Letters of one piece of writing. |
+| `found.buttonLetters` | 60 | Letters on one button. |
+| `found.addressLetters` | 2000 | Letters of one web address. |
 | `film.quietSeconds` | 60 | Seconds the making of a job's video may show no progress before Pact gives it up and keeps the recording as it is. |
 | `sharedJob.devicesAdded` | 20 | Devices one person adds to a shared job in all, gone ones too. |
 | `sharedJob.questionsOpen` | 10 | Questions of one person open at once. |
@@ -59,6 +73,10 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `watch.words` | 8 | Words in them. |
 | `watch.perPerson` | 200 | Such watches of one person that a room reads. |
 | `watch.tipHours` | 24 | Hours after which a tip says nothing about now. |
+| `graph.offered` | 60 | Notes, recipes and promises the quick model chooses from for a job. Of more than this, Pact first finds the likeliest itself. |
+| `graph.placeNotes` | 20 | Notes of Pact's own that go along for one site or app, the most helpful first. What a person wrote always goes along. |
+| `graph.unhelpful` | 8 | Jobs a note of Pact's own can go along with and never be a help in before it is set aside. |
+| `graph.tasks` | 60 | Names of tasks the quick model can choose from before it makes a new one, the commonest first. |
 | `promise.whatLetters` | 500 | Letters of what a promise is about that the others in its room are sent. The promise itself has no such bound. |
 | `promise.beatSeconds` | 60 | Seconds between two times Pact checks whether a look is due. |
 | `promise.daysAfter` | 7 | Days after its date that a promise's record still takes entries. A promise without a date has no end: it runs until its person releases it. |
@@ -73,7 +91,7 @@ from there. The numbers have to be whole and above zero, and each name below has
 | `app.saidBytes` | 1048576 | Bytes a window or a paired browser may say at once. |
 | `app.unreadBytes` | 33554432 | Bytes waiting for a window that isn't reading, after which it starts again. |
 | `app.updateMegabytes` | 500 | Megabytes of a newer Pact that a Mac downloads to update itself. A release larger than this is not taken. |
-| `app.macAnswerSeconds` | 30 | Seconds one Mac waits for another Mac of the same person to answer something passed on to it. |
+| `app.macAnswerSeconds` | 30 | Seconds one Mac waits for another Mac of the same person to answer something asked of it. |
 | `app.farFiles` | 20 | Files of your other Macs, such as a job's video, that are held here for a moment so they needn't be fetched twice. |
 | `app.unlockSeconds` | 10 | Seconds a Mac has to unlock after its person gave the password from their phone, before Pact says that it is still locked. |
 | `portal.browsers` | 100 | Browsers paired with one Mac. |

@@ -7,12 +7,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { written } from "../../../engine/src/money.ts"
 import type { Draft, Job, Message, PlanStep } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { direct } from "../wire.ts"
 import { farOf } from "../../../service/src/mac-id.ts"
-import { away, direct } from "../wire.ts"
+import { beside } from "../look/there.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Block, Line, Pill, Skeleton } from "../look/skeleton.tsx"
 import { Icon } from "../look/icon.tsx"
+import { Found } from "../look/found.tsx"
 import { useCounted } from "../look/resumes.ts"
 import { Question } from "../look/question.tsx"
 import { about, day, ended, size, STATES, time, lineOf } from "../look/words.ts"
@@ -22,31 +24,20 @@ import { FromRecipe } from "./from-recipe.tsx"
 import { RecipeSteps, told } from "./recipes.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Page, PageSkeleton } from "./page.tsx"
+import { KnewCard } from "./run-path.tsx"
 import { Seen } from "./seen.tsx"
 import { CleanUp, StopButton, StopDialog } from "./clean-up.tsx"
 import { SaveProof } from "./proof.tsx"
 import { Making } from "./making.tsx"
 import { OfferLine, useOffers } from "./offer.tsx"
 import { OnMac } from "./now.tsx"
+import { sendBeside } from "./on-mac.ts"
 import { go, Link } from "./router.tsx"
 import { WhyList, WhySkeleton } from "./why.tsx"
 import { Friends, LetSomeoneIn } from "./friends.tsx"
 
 function Controls({ job, onStop }: { job: Job; onStop: () => void }) {
   if (ended(job.state)) return <div className="buttons"><CleanUp job={job} /></div>
-  // The window of a job on another Mac is on that Mac: here it can be carried on and stopped.
-  if (job.on) {
-    return (
-      <div className="buttons">
-        {job.carry && (
-          <Act look="go" icon="play" onPress={() => send("carryOn", { job: job.id })}>
-            Carry on
-          </Act>
-        )}
-        <StopButton onStop={onStop} />
-      </div>
-    )
-  }
   if (job.queued) return <div className="buttons"><LetSomeoneIn job={job.id} /><StopJob job={job} onStop={onStop} /></div>
   return (
     <div className="buttons">
@@ -56,7 +47,7 @@ function Controls({ job, onStop }: { job: Job; onStop: () => void }) {
         </Act>
       )}
       {job.look && (
-        <Act onPress={() => send("look", {})}>Look again</Act>
+        <Act onPress={() => sendBeside(job.id, "look", {})}>Look again</Act>
       )}
       <LetSomeoneIn job={job.id} />
       <StopJob job={job} onStop={onStop} />
@@ -68,7 +59,7 @@ function StopJob({ job, onStop }: { job: Job; onStop: () => void }) {
   const part = usePart(job.part)
   if (!part.list) return <StopButton onStop={onStop} />
   return (
-    <Act look="danger" icon="square" onPress={() => send("help", { room: job.part!.room!, list: part.list!.id, yes: false })}>
+    <Act look="danger" icon="square" onPress={() => send("help", { room: job.part!.room!, list: beside(job.id, part.list!.id), yes: false })}>
       Stop helping
     </Act>
   )
@@ -101,28 +92,6 @@ export function Plan({ plan, goal }: { plan: PlanStep[]; goal?: string }) {
   )
 }
 
-function Earlier({ using, over }: { using: NonNullable<Job["using"]>; over: boolean }) {
-  const me = useView("me")
-  return (
-    <section className="panel gel" aria-labelledby="earlier">
-      <h2 id="earlier">From earlier jobs</h2>
-      <p className="note">
-        {me?.pact ?? "Pact"} {over ? "had" : "has"} {using.length === 1 ? "this" : "these"} to help with this job.
-      </p>
-      <ul className="earlier">
-        {using.map((one) => (
-          <li key={one.id}>
-            <Link to={one.kind === "recipe" ? `/records/recipes/${one.id}` : "/records/learnings"}>
-              <span>{one.title}</span>
-              <Icon name="chevron-right" size={16} />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 function Said({ job }: { job: Job }) {
   const me = useView("me")
   const [words, setWords] = useState("")
@@ -137,14 +106,19 @@ function Said({ job }: { job: Job }) {
         const started = await send("say", { job: job.id, words: said })
         setWords("")
         if (started) go(`/job/${started.job}`)
-        else if (open && !job.promise && !job.on) offers.wrote()
+        else if (open && !job.promise) offers.wrote()
       })
   }
   const box = open ? (job.promise ? "Tell Pact what should change" : "Tell Pact something") : "Tell Pact more"
+  async function press(words: string) {
+    const started = await send("say", { job: job.id, words })
+    if (started) go(`/job/${started.job}`)
+  }
   const lines = useRef<HTMLDivElement>(null)
   const answer = useRef<HTMLLIElement>(null)
   const newest = useRef(true)
   const said = job.result && !job.chat.some((message) => message.about === "result") ? [...job.chat, { id: "result", from: "pact" as const, words: job.result, at: job.ended ?? job.started, about: "result" as const }] : job.chat
+  const laid = job.found && said.findLast((message) => message.about === "result")
   useLayoutEffect(() => {
     if (!newest.current || !lines.current) return
     // A finished job opens at the start of what Pact answered, not at its last line.
@@ -152,11 +126,11 @@ function Said({ job }: { job: Job }) {
   }, [said.length, open])
   const form = (
     <form className="say gel" onSubmit={say}>
-      <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && !job.on && offers.writing())} />
+      <input aria-label={box} placeholder={box} value={words} onChange={(event) => (setWords(event.target.value), event.target.value && offers.writing())} />
       <Button submit look="go" className="round" busy={busy} aria-label="Send">
         <Icon name="arrow-up" />
       </Button>
-      {!job.on && <CallButton job={job.id} />}
+      {!job.on?.away && <CallButton job={job.id} />}
     </form>
   )
   return (
@@ -172,12 +146,23 @@ function Said({ job }: { job: Job }) {
             </li>
             {said.map((message: Message) => {
               const result = message.about === "result"
+              const found = message === laid ? job.found : undefined
               return (
-                <li key={message.id} ref={result ? answer : undefined} data-from={message.from} data-result={result || undefined}>
+                <li key={message.id} ref={result ? answer : undefined} data-from={message.from} data-result={result || undefined} data-found={found ? true : undefined}>
                   <span className="hidden">{message.from === "you" ? "You" : (me?.pact ?? "Pact")}: </span>
                   {result ? (
                     <div className="chat-result">
-                      <Markdown text={message.words} theirs={!!job.list} />
+                      {found ? (
+                        <>
+                          <Found found={found} went={job.went} theirs={!!job.list} onPress={press} />
+                          <details className="found-words">
+                            <summary>In words</summary>
+                            <Markdown text={message.words} theirs={!!job.list} />
+                          </details>
+                        </>
+                      ) : (
+                        <Markdown text={message.words} theirs={!!job.list} />
+                      )}
                     </div>
                   ) : (
                     <p>{message.words}</p>
@@ -337,14 +322,14 @@ function Body({ job }: { job: Job }) {
       {job.control === "you" && !over && (
         <Card className="notice">
           <p>You’re in control. {me?.pact ?? "Pact"} can’t see the screen until you hand back.</p>
-          {!job.on && (
+          {!job.on?.away && (
             <Act data-turn="back" next="[data-turn]" look="go" icon="hand" onPress={() => send("back", { job: job.id })}>
               Hand back
             </Act>
           )}
         </Card>
       )}
-      {!over && !job.on && <Friends job={job.id} />}
+      {!over && <Friends job={job.id} />}
       {offered && (
         <Card className="notice">
           <p>This has worked twice. Save it, and next time is quicker.</p>
@@ -380,8 +365,8 @@ function Body({ job }: { job: Job }) {
         </div>
         <div className="job-side">
           <Plan plan={job.plan} goal={job.goal} />
-          {!!job.using?.length && <Earlier using={job.using} over={over} />}
-          {!over && !job.list && !job.part && !job.on && <GetHelp job={job.id} />}
+          {!job.part && <KnewCard path={job.path} met={job.met} over={over} />}
+          {!over && !job.list && !job.part && <GetHelp job={job.id} />}
           {over && <Kept job={job} />}
           {over && !job.recipe && !offered && (
             <Button icon="layers" onClick={() => setSaving(true)} hidden={job.state !== "done"}>

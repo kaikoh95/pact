@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import type { Friend } from "../../../service/src/contract.ts"
-import { send, useView } from "../line.ts"
+import { send } from "../line.ts"
+import { useViewAt } from "../look/there.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Card, Problem } from "../look/button.tsx"
 import { time } from "../look/words.ts"
@@ -48,8 +49,8 @@ function FriendLines({ list }: { list: Friend[] }) {
 }
 
 function Invite({ job, onClose }: { job: string; onClose: () => void }) {
-  const browsers = useView("browsers")
-  const friends = (useView("known")?.list ?? []).filter((one) => one.job === undefined)
+  const browsers = useViewAt(job, "browsers")
+  const friends = (useViewAt(job, "known")?.list ?? []).filter((one) => one.job === undefined)
   const [picked, setPicked] = useState("")
   const friend = friends.find((one) => one.id === picked && one.reach)
   const [name, setName] = useState("")
@@ -66,7 +67,7 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
     return () => clearInterval(tick)
   }, [])
   const called = name.trim()
-  const ask = browsers?.asks?.[0]
+  const ask = browsers?.asks?.find((one) => one.friend)
   const left = code ? Math.max(0, code.until - now) : 0
   const letIn = () =>
     void run(async () => {
@@ -156,12 +157,12 @@ function Invite({ job, onClose }: { job: string; onClose: () => void }) {
 }
 
 export function Friends({ job }: { job: string }) {
-  const friends = useView("friends")
+  const friends = useViewAt(job, "friends")
   return <FriendLines list={(friends?.list ?? []).filter((one) => one.job === job)} />
 }
 
 export function LetSomeoneIn({ job }: { job: string }) {
-  const browsers = useView("browsers")
+  const browsers = useViewAt(job, "browsers")
   const [inviting, setInviting] = useState(false)
   return (
     <>

@@ -30,6 +30,7 @@ export const words = {
   heading: "{name} adds you to their Circle",
   body: "{name} uses Pact, an app that does things on a Mac and asks before it pays. Confirm, and you are in {name}\u2019s Circle: they can let you in to watch or help with a job. Nothing is shared until then.",
   circle: "and to the room",
+  circles: "and to the rooms",
   second: "and asks you to be their second yes for purchases above",
   preview: "{name} adds you to their Circle in Pact. Open it to see what they ask, then confirm or decline.",
   button: "Open the invitation",
@@ -52,10 +53,10 @@ const LOGO = "/icon-192.png"
 const FONT = "Figtree,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 export function invitation(
-  o: { name: string; portal: string; token: string; avatar?: Avatar; circle?: string; second?: { cents: number; currency: string } },
+  o: { name: string; portal: string; token: string; avatar?: Avatar; circle?: string; rooms?: unknown; second?: { cents: number; currency: string } },
 ) {
   const circle = o.circle === undefined ? "" : shown(o.circle), sum = o.second ? amount(o.second.cents, o.second.currency) : ""
-  const tiles = [...circle ? [{ line: words.circle, large: circle, size: 24 }] : [], ...sum ? [{ line: words.second, large: sum, size: 30 }] : []]
+  const tiles = [...circle ? [{ line: Number.isSafeInteger(o.rooms) && (o.rooms as number) > 1 ? words.circles : words.circle, large: circle, size: 24 }] : [], ...sum ? [{ line: words.second, large: sum, size: 30 }] : []]
   const link = `${o.portal}/portal/#invite=${o.token}`
   const home = o.portal.replace(/^https?:\/\//, "")
   const initial = ([...o.name][0] ?? "").toLocaleUpperCase()

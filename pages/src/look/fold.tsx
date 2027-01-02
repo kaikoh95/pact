@@ -2,8 +2,8 @@ import { useId, useState, type ReactNode } from "react"
 import { Icon } from "./icon.tsx"
 
 /** A row of a list that opens to show the rest of it. */
-export function Fold({ name, end, children }: { name: ReactNode; end?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+export function Fold({ name, end, start = false, children }: { name: ReactNode; end?: ReactNode; start?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(start)
   const more = useId()
   return (
     <>

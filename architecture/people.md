@@ -22,7 +22,7 @@ You choose the job, whether they may watch or control, and for how long. They op
 
 - They see that job's window and nothing else on your Mac, unless you choose to show the whole screen.
 - Private fields, and the apps and sites you switched off, stay hidden from them.
-- When they press something that matters, **you** are asked. What you allowed ahead of time for your own Pact doesn't count for
+- When they press something that matters, **you** are asked. What your limits let your own Pact do without asking doesn't count for
   them.
 - You can end it at any moment. It also ends when Pact restarts.
 

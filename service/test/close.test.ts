@@ -43,7 +43,7 @@ function world(t: TestContext) {
       } as Record<string, unknown>)[what] as never ?? {} as never
     },
   }
-  const jobs = openJobs({ home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), allow() {}, onPause: () => () => {} })
+  const jobs = openJobs({ home, record, private: store, hands, views, keys, ais, now: () => T, later: soon, looked: Promise.resolve(), onPause: () => () => {} })
   t.after(() => { jobs.close(); views.close(); record.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   return {
     jobs, store, closed, mac,

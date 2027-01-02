@@ -69,8 +69,7 @@ export function decide(state: State, action: string, mine: { limits: Limits; spe
   return ask(meaning === "unsure" && !mine.always ? "unsure" : "needs_yes")
 
   function ahead(): boolean {
-    if (meaning === "send" && limits.messages === "people" && to !== undefined && limits.people.some(p => same(p, to))) return true
-    return meaning !== "unsure" && limits.free.some(f => f.what === meaning && now < f.until && (f.where === undefined || isAt(where, f.where)))
+    return meaning === "send" && limits.messages === "people" && to !== undefined && limits.people.some(p => same(p, to))
   }
 }
 

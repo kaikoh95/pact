@@ -4,7 +4,7 @@ import { execFile } from "node:child_process"
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { WebSocket } from "ws"
-import { accountOf, begin, end, exchange, mailsAt, random, renew, signsAs, usable, type Account, type Project, type Tokens } from "../../sealed/src/passport.ts"
+import { accountOf, begin, end, exchange, mailsAt, managesAt, random, renew, signsAs, usable, type Account, type Project, type Tokens } from "../../sealed/src/passport.ts"
 import type { Browser, Commands, Views as Seen } from "./contract.ts"
 import { writeSafe } from "./keys.ts"
 import { Sorry } from "./line.ts"
@@ -53,7 +53,7 @@ export function openAccount(o: {
   enter(meet: string, as: { print: string; key: string; sign: string; name: string }): Promise<OnAccount | undefined>
   id(): string | undefined
   signs(): string | undefined
-  invite(action: "invite" | "look" | "cancel" | "untie" | "way" | "adopt", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
+  invite(action: "invite" | "look" | "waiting" | "cancel" | "untie" | "way" | "adopt", details: Record<string, unknown>): Promise<{ status: number; said: Record<string, unknown> }>
   close(): void
 } {
   const path = join(o.home, "account.json"), back = `${o.at}/`
@@ -107,7 +107,8 @@ export function openAccount(o: {
     ws.send(about)
   }
 
-  function out() {
+  /** keep: the person signed out themselves, which ends no pairing. An account that is refused or changed takes its browsers along. */
+  function out(keep?: "browsers") {
     const was = kept
     others = []
     kept = asked = undefined
@@ -118,7 +119,7 @@ export function openAccount(o: {
     ws = undefined
     old?.terminate()
     rmSync(path, { force: true })
-    for (const browser of o.portal.list()) if (browser.by === "account") o.portal.end(browser.id)
+    if (!keep) for (const browser of o.portal.list()) if (browser.by === "account") o.portal.end(browser.id)
     o.changed()
     return was
   }
@@ -263,7 +264,7 @@ export function openAccount(o: {
     since: () => kept?.since,
     tell,
     seen() {
-      const called = typeof project?.name === "string" && { with: project.name.slice(0, 40) }
+      const manage = managesAt(project), called = { ...typeof project?.name === "string" && { with: project.name.slice(0, 40) }, ...manage !== undefined && { manage } }
       if (kept) return { name: kept.name || "Your account", ...called, ...others.length > 0 && { macs: others.map(({ meet, name, about }) => ({ meet, name, ...!about ? { older: true as const } : (about.as === "off" || about.as === "main") && { off: true as const } })) } }
       if (!project) {
         if (o.now() - tried > 60_000) void config()
@@ -274,7 +275,7 @@ export function openAccount(o: {
     async ask(details, here) {
       const said = Object(details) as { in?: unknown; out?: unknown; code?: unknown }
       if (said.out === true) {
-        const was = out()
+        const was = out("browsers")
         if (was && project) void end(project, was.tokens.access)
         return {}
       }

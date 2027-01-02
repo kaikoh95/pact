@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { written } from "../../../engine/src/money.ts"
-import type { JobLine } from "../../../service/src/contract.ts"
+import type { Job, JobLine } from "../../../service/src/contract.ts"
 import { farOf } from "../../../service/src/mac-id.ts"
 import { send, useView } from "../line.ts"
 import { Button } from "../look/button.tsx"
 import { Icon } from "../look/icon.tsx"
 import { useNarrow } from "../look/narrow.ts"
+import { useLanded } from "../look/landed.ts"
 import { FIRST, Rows, useShown } from "../look/rows.tsx"
 import { Line, Pill, Row, Skeleton } from "../look/skeleton.tsx"
 import { day, STATES } from "../look/words.ts"
@@ -42,15 +43,14 @@ function PickedSkeleton() {
   )
 }
 
-function Picked({ id, alone }: { id: string; alone: boolean }) {
-  const job = useView(`job/${id}`)
+function Picked({ id, job, alone }: { id: string; job: Job | null | undefined; alone: boolean }) {
   const far = farOf(id)
   const mac = useView(far ? "myMacs" : undefined)?.macs.find((one) => one.id === far!.mac)?.name
   return (
     <section className="history-why panel gel" aria-labelledby="why">
       <h2 id="why">Why?</h2>
       {job === undefined && (
-        <Skeleton>
+        <Skeleton now>
           <PickedSkeleton />
         </Skeleton>
       )}
@@ -172,8 +172,12 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
   const history = sent ?? last.current
   const shown = picked ?? history?.jobs[0]?.id
   // Without the list beside it, one job is a page of its own.
-  const alone = useNarrow() && !!picked
-  const one = useView(alone ? `job/${picked}` : undefined) ?? history?.jobs.find((job) => job.id === picked)
+  const narrow = useNarrow(), alone = narrow && !!picked
+  const sentJob = useView(shown === undefined ? undefined : `job/${shown}`)
+  const job = useLanded(shown, sentJob)
+  const opening = useRef(true)
+  if (history && (shown === undefined || job.at || job.slow)) opening.current = false
+  const one = (alone ? sentJob : undefined) ?? history?.jobs.find((job) => job.id === picked)
 
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
@@ -227,7 +231,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
           </div>
         </div>
       )}
-      {!history && (
+      {opening.current && (
         <Skeleton>
           <div className="history" data-picked={picked ? true : undefined}>
             <div className="history-list">
@@ -246,13 +250,13 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
           </div>
         </Skeleton>
       )}
-      {history?.total === 0 && !wanted && (
+      {!opening.current && history?.total === 0 && !wanted && (
         <div className="empty">
           <Icon name="list" size={32} />
           {history.away ? <Away macs={history.away} /> : <p>Nothing has finished yet. What Pact does for you shows up here, with who did what.</p>}
         </div>
       )}
-      {history && (history.total > 0 || wanted) && (
+      {!opening.current && history && (history.total > 0 || wanted) && (
         <div className="history" data-picked={picked ? true : undefined}>
           {history.total === 0 ? (
             <p className="empty">Nothing with that name.</p>
@@ -308,7 +312,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
                     </label>
                   ) : (
                     <div className="history-with">
-                      <Link className="card history-row" to={`${HISTORY}/${job.id}`} aria-current={job.id === shown ? "true" : undefined}>
+                      <Link className="card history-row" to={`${HISTORY}/${job.id}`} still={!narrow} aria-current={job.id === shown ? "true" : undefined}>
                         {words}
                       </Link>
                       <CleanUp job={job} />
@@ -318,7 +322,7 @@ export function History({ picked, tabs }: { picked: string | undefined; tabs: Re
               </Rows>
             </div>
           )}
-          {shown && <Picked key={shown} id={shown} alone={alone} />}
+          {shown && <Picked key={job.at?.id ?? shown} id={job.at?.id ?? shown} job={job.at?.value} alone={alone} />}
           {asking && <ForgetDialog jobs={asking} onClose={() => setAsking(undefined)} onDone={(still) => forgotten(asking, still)} />}
           {making && <MakeRecipes jobs={making} onClose={() => setMaking(undefined)} onDone={() => (setMaking(undefined), leave())} />}
         </div>

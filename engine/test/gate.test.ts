@@ -196,18 +196,11 @@ test("an answer to a prompt of the Mac is asked about each time, whatever else w
   assert.deepEqual(always(asked("book"), {}), { outcome: "ask", reason: "needs_yes" })
 })
 const free = (more: Partial<Limits["free"][number]> = {}) => ({ limits: { free: [{ what: "book" as const, until: 100, ...more }] } })
-test("limits.free covers its kind of thing until it ends", () => {
-  is(asked("book"), "allow", "allowed_ahead", free())
-  is(asked("book"), "ask", "needs_yes", { ...free(), now: 100 })
-  is(asked("send"), "ask", "needs_yes", free())
-  is(asked("book", {}, false), "refuse", "unproven", free())
-})
-test("limits.free matches where as switched-off sites do", () => {
-  is(asked("book"), "allow", "allowed_ahead", free({ where: "example" }))
-  is(asked("book"), "allow", "allowed_ahead", free({ where: "com.apple.safari" }))
-  is(asked("book", { where: { app: "a", site: "www.shop.example" } }), "allow", "allowed_ahead", free({ where: "shop.example" }))
-  is(asked("book"), "ask", "needs_yes", free({ where: "other.example" }))
-  is(asked("book"), "ask", "needs_yes", free({ where: "" }))
+test("what is sensitive is asked every time, also where an older Pact allowed it for the day", () => {
+  for (const meaning of ["book", "send", "delete", "share", "sign_in"] as const) {
+    is(asked(meaning), "ask", "needs_yes", { limits: { free: [{ what: meaning, until: 100 }] } })
+    is(asked(meaning), "ask", "needs_yes", { limits: { free: [{ what: meaning, where: "example", until: 100 }] } })
+  }
 })
 test("limits.free never covers paying, nor anything that comes with a price", () => {
   const o = { limits: { free: [{ what: "pay" as never, until: 100 }, { what: "book" as const, until: 100 }] } }

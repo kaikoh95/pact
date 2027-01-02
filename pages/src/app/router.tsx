@@ -13,10 +13,10 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export function go(to: string, replace = false) {
+export function go(to: string, replace = false, still = false) {
   if (BASE + to !== location.pathname + location.search) {
     history[replace ? "replaceState" : "pushState"](null, "", BASE + to)
-    scrollTo(0, 0)
+    if (!still) scrollTo(0, 0)
   }
   listeners.forEach((listener) => listener())
 }
@@ -28,12 +28,13 @@ const path = () => location.pathname.slice(BASE.length) || "/"
 export const atHome = () => path() === "/"
 export const usePath = () => useSyncExternalStore(subscribe, path)
 
-export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+/** still: what it opens stands beside it, so the page stays where it is scrolled to. */
+export function Link({ to, still, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; still?: boolean }) {
   function follow(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event)
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    go(to)
+    go(to, false, still)
   }
   return <a {...rest} href={BASE + to} onClick={follow} />
 }

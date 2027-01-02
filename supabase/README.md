@@ -8,13 +8,15 @@ The page adds an address by calling `pact.register_interest` with the project's 
 
 Pact has one invitation. It always adds someone to the inviter's Circle, and it can also add them to a room or ask them to say a second yes. It goes as a mail, a link or a code to scan, and all three open one page of the portal, where the invited person signs in, sees who invites them and as what, and presses Confirm or Decline. That needs sign-in (the portal's `SUPABASE_URL`, `SUPABASE_KEY` and `PASSPORT_CLIENT`) and three things from here:
 
-- the migration `pact_one_invite`, after the four `pact_invite` ones before it. In the schema `pact` it keeps:
+- the migrations `pact_one_invite`, after the four `pact_invite` ones before it, and `pact_invitation_waiting`. In the schema `pact` it keeps:
   - an invitation, for at most seven days: a hash of its token, the inviting account's id, for a mailed one a hash of the token with the invited address, whether it adds to a room or asks for a second yes, and a card (the inviter's name, the room's name, the amount) sealed with the token, which is in the link alone;
   - a tie, once someone confirmed: the inviting account's id, a hash of the confirming account's id, and that account's address and name sealed to a key of the inviting Mac;
   - the public keys that each browser of the confirming account left under the tie, and what the inviting Mac sealed to each of them;
   - for people who accepted under Pact 0.1.10 to 0.1.12, the public signing key of the browser they accepted with, until that browser ties itself to its account.
 
-  No address is stored in the clear and nothing secret is stored at all. Only the function's role reaches any of it, and only through the migration's functions.
+  - for a mailed invitation, so that Pact can list it for the person it went to: a keyed hash of the address, and the token sealed with a key made from that address. Both come from the function's own secret, `PACT_INVITE_SIGNING`, which the database never holds. Without that secret none of this is kept, and an invitation opens from its mail alone. The function gives the token only to a caller signed in with that address.
+
+  No address and no token is stored in the clear. Only the function's role reaches any of it, and only through the migration's functions.
 - the Edge Function [pact-invite](functions/pact-invite), which sends the mail through [Resend](https://resend.com). It sends for a signed-in, confirmed account only, its own fixed words only, with a link to the portal named in its own settings. One call makes one to ten invitations. After a send an account waits 30 seconds, it makes twenty a day, and everyone together fifty an hour. A link counts as a mail does.
 - the function's settings, as secrets of your project. Their values are yours and belong in no file here.
 

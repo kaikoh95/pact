@@ -15,6 +15,7 @@ import { day, filmName, length, size } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
 import { Missing } from "./job.tsx"
 import { Making } from "./making.tsx"
+import { sendBeside } from "./on-mac.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 
 type Timed = Step & { second: number }
@@ -393,9 +394,7 @@ function Player({ job }: { job: Job }) {
               busy={remove.busy}
               onClick={() =>
                 void remove.run(async () => {
-                  const far = farOf(job.id)
-                  if (far) await send("onOther", { mac: far.mac, do: "tidy", with: { what: "recordings", ids: [far.id] } })
-                  else await send("tidy", { what: "recordings", ids: [job.id] })
+                  await sendBeside(job.id, "tidy", { what: "recordings", ids: [farOf(job.id)?.id ?? job.id] })
                   for (const small of [false, true]) job.recordings.forEach((_, i) => unkeep(partOf(small, i)))
                   setDeleted(true)
                   setAsking(false)

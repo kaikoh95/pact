@@ -1,12 +1,13 @@
 import { useNoMac } from "../line.ts"
 import type { ReactNode } from "react"
 
-export function Skeleton({ children }: { children: ReactNode }) {
+/** now: it takes the place of something, so it doesn't wait to be seen. */
+export function Skeleton({ now, children }: { now?: boolean; children: ReactNode }) {
   if (useNoMac()) return <p className="note">This shows when a Mac of yours is online.</p>
   return (
     <div className="skeleton" role="status">
       <span className="hidden">Loading</span>
-      <div className="skeleton-shapes" aria-hidden="true">
+      <div className="skeleton-shapes" data-now={now || undefined} aria-hidden="true">
         {children}
       </div>
     </div>

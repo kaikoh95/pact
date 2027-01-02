@@ -9,13 +9,15 @@ const NOISE = 65_535 // the longest message the sealed lines' protocol has
 
 const NAMES: { [Group in keyof PlatformLimits]: PlatformLimits[Group] extends number ? null : (keyof PlatformLimits[Group])[] } = {
   people: null, devices: null, entries: null, lines: null,
-  room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "mailedDays", "mailedBytes", "placeDays", "leftDays"],
+  room: ["macs", "nameLetters", "cardVersions", "sharedJobs", "wishes", "invitationHours", "invitationTries", "invitationWords", "mailedAtOnce", "mailedOpen", "perInvitation", "mailedDays", "mailedBytes", "placeDays", "leftDays"],
   chat: ["lines", "letters"],
   call: ["overSeconds"],
+  found: ["blocks", "options", "rows", "columns", "points", "items", "lines", "buttons", "sources", "letters", "wordLetters", "buttonLetters", "addressLetters"],
   film: ["quietSeconds"],
   sharedJob: ["devicesAdded", "questionsOpen", "questionsPerKey", "questionsEver", "joinMinutes", "questionMinutes", "days", "chatLines", "entriesAhead", "signedWaiting"],
   list: ["parts", "versions", "offers", "takings", "places", "perPerson", "partLetters", "files", "megabytes"],
   watch: ["letters", "words", "perPerson", "tipHours"],
+  graph: ["offered", "placeNotes", "unhelpful", "tasks"],
   promise: ["whatLetters", "beatSeconds", "daysAfter"],
   job: ["visitMinutes", "recipeSteps", "quietSeconds", "noticeSeconds"],
   app: ["codeSeconds", "codes", "windows", "commandsAtOnce", "saidBytes", "unreadBytes", "updateMegabytes", "macAnswerSeconds", "farFiles", "unlockSeconds"],
@@ -43,8 +45,9 @@ function readLimits(from: unknown): PlatformLimits {
   if (other !== undefined) throw extra(other)
 
   const all = given as PlatformLimits
-  const { people, lines, devices, room, sharedJob, portal, relay } = all
+  const { people, lines, devices, chat, found, room, sharedJob, portal, relay } = all
   const must = (holds: boolean, why: string) => { if (!holds) throw new Error(`limits.json: ${why}`) }
+  must(found.buttonLetters + 3 * found.letters + 10 <= chat.letters, '"chat.letters" has to hold what a press of a result\'s button says: "found.buttonLetters" and three times "found.letters", and 10 more.')
   must(people >= 2, '"people" has to be at least 2, which is what a shared job takes.')
   must(lines >= people - 1 + OWN, `"lines" has to be at least ${people - 1 + OWN} for ${people} people: one for each other person, and ${OWN} for a Mac's own phones and browsers.`)
   must(relay.passes >= people - 1, `"relay.passes" has to be at least ${people - 1} for ${people} people: every other person of a room needs a pass at a Mac's meeting point.`)

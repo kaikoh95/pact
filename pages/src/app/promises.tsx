@@ -1,7 +1,8 @@
+import { NOTHING, RunPath } from "./run-path.tsx"
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { typedCents, written } from "../../../engine/src/money.ts"
 import { clock, dated, when, type Every } from "../../../engine/src/promise.ts"
-import type { Commands, PromiseLine, PromiseLook, PromiseNote, PromiseSighting, PromiseWhole } from "../../../service/src/contract.ts"
+import type { Commands, Met, PromiseLine, PromiseLook, PromiseNote, PromiseSighting, PromiseWhole } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Chip, Problem } from "../look/button.tsx"
@@ -228,7 +229,7 @@ function Release({ p, onClose }: { p: PromiseLine; onClose: () => void }) {
   )
 }
 
-function LookFold({ row: { look, said }, currency, under, does }: { row: LookRow; currency: string; under?: true; does?: boolean | undefined }) {
+function LookFold({ row: { look, said }, currency, under, does, met }: { row: LookRow; currency: string; met: Met[] | undefined; under?: true; does?: boolean | undefined }) {
   const bad = look.trouble !== undefined
   return (
     <Fold
@@ -256,11 +257,12 @@ function LookFold({ row: { look, said }, currency, under, does }: { row: LookRow
         </p>
       )}
       {look.told && <p className="note">Told you</p>}
+      {look.path && (look.path.length ? <RunPath path={look.path} met={met ?? []} /> : <p className="note">{NOTHING}</p>)}
     </Fold>
   )
 }
 
-function Day({ day: { at, looks, range, missed }, currency, does }: { day: DayRow; currency: string; does: boolean }) {
+function Day({ day: { at, looks, range, missed }, currency, does, met }: { day: DayRow; currency: string; does: boolean; met: Met[] | undefined }) {
   const [many, more] = useShown()
   const one = does ? "time" : "look"
   return (
@@ -276,7 +278,7 @@ function Day({ day: { at, looks, range, missed }, currency, does }: { day: DayRo
       end={missed > 0 ? <Chip tone="warm">{missed} missed</Chip> : range}
     >
       <Rows items={looks.slice(0, many)} total={looks.length} more={more} scroll label="Looks of this day" className="folds" tall={48}>
-        {(row) => <LookFold row={row} currency={currency} under />}
+        {(row) => <LookFold row={row} currency={currency} met={met} under />}
       </Rows>
     </Fold>
   )
@@ -293,7 +295,7 @@ function Trail({ p, currency }: { p: PromiseWhole; currency: string }) {
         <ol className="folds" data-under>
           {newest.map((row) => (
             <li key={row.id}>
-              <LookFold row={row} currency={currency} does={p.does} />
+              <LookFold row={row} currency={currency} met={p.met} does={p.does} />
             </li>
           ))}
         </ol>
@@ -302,7 +304,7 @@ function Trail({ p, currency }: { p: PromiseWhole; currency: string }) {
         <>
           <h2 id="promise-earlier">Earlier</h2>
           <Rows items={days.slice(0, many)} total={days.length} more={more} scroll label="Earlier days" className="folds" tall={48}>
-            {(day) => <Day day={day} currency={currency} does={!!p.does} />}
+            {(day) => <Day day={day} currency={currency} met={p.met} does={!!p.does} />}
           </Rows>
         </>
       )}
@@ -612,7 +614,7 @@ function PromisePage({ id }: { id: string }) {
                   </Fold>
                 </li>
               )}
-              {!over(p) && p.state !== "paused" && !p.does && !p.on && <PromiseEyes id={p.id} />}
+              {!over(p) && p.state !== "paused" && !p.does && <PromiseEyes id={p.id} />}
               <li>
                 <Link className="fold" to={`/job/${p.id}`}>
                   <b>Its job, with the signed record</b>

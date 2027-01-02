@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useRef, useState, type FormEvent, type ReactNode } from "react"
 import type { Recipe } from "../../../engine/src/types.ts"
 import type { RecipeLine, Views } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
@@ -8,6 +8,7 @@ import { Button, Card, Chip, Problem } from "../look/button.tsx"
 import { Line, Pill, Round, Skeleton } from "../look/skeleton.tsx"
 import { Face } from "../look/face.tsx"
 import { Icon } from "../look/icon.tsx"
+import { useLanded } from "../look/landed.ts"
 import { Rows, useShown } from "../look/rows.tsx"
 import { day } from "../look/words.ts"
 import { Dialog } from "./dialog.tsx"
@@ -210,12 +211,11 @@ function OneSkeleton() {
   )
 }
 
-function One({ id }: { id: string }) {
-  const recipe = useView(`recipe/${id}`)
+function One({ recipe }: { recipe: Views[`recipe/${string}`] | null | undefined }) {
   const [changed, setChanged] = useState<Record<string, string>>({})
   if (recipe === undefined) {
     return (
-      <Skeleton>
+      <Skeleton now>
         <OneSkeleton />
       </Skeleton>
     )
@@ -261,7 +261,7 @@ function One({ id }: { id: string }) {
           <Rename recipe={recipe} />
           <Remove recipe={recipe} />
         </div>
-        {!recipe.on && <ShareRecipe recipe={recipe.id} />}
+        <ShareRecipe recipe={recipe.id} />
       </div>
     </section>
   )
@@ -271,12 +271,15 @@ export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: Re
   const recipes = useView("recipes")
   const shown = picked ?? recipes?.[0]?.id
   // Without the list beside it, one recipe is a page of its own.
-  const alone = useNarrow() && !!picked
+  const narrow = useNarrow(), alone = narrow && !!picked
+  const one = useLanded(shown, useView(shown === undefined ? undefined : `recipe/${shown}`))
+  const opening = useRef(true)
+  if (recipes && (shown === undefined || one.at || one.slow)) opening.current = false
   const [many, more] = useShown()
   return (
     <Page title={alone ? recipes?.find((one) => one.id === picked)?.name ?? "Recipe" : "Records"} back={picked ? { to: RECIPES, words: "All recipes" } : undefined}>
       {!alone && tabs}
-      {!recipes && (
+      {opening.current && (
         <Skeleton>
           <div className="recipes" data-picked={picked ? true : undefined}>
             <div className="recipes-list">
@@ -304,19 +307,19 @@ export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: Re
           </div>
         </Skeleton>
       )}
-      {recipes?.length === 0 && (
+      {!opening.current && recipes?.length === 0 && (
         <div className="empty">
           <Icon name="layers" size={32} />
           <p>No recipes yet. When something works twice, Pact offers to save it, so next time is quicker.</p>
         </div>
       )}
-      {recipes && recipes.length > 0 && (
+      {!opening.current && recipes && recipes.length > 0 && (
         <div className="recipes" data-picked={picked ? true : undefined} data-few={recipes.length < 3 ? true : undefined}>
           <div className="recipes-list">
             <Rows scroll items={recipes.slice(0, many)} total={recipes.length} more={more} label="Your recipes" className="recipe-cards" tall={260}>
               {(recipe) => (
                 <Card className={recipe.id === shown ? "recipe-card picked" : "recipe-card"}>
-                  <Link to={`${RECIPES}/${recipe.id}`} aria-current={recipe.id === shown ? "true" : undefined}>
+                  <Link to={`${RECIPES}/${recipe.id}`} still={!narrow} aria-current={recipe.id === shown ? "true" : undefined}>
                     <span className="recipe-face">
                       <Face kind={recipe.avatar} size={96} />
                     </span>
@@ -331,7 +334,7 @@ export function Recipes({ picked, tabs }: { picked: string | undefined; tabs: Re
               )}
             </Rows>
           </div>
-          {shown && <One key={shown} id={shown} />}
+          {shown && <One key={one.at?.id ?? shown} recipe={one.at?.value} />}
         </div>
       )}
       <FromOthers />

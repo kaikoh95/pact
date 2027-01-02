@@ -39,10 +39,23 @@ sequenceDiagram
 2. **The AI picks one step at a time.** It gets Pact's tools and nothing else (`tools.ts`, `mcp.ts`). It can't click, type or
    read a file by itself.
 3. **Pact works out what the step means.** `engine/src/meaning.ts` reads the control and the page and says, for example,
-   "pay", "send", "harmless" or "unsure". The AI's own description of the step doesn't count.
+   "pay", "send", "harmless" or "unsure". The AI's own description of the step
+   doesn't count. Its word that a press is ordinary does, but never alone: a Book, Sign in, Reply or Share that it says only opens
+   something is taken so only where the whole window, and anything over it, holds nothing yet to do it with (`onlyOpens`).
+   What that button did before on a page that looks the same counts too ([What Pact knows](knowledge.md)).
+   Paying, deleting and giving access are never let through this way.
 4. **The gate decides.** `engine/src/gate.ts` allows it, refuses it or asks you.
 5. **The Mac app does it**, and Pact looks at what happened.
 6. **It is written down.** Each entry is signed and holds the hash of the one before, so a later change shows.
+
+## What a job comes to
+
+The AI ends a job with `finish`. Its words are the result, and are what calls, notices, the record and the proof use.
+With them it may give the same result as pieces to look at (`show`: choices, one fact, a comparison, a chart, a receipt,
+a list, writing, buttons). `found.ts` keeps only what can be shown, the job page draws it (`pages/src/look/found.tsx`)
+and so does the job's video (`pages/src/film/found.ts`). A button is only its words: a press says them to the job,
+with the name, detail and price shown beside it, and nothing an AI could have put out of sight. What Pact itself knows
+was paid or sent stands above the pieces.
 
 ## How the gate decides
 
@@ -55,7 +68,8 @@ The gate goes through its checks in order and stops at the first that applies:
 5. It sends a message, and your limits say never or drafts only: **refuse**.
 6. A shared job's group has to agree first: **ask the group**.
 7. It costs more than your limits, or the amount isn't clear: **ask**, and say so.
-8. You allowed this kind of thing ahead of time: **allow**.
+8. Your limits let it: a payment under the amount you set, or a message to someone you named: **allow**. Booking, deleting, sharing
+   and signing in are asked every time, and so is sending to anyone else.
 9. Anything else: **ask**.
 
 This is a summary. A second yes, spoken answers and parts of a shared job add steps, and the code is the authority.

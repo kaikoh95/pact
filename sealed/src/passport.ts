@@ -2,7 +2,7 @@
 // Mac and the meeting point each use this file, and none of them keeps a list of accounts: the account is whoever the
 // sign-in server says a token belongs to. Nothing here logs, and no email address is read or kept.
 
-export type Project = { url: string; key: string; client: string; name?: string; invite?: string; inviteKey?: string }
+export type Project = { url: string; key: string; client: string; name?: string; manage?: string; invite?: string; inviteKey?: string }
 export type Tokens = { access: string; refresh: string; until: number }
 export type Account = { id: string; name: string }
 
@@ -16,6 +16,9 @@ export const usable = (p: Partial<Project> | undefined): p is Project =>
 
 export const mailsAt = (p: Partial<Project> | null | undefined): string | undefined =>
   typeof p?.invite === "string" && p.invite.length <= 300 && /^https:\/\/[\w.-]+\/[\w./-]*$/.test(p.invite) ? p.invite : undefined
+
+export const managesAt = (p: { manage?: unknown } | null | undefined): string | undefined =>
+  typeof p?.manage === "string" && p.manage.length <= 300 && /^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(p.manage) ? p.manage : undefined
 
 export const signsAs = (p: { inviteKey?: unknown } | null | undefined): string | undefined =>
   typeof p?.inviteKey === "string" && /^[\w-]{43}$/.test(p.inviteKey) ? p.inviteKey : undefined

@@ -279,6 +279,7 @@ function promised(t: TestContext) {
   const promises = openPromises({
     jobs: {
       promises: given => { hooks = given },
+      pathOf: () => [],
       startPromise(ask, promise) {
         const id = `job-${++ids}`
         store.put("job", id, { id, title: promise.what, line: "", state: "waiting", wish: ask.words, ai: "", control: "pact", plan: [], started: now, promise: { what: promise.what } }, id)

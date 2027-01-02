@@ -32,6 +32,7 @@ export function openSound(o: {
   let talks = !o.hold
   let stopped = false
   let letsGo: ReturnType<typeof setTimeout> | undefined
+  let rings: ReturnType<typeof setInterval> | undefined, ringing: GainNode | undefined
   const voices = new Map<number, Voice>()
   const fresh = eachOnce()
 
@@ -132,6 +133,28 @@ export function openSound(o: {
       await context?.resume().catch(() => {})
       return !!context && context.state === "running" && (!microphone || microphone.getAudioTracks().some(track => track.readyState === "live" && !track.muted))
     },
+    /** Two soft notes, again and again until the Mac answers. Only where the page may play sound already. */
+    ring(on: boolean): void {
+      clearInterval(rings)
+      ringing?.gain.cancelScheduledValues(0)
+      ringing?.gain.setTargetAtTime(0, context?.currentTime ?? 0, 0.02)
+      ringing = undefined
+      if (!on || stopped || context?.state !== "running") return
+      const at = context, out = ringing = at.createGain()
+      out.connect(at.destination)
+      const notes = () => [587.33, 783.99].forEach((pitch, i) => {
+        const from = at.currentTime + i * 0.16, note = at.createOscillator(), loud = at.createGain()
+        note.frequency.value = pitch
+        loud.gain.setValueAtTime(0, from)
+        loud.gain.linearRampToValueAtTime(0.045, from + 0.02)
+        loud.gain.exponentialRampToValueAtTime(0.0005, from + 0.42)
+        note.connect(loud).connect(out)
+        note.start(from)
+        note.stop(from + 0.45)
+      })
+      notes()
+      rings = setInterval(notes, 2200)
+    },
     tone: () => mouth?.port.postMessage({ tone: true }),
 
     mute(on: boolean): void {
@@ -149,6 +172,7 @@ export function openSound(o: {
 
     stop(): void {
       stopped = true
+      clearInterval(rings)
       microphone?.getTracks().forEach(track => track.stop())
       if (encoder?.state === "configured") encoder.close()
       encoder = undefined

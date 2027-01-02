@@ -33,7 +33,7 @@ export type Limits = {
   messages: "draft" | "ask" | "people" | "never"
   people: string[]
   off: string[] // apps and sites they have switched off, by bundle id or host name
-  free: { what: Exclude<Weighty, "pay">; where?: string; until: number }[]
+  free: { what: Exclude<Weighty, "pay">; where?: string; until: number }[] // kept so that older records and Macs are still read. The gate never counts it: what is sensitive is asked every time
   second?: { cents: number; from: Id; key: Hex } // above this, someone they trust has to say yes as well
   spoken?: { cents: number; also: Exclude<Weighty, "pay">[] } // what may be agreed out loud. Not there: nothing
 }

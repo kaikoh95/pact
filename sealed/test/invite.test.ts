@@ -1,7 +1,7 @@
 import { limits } from "../../engine/src/limits.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
-import { addresses, addressTrouble, circleStep, hashOf, linkOf, newToken, openCard, openWith, readCircleWay, readWay, sealCard, sealTo, stepOf, TOKEN, vouched, wayAbout, type Card, type Seen } from "../src/invite.ts"
+import { addresses, addressTrouble, circleStep, hashOf, linkOf, newToken, openCard, openWith, readCircleWay, roomsSaid, readWay, sealCard, sealTo, stepOf, TOKEN, vouched, wayAbout, type Card, type Seen } from "../src/invite.ts"
 import { b64, newKeys, writeCode } from "../src/seal.ts"
 
 const keys = () => { const made = newKeys(); return { secret: b64(made.secret), public: b64(made.public) } }
@@ -59,7 +59,8 @@ test("a way opens only with the key it was sealed to, for the tie and the use it
   assert.equal(readWay(me, tie, "friend", sealTo(me.public, wayAbout(tie, "friend"), { meet: "short", mac: way.mac })), undefined, "no meeting point")
   const code = writeCode({ meet: new Uint8Array(16).fill(1), mac: new Uint8Array(32).fill(2), secret: new Uint8Array(16).fill(3) })
   const circle = sealTo(me.public, wayAbout(tie, "circle"), { code, circle: "Hikers" })
-  assert.deepEqual(readCircleWay(me, tie, circle), { code, circle: "Hikers" })
+  assert.deepEqual(readCircleWay(me, tie, circle), { codes: [code], circle: "Hikers" })
+  assert.deepEqual(readCircleWay(me, tie, sealTo(me.public, wayAbout(tie, "circle"), { code, circle: "Hikers and Bikers", more: [code, "x", 3] })), { codes: [code, code], circle: "Hikers and Bikers" })
   assert.equal(readCircleWay(other, tie, circle), undefined)
   assert.equal(readCircleWay(me, tie, sealed), undefined)
   assert.equal(readCircleWay(me, tie, sealTo(me.public, wayAbout(tie, "circle"), { code: "x", circle: "Hikers" })), undefined)
@@ -102,4 +103,15 @@ test("confirmed into a circle: their own Mac joins, and without one they are tol
   assert.equal(circleStep({ macs: 0, offer: true }), "get pact")
   assert.equal(circleStep({ macs: 1 }), "waiting")
   assert.equal(circleStep({ macs: 2, offer: true }), "ready")
+})
+
+test("the names of several rooms stand in one line no longer than one name may be", () => {
+  assert.equal(roomsSaid(["Hikers"]), "Hikers")
+  assert.equal(roomsSaid(["Hikers", "Bikers"]), "Hikers and Bikers")
+  assert.equal(roomsSaid(["A", "B", "C"]), "A, B and C")
+  for (const names of [Array.from({ length: 16 }, (_, i) => `Room number ${i}`), ["x".repeat(60), "y".repeat(60)]]) {
+    const said = roomsSaid(names)
+    assert.ok([...said].length <= 60, said)
+    assert.match(said, / and \d+ more$/)
+  }
 })

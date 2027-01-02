@@ -75,7 +75,7 @@ test("with only the room's yes the usual lines decide: allowed ahead works, and 
 
   const booked = asked(action("a1", "book", { step: "s1" }))
   put(booked, gatekeeper, heard(true))
-  settle(booked, "allow", "allowed_ahead", { limits: { free: [{ what: "book", until: 100 }] } })
+  settle(booked, "ask", "needs_yes", { limits: { free: [{ what: "book", until: 100 }] } })
 
   const not = asked()
   put(not, gatekeeper, heard(true))

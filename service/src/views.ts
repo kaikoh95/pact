@@ -1,3 +1,4 @@
+import { pathOf, pathShown, placesOf } from "./graph.ts"
 import { randomInt } from "node:crypto"
 import { existsSync } from "node:fs"
 import { why } from "../../engine/src/why.ts"
@@ -159,6 +160,7 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
     if (Object.hasOwn(touched, kind)) return views.changed(touched[kind])
     if (kind === "like") { views.changed("likes"); return views.changed(`like/${id}`) }
     if (kind === "known") return
+    if (kind === "noteUse" || kind === "farLike") { views.changed("likes"); return views.changed("like/") }
     if (kind === "recipe") { views.changed("recipes"); views.changed(`recipe/${id}`); views.changed("history/"); views.changed("now"); return views.changed("job/") }
     const of = kind === "job" ? id : job
     views.changed(of === undefined ? "job/" : `job/${of}`)
@@ -175,11 +177,6 @@ export function followStore(views: Views, store: Private, record: Ledger): void 
   })
   record.onWrite(log => { views.changed(`job/${log}`); views.changed("limits") })
 }
-
-const usingOf = (store: Private, job: JobKept): NonNullable<Job["using"]> => [
-  ...(job.using?.notes ?? []).flatMap(id => { const like = store.get("like", id); return like ? [{ id, kind: "note" as const, title: titleOf(like) }] : [] }),
-  ...(job.using?.recipes ?? []).flatMap(id => { const recipe = store.get("recipe", id); return recipe ? [{ id, kind: "recipe" as const, title: recipe.name }] : [] }),
-]
 
 const over = (job: JobKept) => job.state === "done" || job.state === "stopped" || job.state === "failed"
 const newest = (a: JobKept, b: JobKept) => b.started - a.started
@@ -218,15 +215,15 @@ export function storeViews(views: Views, o: {
     if (!job) return null
     const entries = record.entries(id)
     const steps = store.list("step", id)
-    const using = usingOf(store, job)
+    const path = pathShown(store, pathOf(job))
     const deeds = new Map(steps.map(step => [step.id, step]))
     const recordings = (job.recordings ?? []).flatMap(({ file, from, started, seconds, bytes, ended, whole }) =>
       seconds === undefined || !existsSync(file) ? [] : [{ url: files.address(file), from, started, seconds, bytes: bytes!, ...smaller(file), file: asRead(file), ...(ended && { ended }), ...(whole && { whole }) }])
     const making = o.making?.(id)
     return {
       ...line(job),
-      wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...(using.length && { using }), steps, chat: store.list("message", id), questions: open(id),
-      result: job.result, recordings, ...(making && { making }), recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
+      wish: job.wish, ai: job.ai, control: job.control, ...(job.resumes !== undefined && { resumes: job.resumes }), ...(job.unlocking && { unlocking: true as const }), ...(job.desktop && { desktop: true as const }), ...(job.queued && { queued: true as const }), plan: job.plan, ...(job.goal && { goal: job.goal }), ...path, steps, chat: store.list("message", id), questions: open(id),
+      result: job.result, ...(job.found && { found: job.found, ...(job.wentSaid && { went: job.wentSaid }) }), recordings, ...(making && { making }), recipe: job.recipe && store.get("recipe", job.recipe) ? job.recipe : undefined, offer: job.offer, used: job.used, look: job.look, again: job.again,
       why: withCovers(why(entries, {
         wish: job.wish,
         deed: deed => { const step = deeds.get(deed); return step && { does: step.words, because: step.why } },
@@ -239,8 +236,10 @@ export function storeViews(views: Views, o: {
     }
   }
 
-  const recipeLine = ({ id, name, about, kind, worked, failed, needs, avatar, unfinished }: RecipeKept, runs: RecipeRuns = NO_RUNS): RecipeLine =>
-    ({ id, name, about, kind, worked, failed, needs, avatar, runs, ...(unfinished && { unfinished }) })
+  const recipeLine = ({ id, name, about, kind, worked, failed, needs, avatar, unfinished, task, steps }: RecipeKept, runs: RecipeRuns = NO_RUNS): RecipeLine => {
+    const places = placesOf({ needs, steps })
+    return { ...(places.length && { places }), ...(task && { task }), id, name, about, kind, worked, failed, needs, avatar, runs, ...(unfinished && { unfinished }) }
+  }
   const rest = (name: string) => name.slice(name.indexOf("/") + 1)
 
   const nowView = () => {

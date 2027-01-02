@@ -4,7 +4,8 @@ import type { Private } from "../../../engine/src/types.ts"
 import { usePart } from "../app/help.tsx"
 import { send, useView } from "../line.ts"
 import { typeHere } from "../live/private.tsx"
-import { away, signs } from "../wire.ts"
+import { signs } from "../wire.ts"
+import { afar } from "./there.ts"
 import { useAction } from "./action.ts"
 import { Act, Button, Problem } from "./button.tsx"
 import { Icon } from "./icon.tsx"
@@ -40,15 +41,14 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
   }
   const [allows, stillAsks] = question.ahead?.split(/\. (.*)/s) ?? []
   const card = useKeepPlace<HTMLDivElement>('[data-turn="back"]')
-  // A yes or no that is signed belongs to the device it is pressed on, so it is pressed on the Mac that holds the job.
-  const there = question.on && (question.kind === "yes" || question.kind === "yours" || !!question.private) ? question.on.name : undefined
+  const there = question.on?.away ? question.on.name : undefined
 
   const answer = (work: () => Promise<unknown>) =>
     void run(async () => {
       await work()
       setAnswered(true)
     })
-  const here = away() && !!question.private && question.private !== "check"
+  const here = afar(question.job) && !!question.private && question.private !== "check"
   const yes = () =>
     here
       ? answer(async () => {
@@ -152,7 +152,7 @@ export function Question({ question, open, level = 3, inJob }: { question: Asked
       )}
       {there && (
         <>
-          <p className="note">This one is answered on {there}, the Mac that does the job.</p>
+          <p className="note">This one waits on {there}. Turn it on and open Pact there.</p>
           {open && (
             <div className="ask-buttons">
               <Button look="go" onClick={open}>

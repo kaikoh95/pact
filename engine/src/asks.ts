@@ -15,12 +15,8 @@ export function asks(limits: Limits, now: number): Asked[] {
       if (most > 0) but = ` more than ${written({ cents: most, currency: limits.currency }, limits.currency)}`
     } else {
       if (what === "send" && (limits.messages === "draft" || limits.messages === "never")) return []
-      const ahead = limits.free.filter(rule => rule.what === what && now < rule.until)
-      if (ahead.some(rule => rule.where === undefined)) return []
       const people = what === "send" && limits.messages === "people" ? limits.people : []
-      const places = [...new Set(ahead.map(rule => rule.where!))]
       if (people.length) but = ` to anyone but ${listed(people)}`
-      if (places.length) but += people.length ? `, except on ${listed(places)}` : ` anywhere but ${listed(places)}`
     }
     return [{ what, words: doing + but, will: does + but }]
   })

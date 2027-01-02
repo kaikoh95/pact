@@ -282,7 +282,7 @@ export function AskBox({ task, wish, change, held }: Props) {
         <Drop label="Options" open={wish.options} onOpen={(options) => change({ options })}>
           <Options wish={wish} change={change} say={say} />
         </Drop>
-        <CallButton />
+        <CallButton named={named} />
         <Button submit look="go" busy={busy} aria-disabled={!!none} className="task-go">
           {promise ? "Promise" : "Start"}
         </Button>

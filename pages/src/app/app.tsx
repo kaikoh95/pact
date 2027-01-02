@@ -91,7 +91,7 @@ function Rail({ path }: { path: string }) {
   const narrow = useNarrow()
   const [, first, id] = path.split("/")
   const over = first === "job" && now && !now.jobs.some((job) => job.id === id && !ended(job.state))
-  const section = over ? "/records" : first === "job" || first === "screen" ? "/" : first === "room" || first === "rooms" ? "/circles" : `/${first}`
+  const section = over ? "/records" : first === "job" || first === "screen" ? "/" : first === "room" || first === "rooms" || first === "invitations" ? "/circles" : `/${first}`
   const open = openAt === path
   const close = () => setOpenAt(undefined)
   const rail = (
@@ -172,6 +172,12 @@ const RECORDS = ["history", "recipes", "learnings"] as const
 const MOVED: Record<string, string> = { history: "/records/history", recipes: "/records/recipes", passport: PASSPORT, limits: "/settings/limits", mac: "/settings/mac", call: "/" }
 const PICKS = ["history", "recipes"]
 
+/** What is picked in a list stands beside it, so the list stays as it is: only that part changes. */
+function pageOf(path: string) {
+  const [, first, second = "history"] = path.split("/")
+  return first === "records" ? `records/${second}` : path
+}
+
 function route(path: string) {
   const read = parts(path)
   if (!read) return <Nowhere />
@@ -182,6 +188,7 @@ function route(path: string) {
   if (second && madeUp(second) && (first === "circles" || first === "room")) return <Practice key={second} at={second}>{first === "circles" ? <CirclePage id={second} /> : <RoomPage id={second} />}</Practice>
   if (first === "circles") return second ? <CirclePage key={second} id={second} /> : <Circles tab="pacts" />
   if (first === "rooms") return <Circles tab="rooms" />
+  if (first === "invitations") return <Circles tab="invitations" />
   if (first === "room" && second) return <RoomPage key={second} id={second} />
   if (first === "records") {
     const tab = RECORDS.find((one) => one === (second ?? "history"))
@@ -196,7 +203,7 @@ function route(path: string) {
     if (second === "remembers" || second === "learnings") return <Moved to={LEARNINGS} />
     return isSection(second) ? <Settings section={second} /> : <Nowhere />
   }
-  if (first === "screen") return <YourMac />
+  if (first === "screen") return <YourMac key={second} mac={second} />
   return <Nowhere />
 }
 
@@ -273,7 +280,7 @@ function Inside({ lost }: { lost: boolean }) {
       <main>
         {!none && !(lost && updating) && <ClosingAsk />}
         <CallKeeper />
-        <Caught key={path}>{route(path)}</Caught>
+        <Caught key={pageOf(path)} at={path}>{route(path)}</Caught>
       </main>
       {gone}
     </>

@@ -1,16 +1,21 @@
-import { useRef, useState, type FormEvent } from "react"
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { limits } from "../../../engine/src/limits.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
-import { Act, Button, Problem, Switch } from "../look/button.tsx"
+import { Act, Button, Chip, Problem, Switch } from "../look/button.tsx"
+import { Fold } from "../look/fold.tsx"
+import { Icon } from "../look/icon.tsx"
 import { Rows } from "../look/rows.tsx"
 import { day } from "../look/words.ts"
-import type { Learning, Like } from "../../../service/src/contract.ts"
+import type { Learning, Like, Pressed, RecipeLine, Views } from "../../../service/src/contract.ts"
 import { Dialog } from "./dialog.tsx"
+import { grouped, holding, many, tasksOf, type Group } from "./knowledge.ts"
+import { KnowledgeMap } from "./knowledge-map.tsx"
 import { Markdown } from "./markdown.tsx"
 import { LinesSkeleton } from "./page.tsx"
 import { OnMac } from "./now.tsx"
 import { Link } from "./router.tsx"
+import { TabList } from "./tabs.tsx"
 
 export const LEARNINGS = "/records/learnings"
 
@@ -51,7 +56,7 @@ function LikeRow({ like, onOpen }: { like: Like; onOpen: () => void }) {
       <button type="button" className="like-row" onClick={onOpen}>
         <b>{like.title || like.words}</b>
         {like.title && like.words && <span className="note">{like.words}</span>}
-        <span className="note">{[like.where && `For ${like.where}`, day(like.at)].filter(Boolean).join(" · ")}</span>
+        <span className="note">{[day(like.at), like.helped ? `Helped ${like.helped === 1 ? "once" : `${like.helped} times`}` : ""].filter(Boolean).join(" · ")}</span>
         {like.on && <OnMac on={like.on} />}
       </button>
       {(like.noted || like.from) && (
@@ -141,12 +146,88 @@ function LikeWindow({ id, onClose }: { id: string | undefined; onClose: () => vo
 
 const ROOM = 4096
 
-function Likes() {
-  const likes = useView("likes")
+function BringBack({ like }: { like: Like }) {
+  return (
+    <>
+      <span>
+        <span>{like.title || like.words}</span>
+        <span className="note">{[like.aside === "replaced" ? "Pact found out something newer" : "It went along with jobs and never helped", like.where].filter(Boolean).join(" · ")}</span>
+        {like.on && <OnMac on={like.on} />}
+      </span>
+      <Act look="quiet" onPress={() => send("like", { id: like.id, keep: true })}>
+        Use again
+      </Act>
+    </>
+  )
+}
+
+function ButtonLine({ button }: { button: Pressed }) {
+  const { why, run } = useAction()
+  return (
+    <>
+      <span>
+        <span>“{button.name}” {button.did === "opens" ? "only opens the next step" : "does it at once"}</span>
+        <span className="note">Seen {day(button.at)}</span>
+        {button.on && <OnMac on={button.on} />}
+      </span>
+      <button type="button" className="link small" aria-label={`Forget what “${button.name}” does at ${button.where}`} onClick={() => void run(() => send("learn", { remove: button.id }))}>
+        Forget
+      </button>
+      <Problem why={why} />
+    </>
+  )
+}
+
+const LinkLine = ({ to, name, about, on }: { to: string; name: string; about: string; on: RecipeLine["on"] }) => (
+  <Link className="like-row" to={to}>
+    <b>{name}</b>
+    <span className="note">{about}</span>
+    {on && <OnMac on={on} />}
+  </Link>
+)
+
+function Part<T extends { id: string }>({ name, items, children }: { name: string; items: T[]; children: (item: T) => ReactNode }) {
+  if (!items.length) return null
+  return (
+    <section className="known-part" aria-label={name}>
+      <h3>{name}</h3>
+      <Rows items={items} total={items.length} more={() => {}} label={name} className="lines" tall={72}>
+        {children}
+      </Rows>
+    </section>
+  )
+}
+
+function GroupInside({ group, onOpen }: { group: Group; onOpen: (id: string) => void }) {
+  const note = (like: Like) => <LikeRow like={like} onOpen={() => onOpen(like.id)} />
+  const tasks = tasksOf(group)
+  return (
+    <div className="known-inside">
+      {tasks.length > 0 && <p className="labels">{tasks.slice(0, 6).map((task) => <Chip key={task}>{task}</Chip>)}</p>}
+      <Part name="You told Pact" items={group.notes.filter((like) => !like.noted)}>{note}</Part>
+      <Part name="Pact found out" items={group.notes.filter((like) => like.noted)}>{note}</Part>
+      <Part name="What buttons do" items={group.buttons}>{(button) => <ButtonLine button={button} />}</Part>
+      <Part name="Recipes" items={group.recipes}>{(one) => <LinkLine to={`/records/recipes/${one.id}`} name={one.name} about={one.about} on={one.on} />}</Part>
+      <Part name="Promises" items={group.promises}>{(one) => <LinkLine to={`/promises/${one.id}`} name={one.title} about={one.sentence} on={one.on} />}</Part>
+      <Part name="What you usually do" items={group.noticed}>{(line) => <Line line={line} />}</Part>
+    </div>
+  )
+}
+
+const VIEWS = [["list", "List"], ["map", "Map"]] as const
+
+function Knows({ learnings }: { learnings: Views["learnings"] | undefined }) {
+  const likes = useView("likes"), recipes = useView("recipes"), promises = useView("promises"), me = useView("me")
+  const [view, setView] = useState<"list" | "map">("list")
+  const [search, setSearch] = useState("")
   const [words, setWords] = useState("")
   const [open, setOpen] = useState<{ id: string | undefined }>()
+  const [at, setAt] = useState<string>()
   const file = useRef<HTMLInputElement>(null)
   const { busy, why, run } = useAction()
+  const ready = likes && recipes && promises && learnings
+  const known = useMemo(() => grouped({ likes: likes ?? [], recipes: recipes ?? [], promises: promises?.open ?? [], buttons: learnings?.buttons ?? [], noticed: learnings?.lines ?? [] }), [likes, recipes, promises, learnings])
+  const groups = [{ ...known.everywhere, id: "everywhere", name: "Everywhere" }, ...known.places].flatMap((group) => holding(group, search) ?? []).filter((group) => many(group) > 0)
   function add(event: FormEvent) {
     event.preventDefault()
     if (words.trim()) void run(async () => (await send("like", { words: words.trim() }), setWords("")))
@@ -158,20 +239,61 @@ function Likes() {
     if (new Blob([JSON.stringify(text)]).size > limits.app.saidBytes - ROOM) throw new Error(`That file is too large to send to your Mac in one go. About ${Math.floor(limits.app.saidBytes / 1024)} KB of text fits.`)
     await send("like", { title: chosen.name.slice(0, 255), words: text })
   }
+  const nothing = (name: string): Group => ({ id: name, name, notes: [], recipes: [], promises: [], buttons: [], noticed: [] })
+  const picked = at === "hub you" ? { ...known.everywhere, name: "You", recipes: [], promises: [] }
+    : at === "hub recipes" ? { ...nothing("Recipes"), recipes: recipes ?? [] }
+    : at === "hub promises" ? { ...nothing("Promises"), promises: promises?.open ?? [] }
+    : known.places.find((group) => group.id === at)
+  const openNote = (id: string) => (setAt(undefined), setOpen({ id }))
   return (
     <section className="panel gel likes" aria-labelledby="likes">
-      <h2 id="likes">What you told Pact</h2>
-      {!likes && (
-        <div className="skeleton-shapes" aria-hidden="true">
-          <LinesSkeleton rows={2} />
-        </div>
-      )}
-      {likes?.length === 0 && <p className="note">Nothing yet. What you like and how you want things done stays on your Macs, where you can change or forget it. Pact adds what it finds out about a site or app while it works for you.</p>}
-      {!!likes?.length && (
-        <Rows box items={likes} total={likes.length} more={() => {}} label="What you told Pact" className="lines" tall={108}>
-          {(like) => <LikeRow like={like} onOpen={() => setOpen({ id: like.id })} />}
-        </Rows>
-      )}
+      <div className="row">
+        <h2 id="likes">What Pact knows</h2>
+        <TabList id="known-" label="How to show it" at={view} tabs={VIEWS} onPick={setView} />
+      </div>
+      <div id="known-panel" role="tabpanel" aria-labelledby={`known-${view}`} className="known-panel">
+        {!ready ? (
+          <div className="skeleton-shapes" aria-hidden="true">
+            <LinesSkeleton rows={4} />
+          </div>
+        ) : view === "map" ? (
+          <>
+            <KnowledgeMap
+              places={known.places} kind={me?.avatar ?? "fire"} at={at} onPick={setAt}
+              counts={{ rules: 0, you: known.everywhere.notes.length + known.everywhere.noticed.length, recipes: recipes.length, promises: promises.open.length }}
+            />
+            <p className="note">{known.places.length ? "Tap a site, an app or a part to see what Pact knows about it. A dashed line joins places used for the same kind of task." : "Sites and apps appear here as Pact works with them."}</p>
+          </>
+        ) : (
+          <>
+            {(groups.length > 0 || search) && (
+              <label className="search gel">
+                <Icon name="search" size={18} />
+                <input type="search" aria-label="Search what Pact knows" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
+              </label>
+            )}
+            {groups.length > 0 ? (
+              <Rows box items={groups} total={groups.length} more={() => {}} label="What Pact knows, by site and app" className="folds" tall={49}>
+                {(group) => (
+                  <Fold key={search ? "found" : "all"} start={!!search && groups.length <= 3} name={<b className="address">{group.name}</b>} end={many(group)}>
+                    <GroupInside group={group} onOpen={openNote} />
+                  </Fold>
+                )}
+              </Rows>
+            ) : (
+              <p className="note">{search ? "Nothing with those words." : "Nothing yet. What you like and how you want things done stays on your Macs, where you can change or forget it. Pact adds what it finds out about a site or app while it works for you."}</p>
+            )}
+            {known.aside.length > 0 && !search && (
+              <Fold name="Set aside" end={known.aside.length}>
+                <p className="note">Pact’s own notes that it no longer uses. What you wrote is never set aside.</p>
+                <Part name="Notes set aside" items={known.aside}>{(like) => <BringBack like={like} />}</Part>
+              </Fold>
+            )}
+          </>
+        )}
+      </div>
+      {view === "list" && (
+      <>
       <form className="inline" onSubmit={add}>
         <input className="field" aria-label="Something to remember" maxLength={500} placeholder="Something to remember" value={words} onChange={(event) => setWords(event.target.value)} />
         <Button submit busy={busy}>
@@ -187,7 +309,25 @@ function Likes() {
         </Button>
         <input ref={file} type="file" hidden accept=".md,.txt,.markdown,text/*" onChange={(event) => { const chosen = event.target.files?.[0]; event.target.value = ""; void run(() => upload(chosen)) }} />
       </div>
+      </>
+      )}
       <Problem why={why} />
+      {at === "hub rules" ? (
+        <Dialog title="Pact’s own rules" onClose={() => setAt(undefined)}>
+          <p>They come before anything Pact learned: paying, deleting and giving access are always decided by them and your limits.</p>
+          <Link className="link" to="/settings/limits">See your limits</Link>
+          <div className="buttons end">
+            <Button onClick={() => setAt(undefined)}>Close</Button>
+          </div>
+        </Dialog>
+      ) : picked && (
+        <Dialog title={picked.name} onClose={() => setAt(undefined)}>
+          {many(picked) ? <GroupInside group={picked} onOpen={openNote} /> : <p className="note">Nothing yet.</p>}
+          <div className="buttons end">
+            <Button onClick={() => setAt(undefined)}>Close</Button>
+          </div>
+        </Dialog>
+      )}
       {open && <LikeWindow key={open.id ?? "new"} id={open.id} onClose={() => setOpen(undefined)} />}
     </section>
   )
@@ -196,16 +336,16 @@ function Likes() {
 export function Learnings() {
   const learnings = useView("learnings")
   const settings = useView("settings")
-  const lines = learnings?.lines ?? []
+  const some = !!learnings && (learnings.lines.length > 0 || !!learnings.buttons?.length)
   return (
     <div className="learnings">
-      <Likes />
-      <section className="panel gel" aria-labelledby="learned">
+      <Knows learnings={learnings ?? undefined} />
+      <section className="panel gel likes" aria-labelledby="learned">
         <div className="row">
-          <h2 id="learned">What Pact noticed</h2>
-          {lines.length > 0 && (
+          <h2 id="learned">How Pact learns</h2>
+          {some && (
             <Act look="quiet" onPress={() => send("learn", { clear: true })}>
-              Clear all
+              Forget habits and buttons
             </Act>
           )}
         </div>
@@ -221,12 +361,6 @@ export function Learnings() {
           </div>
         )}
         {learnings && !learnings.on && <p className="note">Learning is off. Nothing is noticed or noted, and nothing about your habits goes with a suggestion.</p>}
-        {learnings?.on && lines.length === 0 && <p className="note">Nothing yet. As you run jobs, what you usually ask for shows here, and you can remove any of it.</p>}
-        {lines.length > 0 && (
-          <Rows box items={lines} total={lines.length} more={() => {}} label="What Pact noticed" className="lines" tall={64}>
-            {(line) => <Line line={line} />}
-          </Rows>
-        )}
       </section>
     </div>
   )

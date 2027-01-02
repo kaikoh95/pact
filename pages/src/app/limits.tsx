@@ -205,38 +205,6 @@ function Apps({ limits }: { limits: Mine }) {
   )
 }
 
-const WHAT: Record<Set_["free"][number]["what"], string> = { book: "Booking", send: "Sending", delete: "Deleting", share: "Sharing", sign_in: "Signing in" }
-
-function Ahead({ limits }: { limits: Mine }) {
-  const { why, run } = useAction()
-  const free = limits.free.filter((rule) => rule.until > Date.now())
-  if (!free.length) return null
-  return (
-    <section className="panel gel" aria-labelledby="ahead">
-      <h2 id="ahead">Allowed ahead</h2>
-      <ul className="lines">
-        {free.map((rule, i) => {
-          const words = `${WHAT[rule.what]}${rule.where ? ` on ${rule.where}` : ""}`
-          return (
-            <li key={i}>
-              <span>
-                <span>{words}</span>
-                <span className="note">
-                  Until {day(rule.until)}, {time(rule.until)}
-                </span>
-              </span>
-              <Button aria-label={`Withdraw ${words}`} onClick={() => void run(() => send("limits", { free: limits.free.filter((one) => one !== rule) }))}>
-                Withdraw
-              </Button>
-            </li>
-          )
-        })}
-      </ul>
-      <Problem why={why} />
-    </section>
-  )
-}
-
 function LimitsSkeleton() {
   return (
     <>
@@ -273,7 +241,8 @@ export function Limits() {
   const limits = useView("limits")
   const [stopped, setStopped] = useState(false)
   return (
-    <Page title="Limits" sub="These hold whichever AI is working" back={{ to: "/settings", words: "Settings" }}>
+    <Page title="Limits" back={{ to: "/settings", words: "Settings" }}>
+      <p className="note">These hold whichever AI is working</p>
       {!limits && (
         <Skeleton>
           <LimitsSkeleton />
@@ -311,7 +280,6 @@ export function Limits() {
               </li>
             </ul>
           </section>
-          <Ahead limits={limits} />
           <Card className="yours">
             <span className="outcome" data-state="stopped">
               <Icon name="lock" />

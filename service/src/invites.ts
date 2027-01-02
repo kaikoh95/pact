@@ -1,7 +1,8 @@
 import { openWho, vouched, type Who } from "../../sealed/src/invite.ts"
 import type { Id } from "../../engine/src/types.ts"
 
-export type InviteKept = { id: string; token: string; at: number; until: number; to?: string; circle?: Id; second?: number; state: "sent" | "asks" | "accepted" | "declined"; them?: string; tie?: string; name?: string; address?: string }
+export type InviteKept = { id: string; token: string; at: number; until: number; to?: string; circles?: Id[]; /** before 0.1.44 */ circle?: Id; second?: number; state: "sent" | "asks" | "accepted" | "declined"; them?: string; tie?: string; name?: string; address?: string }
+export const roomsOf = (kept: InviteKept): Id[] => kept.circles ?? (kept.circle === undefined ? [] : [kept.circle])
 export type Row = { code: string; state: "open" | "confirmed" | "declined"; them?: string }
 export type Left = { use: "friend" | "second" | "circle"; key: string; print?: string; sign?: string; way: boolean; seen: number }
 export type Tie = { id: string; them: string; who?: Who; devices: Left[] }

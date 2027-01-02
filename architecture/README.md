@@ -12,6 +12,7 @@ how the parts fit together. They describe the code as it is, not plans.
 | [Trust and data](trust.md) | Who can see what, where everything is kept, and what Pact can't protect you from |
 | [Build and run](build.md) | Set up, tests, and checking a proof |
 | [Deploy your own portal](deploy-portal.md) | Run your own portal and meeting point |
+| [What Pact knows](knowledge.md) | How notes, recipes and promises are grouped, found for a job, merged and set aside |
 | [Platform limits](limits.md) | Every fixed number, and how to change one |
 
 ## The parts

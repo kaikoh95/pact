@@ -12,15 +12,20 @@ import type { Card, Signed } from "./between.ts"
 import type { EntryKept, RoomKept } from "./rooms.ts"
 import type { FriendKept } from "./known.ts"
 import type { InviteKept } from "./invites.ts"
-import type { Ai, Like, Me, Message, Question, Recording, Settings, Step, Job, TaskPick } from "./contract.ts"
+import type { Walk, Ai, Like, Me, Message, Question, Recording, Settings, Step, Found, Job, TaskPick } from "./contract.ts"
 
 export interface MeKept { name: string; avatar: Kind; pact: string; setUp: Me["setUp"]; paused: boolean }
 export interface KnownKept { name: string; keep?: boolean; times?: number }
-export type LikeKept = Omit<Like, "long">
+/** instead: the marks of the notes this one replaced. */
+export type LikeKept = Omit<Like, "long" | "aside" | "seen" | "helped"> & { instead?: string[] }
 export interface Went { meaning: Meaning; money?: Money; place: string; result: "done" | "unknown" }
 export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "wish" | "ai" | "control" | "resumes" | "unlocking" | "desktop" | "queued" | "plan" | "goal" | "started" | "used"> {
   ended?: number
-  using?: { notes: Id[]; recipes: Id[] }
+  using?: { notes: Id[]; recipes: Id[]; promises?: Id[] }
+  /** What it met in what Pact knows. A promise's goes over to each look as that ends. */
+  path?: Walk[]
+  /** What kind of work it is, as the quick model named it. */
+  task?: string
   carry?: boolean
   app?: { name: string; icon?: string }
   picture?: string
@@ -29,6 +34,8 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
   went?: Went[]
   theirs?: Private_
   result?: string
+  found?: Found
+  wentSaid?: string
   missing?: string
   opened?: Made[] // what it opened on the Mac and nothing has closed yet
   effort?: Effort
@@ -56,7 +63,7 @@ export interface JobKept extends Pick<Job, "id" | "title" | "line" | "state" | "
 }
 export interface StepKept extends Step { what?: string }
 export interface QuestionKept extends Question { answered?: { at: number; yes?: boolean; words?: string } }
-export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind; unfinished?: true }
+export interface RecipeKept extends Recipe { worked: number; failed: number; avatar: Kind; unfinished?: true; task?: string }
 export interface PrintKept { salt: string; text?: string; bytes?: string } // bytes: base64
 
 export interface PickKept extends TaskPick { id: Id; at: number }

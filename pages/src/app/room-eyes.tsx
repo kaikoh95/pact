@@ -4,6 +4,7 @@ import { written } from "../../../engine/src/money.ts"
 import { clock } from "../../../engine/src/promise.ts"
 import type { Circle } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
+import { useViewAt } from "../look/there.ts"
 import { useAction } from "../look/action.ts"
 import { Act, Button, Problem, Switch } from "../look/button.tsx"
 import { Fold } from "../look/fold.tsx"
@@ -95,7 +96,7 @@ export function TipsSent({ circle }: { circle: Circle }) {
 }
 
 export function PromiseEyes({ id }: { id: string }) {
-  const eyes = useView("eyes")
+  const eyes = useViewAt(id, "eyes")
   const { busy, why, run } = useAction()
   const [words, setWords] = useState<string>()
   const mine = eyes?.promises[id]

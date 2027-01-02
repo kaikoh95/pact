@@ -7,8 +7,9 @@
 // It acts for nobody but a signed-in caller with a confirmed address, whom the sign-in server itself names. An
 // address is used to send the mail and to tell the inviting Mac who confirmed, sealed to that Mac's key. It is
 // neither stored in the clear nor logged. What is kept: the hash of a link's token, that hash with the invited
-// address, a hash of an account's id, public keys, and sealed words that nothing here can open again. No token of
-// one caller is ever given to another. No provider message is returned or logged.
+// address, a hash of an account's id, public keys, and sealed words that nothing in the database can open again. A mailed
+// invitation's token is kept sealed with a key that this function makes from its own secret and the address, and is given
+// only to a caller who is signed in with that address (waiting). No provider message is returned or logged.
 import { invitation, isAvatar, shown } from "./mail.ts"
 
 type Environment = (name: string) => string | undefined
@@ -89,6 +90,27 @@ async function signer(seed: string | undefined): Promise<(...lines: string[]) =>
   const wrapped = new Uint8Array([...unhex("302e020100300506032b657004220420"), ...unb64(seed)])
   const key = await crypto.subtle.importKey("pkcs8", wrapped, { name: "Ed25519" }, false, ["sign"])
   return async (...lines) => b64(await crypto.subtle.sign("Ed25519", key, text.encode(lines.join("\n"))))
+}
+
+/** For one address: what its invitations are found by, and the key their tokens are sealed with. Both come from this
+ *  place's own secret, so without one nothing is kept, and an invitation is opened from its mail alone. */
+async function keptFor(seed: string | undefined, address: string) {
+  if (!seed || !KEY.test(seed)) return
+  const base = await crypto.subtle.importKey("raw", unb64(seed), "HKDF", false, ["deriveBits", "deriveKey"])
+  const from = (what: string) => ({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: text.encode(`pact/1 ${what}\n${address}`) })
+  const whose = Array.from(new Uint8Array(await crypto.subtle.deriveBits(from("waiting whose"), base, 256)), (n) => n.toString(16).padStart(2, "0")).join("")
+  const key = await crypto.subtle.deriveKey(from("waiting token"), base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"])
+  return {
+    whose,
+    async close(token: string) {
+      const iv = crypto.getRandomValues(new Uint8Array(12))
+      return b64(new Uint8Array([...iv, ...new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, text.encode(token)))]))
+    },
+    async open(sealed: string) {
+      const all = unb64(sealed)
+      return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12)))
+    },
+  }
 }
 
 export async function handle(
@@ -187,7 +209,7 @@ export async function handle(
       const avatar = isAvatar(said.avatar) ? said.avatar : undefined
       let mails: ({ subject: string; html: string; text: string } | undefined)[]
       try {
-        mails = each.map((one) => one.to === undefined ? undefined : invitation({ name, portal: portal!, token: one.token, avatar, circle, second }))
+        mails = each.map((one) => one.to === undefined ? undefined : invitation({ name, portal: portal!, token: one.token, avatar, circle, rooms: said.rooms, second }))
       } catch {
         return reply(400)
       }
@@ -202,6 +224,15 @@ export async function handle(
         p_seal: seal,
       })
       if (stood !== "ok") return reply(429, { why: stood })
+      // A mail that can't also be listed in Pact still goes.
+      await (async () => {
+        const codes: string[] = [], whose: string[] = [], tokens: string[] = []
+        for (const [i, one] of each.entries()) {
+          const theirs = one.to === undefined ? undefined : await keptFor(env("PACT_INVITE_SIGNING"), one.to)
+          if (theirs) codes.push(hashes[i]!), whose.push(theirs.whose), tokens.push(await theirs.close(one.token))
+        }
+        if (codes.length) await rpc("invitation_keep", { p_owner: user.id, p_codes: codes, p_whose: whose, p_tokens: tokens })
+      })().catch(() => {})
       const sent: boolean[] = []
       let posted = 0
       for (const [i, one] of each.entries()) {
@@ -254,6 +285,18 @@ export async function handle(
       if (typeof said.seal !== "string" || !KEY.test(said.seal) || lists.flat().length > 100 || !lists.flat().every((one) => typeof one === "string" && HEX.test(one))) return reply(400)
       await rpc("adopt_put", { p_owner: user.id, p_friends: lists[0], p_seconds: lists[1], p_seal: said.seal })
       return reply(200, {})
+    }
+
+    if (action === "waiting") {
+      const theirs = await keptFor(env("PACT_INVITE_SIGNING"), mine)
+      if (!theirs) return reply(200, { waiting: [] })
+      const rows = (await rpc("invitation_waiting", { p_whose: theirs.whose, p_caller: user.id }) as unknown[] ?? []).map((one) => Object(one) as { code: string; token: string; card: string; until: number })
+      const waiting = []
+      for (const { code, token: sealed, card, until } of rows) {
+        const token = await theirs.open(sealed).catch(() => "")
+        if (TOKEN.test(token) && await sha(token) === code) waiting.push({ token, card, until })
+      }
+      return reply(200, { waiting })
     }
 
     if (action === "see" || action === "confirm" || action === "decline") {

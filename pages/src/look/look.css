@@ -99,6 +99,8 @@ textarea.field { resize: vertical }
 .skeleton, .skeleton-shapes { display: contents }
 .skeleton-shapes > * { animation: appear .3s .15s backwards }
 .skeleton-shapes > .sk { animation: appear .3s .15s backwards, breathe 1.6s ease-in-out infinite }
+.skeleton-shapes[data-now] > * { animation: none }
+.skeleton-shapes[data-now] > .sk { animation: breathe 1.6s ease-in-out infinite }
 .sk { display: block; max-width: 100% }
 .sk-line { height: .7em; margin-block: calc((1lh - .7em) / 2); border-radius: 999px }
 .sk-round { flex: none; border-radius: 50% }

@@ -1,5 +1,5 @@
 import { limits } from "../../../engine/src/limits.ts"
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react"
 import type { Circle, Person, RoomLine } from "../../../service/src/contract.ts"
 import { send, useView } from "../line.ts"
 import { useAction } from "../look/action.ts"
@@ -13,10 +13,12 @@ import { Rows, useShown } from "../look/rows.tsx"
 import { cut, Name, Someone, marks } from "../look/people.tsx"
 import { day, time } from "../look/words.ts"
 import { ChatSkeleton, CircleChat, Unseen, unseenIn } from "./circle-chat.tsx"
+import { CircleTab, RowInside } from "./circle-tab.tsx"
 import { Dialog } from "./dialog.tsx"
 import { InviteWindow } from "./invite-window.tsx"
 import { Pacts } from "./known.tsx"
-import { Ask, AvatarPick, Bring, Join, NewCircle, NewWithThese, takeJoin, Waiting, Wishes } from "./join.tsx"
+import { Invitations } from "./invitations.tsx"
+import { Ask, AvatarPick, Bring, Join, NewCircle, NewWithThese, takeJoin, Wishes } from "./join.tsx"
 import { bringFrom, starterLost, waitingToBring } from "./room-words.ts"
 import { Page, PageSkeleton } from "./page.tsx"
 import { AVATARS } from "./settings.tsx"
@@ -27,6 +29,7 @@ import { RoomRule } from "./room-rule.tsx"
 import { go, Link } from "./router.tsx"
 import { Pretend } from "./practice.tsx"
 import { CIRCLE, PRACTICE } from "./practice-data.ts"
+import { Revoke } from "./revoke.tsx"
 import { Tabs } from "./tabs.tsx"
 
 // A room kept by Pact 0.1.12 says it in that version's words.
@@ -38,17 +41,6 @@ const open = (circle: Circle) => circle.rooms.filter((room) => room.state !== "o
 
 export function useCircles() {
   return useView("circles")
-}
-
-function Ways({ onNew, onJoin }: { onNew: () => void; onJoin: () => void }) {
-  return (
-    <div className="buttons">
-      <Button look="go" onClick={onNew}>
-        New room
-      </Button>
-      <Button onClick={onJoin}>I have an invitation</Button>
-    </div>
-  )
 }
 
 function SideSkeleton() {
@@ -67,29 +59,7 @@ function SideSkeleton() {
   )
 }
 
-function CirclesSkeleton({ wide }: { wide: boolean }) {
-  return (
-    <div className={wide ? "circles-beside" : undefined}>
-      <div className="circles-list">
-        <div className="circles">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="card circle-card">
-              <span className="cluster">
-                <Round size={44} />
-                <Round size={44} />
-              </span>
-              <Line w="7em" />
-              <Line w="4em" />
-            </div>
-          ))}
-        </div>
-      </div>
-      {wide && <SideSkeleton />}
-    </div>
-  )
-}
-
-export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
+export function Circles({ tab }: { tab: "pacts" | "rooms" | "invitations" }) {
   const real = useView("circles")
   const circles = real && [...real, CIRCLE]
   const known = useView("known")
@@ -97,12 +67,12 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
   const [accepted] = useState(takeJoin)
   const [dialog, setDialog] = useState<"new" | "join" | undefined>(accepted ? "join" : undefined)
   useEffect(() => {
-    if (accepted && tab !== "rooms") go("/rooms", true)
+    if (accepted && tab !== "invitations") go("/invitations", true)
   }, [])
   const at = known === null ? "rooms" : tab
   const joining = useView("joining")
-  const ways = <Ways onNew={() => setDialog("new")} onJoin={() => setDialog("join")} />
-  const none = real?.length === 0 && !joining?.length
+  const asked = useView("asked")
+  const none = real?.length === 0
   const wide = useWide()
   const [picked, setPicked] = useState<string>()
   const [inviting, setInviting] = useState(false)
@@ -118,89 +88,71 @@ export function Circles({ tab }: { tab: "pacts" | "rooms" }) {
           tabs={[
             { id: "pacts", to: "/circles", name: "Pacts", mark: <Unseen count={(invites?.list ?? []).filter((invite) => invite.state === "asks").length} label="waiting for your yes" /> },
             { id: "rooms", to: "/rooms", name: "Rooms", mark: <Unseen count={unseenIn(circles).lines} /> },
+            { id: "invitations", to: "/invitations", name: "Invitations", mark: <Unseen count={(asked?.list.length ?? 0) + (joining?.length ?? 0)} label="waiting for you" /> },
           ]}
         />
       )}
-      {at === "pacts" ? <Pacts /> : rooms()}
+      {at === "pacts" ? <Pacts /> : at === "invitations" ? <Invitations onLink={() => setDialog("join")} /> : rooms()}
       {dialog === "new" && <NewCircle onClose={() => setDialog(undefined)} />}
-      {dialog === "join" && <Join code={accepted} onClose={() => setDialog(undefined)} />}
+      {dialog === "join" && <Join joins={accepted} onClose={() => setDialog(undefined)} />}
     </Page>
   )
 
   function roomCard(circle: Circle) {
+    const pick = (event: MouseEvent) => {
+      if (!wide || event.metaKey || event.ctrlKey) return
+      event.preventDefault()
+      setPicked(circle.id)
+      setInviting(false)
+    }
     return (
-      <Link className="card circle-card" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={(event) => { if (wide && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setPicked(circle.id); setInviting(false) } }}>
-        {circle.id === PRACTICE && <span className="chip warm circle-example">Example</span>}
-        <span className="cluster" aria-hidden="true">
-          {circle.people.slice(0, 5).map((person) => (
-            <Face key={person.id} kind={person.avatar} size={44} />
-          ))}
-        </span>
-        <b>
-          {circle.name}
-          {circle.chat && <Unseen count={circle.chat.unseen} quiet={circle.chat.mute} />}
-        </b>
-        <span className="note">
-          {count(circle.people.length)}
-          {open(circle).length > 0 && " · Job open"}
-          {isOut(circle.note) && " · You’re out"}
-        </span>
+      <Link className="card circle-row" to={`/circles/${circle.id}`} aria-current={chosen?.id === circle.id ? "true" : undefined} onClick={pick}>
+        <RowInside faces={circle.people.map((person) => person.avatar)} mark={circle.name} name={<>{circle.name}{circle.chat && <Unseen count={circle.chat.unseen} quiet={circle.chat.mute} />}</>}>
+          <span>
+            {count(circle.people.length)}
+            {open(circle).length > 0 && " · Job open"}
+            {isOut(circle.note) && " · You’re out"}
+          </span>
+        </RowInside>
+        {circle.id === PRACTICE && <span className="chip warm">Example</span>}
+        <Icon name="chevron-right" size={18} />
       </Link>
     )
   }
 
+  function beside() {
+    if (!chosen) return
+    if (isOut(chosen.note)) {
+      return (
+        <aside className="panel gel circle-side" aria-label={cut(chosen.name)}>
+          <h2>{cut(chosen.name)}</h2>
+          <p>{REMOVED}</p>
+          <Link to={`/circles/${chosen.id}`}>People and shared jobs</Link>
+        </aside>
+      )
+    }
+    return chosen.id === PRACTICE ? <Pretend><CircleSide circle={chosen} beside /></Pretend> : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />
+  }
+
   function rooms() {
     return (
-    <>
-      <div className="row">
-        <h2 id="rooms-list">Rooms</h2>
-        {circles ? (
-          !none && ways
-        ) : (
-          <div className="skeleton-shapes" aria-hidden="true">
-            <div className="buttons">
-              <Pill w="7.5em" />
-              <Pill w="11.5em" />
-            </div>
-          </div>
-        )}
-      </div>
-      {!circles && (
-        <Skeleton>
-          <CirclesSkeleton wide={wide} />
-        </Skeleton>
-      )}
-      {asks}
-      {circles?.map((circle) => <Wishes key={circle.id} circle={circle} />)}
-      <Waiting />
-      {none && (
-        <div className="empty">
-          <Icon name="users" size={32} />
-          <p>A room is a group of people from your Circle. Start a job together there, and each one’s Pact works on their own Mac.</p>
-          {ways}
-        </div>
-      )}
-      {circles && (
-        <div className={chosen ? "circles-beside" : undefined}>
-        <div className="circles-list">
-        {real!.length > 0 && (
-          <Rows scroll items={real!.slice(0, many)} total={real!.length} more={more} label="Your rooms" className="circles" tall={150}>
+      <CircleTab
+        title="Rooms"
+        about="A room is a group of people from your Circle. Start a job together there, and each one’s Pact works on their own Mac."
+        action={<Button look="go" onClick={() => setDialog("new")}>New room</Button>}
+        loading={!circles}
+        none={none && "No rooms yet. Make one, or look around in the example below."}
+        side={circles ? beside() : <Skeleton><SideSkeleton /></Skeleton>}
+        notices={<>{asks}{circles?.map((circle) => <Wishes key={circle.id} circle={circle} />)}</>}
+      >
+        {!!real?.length && (
+          <Rows scroll items={real.slice(0, many)} total={real.length} more={more} label="Your rooms" className="circle-rows" tall={80}>
             {roomCard}
           </Rows>
         )}
         <hr className="circles-line" />
-        <div className="circles">{roomCard(CIRCLE)}</div>
-        </div>
-        {chosen && (isOut(chosen.note) ? (
-          <aside className="panel gel circle-side" aria-label={cut(chosen.name)}>
-            <h2>{cut(chosen.name)}</h2>
-            <p>{REMOVED}</p>
-            <Link to={`/circles/${chosen.id}`}>People and shared jobs</Link>
-          </aside>
-        ) : chosen.id === PRACTICE ? <Pretend><CircleSide circle={chosen} beside /></Pretend> : <CircleSide key={chosen.id} circle={chosen} beside inviting={setInviting} />)}
-        </div>
-      )}
-    </>
+        {roomCard(CIRCLE)}
+      </CircleTab>
     )
   }
 }
@@ -341,7 +293,7 @@ export function CirclePage({ id }: { id: string }) {
         {!out && <CircleSide circle={circle} inviting={setInviting} />}
       </div>
       {dialog === "room" && <OpenRoom circle={circle} onClose={close} />}
-      {typeof dialog === "object" && "join" in dialog && <Join code={dialog.join} onClose={close} />}
+      {typeof dialog === "object" && "join" in dialog && <Join joins={{ links: [dialog.join], rooms: "" }} onClose={close} />}
       {typeof dialog === "object" && "remove" in dialog && (
         <Sure title={`Remove ${cut(dialog.remove.name)}?`} go={`Remove ${cut(dialog.remove.name)}`} danger onClose={close} onGo={() => send("circle", { id, remove: dialog.remove.id })}>
           They can’t see or send anything in this room afterwards. They stay in your Circle. What they already have stays with them.
@@ -398,9 +350,7 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
                   <span>
                     An invitation is out until {day(invite.until).toLowerCase()} {time(invite.until)}
                   </span>
-                  <Act look="quiet" onPress={() => send("circle", { id, uninvite: invite.id })}>
-                    Take back
-                  </Act>
+                  <Revoke link who={cut(circle.name)} press={() => send("circle", { id, uninvite: invite.id })} />
                 </p>
               ))}
               {circle.mailed?.map((one) => (
@@ -408,9 +358,7 @@ function CircleSide({ circle, beside, inviting }: { circle: Circle; beside?: boo
                   <span>
                     <span className="address">{one.to}</span> confirmed. Their place is kept until their Mac joins.
                   </span>
-                  <Act look="quiet" aria-label={`Take back the place of ${one.to}`} onPress={() => send("circle", { id, unmail: one.id })}>
-                    Take back
-                  </Act>
+                  <Revoke link={false} who={one.to} press={() => send("circle", { id, unmail: one.id })} />
                 </p>
               ))}
             </>

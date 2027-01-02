@@ -8,9 +8,13 @@ import { openSound } from "./call.ts"
 let sound: ReturnType<typeof openSound> | undefined
 let off: (() => void) | undefined
 let trouble: string | undefined
-type Start = { job?: string | undefined; room?: string | undefined }
+type Start = { job?: string | undefined; room?: string | undefined; mac?: string | undefined; name?: string | undefined }
+const READ = 800 // ms that whom it dials can be read for
+let dialled = 0
 let starting: Start | undefined
+let dialling: Start | undefined
 let failed: string | undefined
+let missed: string | undefined // the Mac that was to take a new call, and couldn't
 let holds = false
 let offBack: (() => void) | undefined
 let awake: { release(): Promise<void> } | undefined
@@ -32,7 +36,7 @@ const subscribe = (listener: () => void) => (listeners.add(listener), () => void
 
 export function useCalling() {
   useSyncExternalStore(subscribe, () => version)
-  return { here: !!sound, starting, failed, trouble, level: (voice: number) => levels.get(voice) ?? 0, keepOpen: phone.keepOpen, taken: phone.taken }
+  return { here: !!sound, starting: starting ?? (sound && dialling && performance.now() < dialled + READ ? dialling : undefined), failed, missed, trouble, level: (voice: number) => levels.get(voice) ?? 0, keepOpen: phone.keepOpen, taken: phone.taken }
 }
 
 export function stopSound() {
@@ -41,22 +45,29 @@ export function stopSound() {
   void awake?.release().catch(() => {})
   unwatch?.()
   offBack?.()
-  sound = off = awake = trouble = unwatch = offBack = undefined
+  sound = off = awake = trouble = unwatch = offBack = dialling = undefined
   phone = phoneStart
   levels.clear()
   changed()
 }
 
 /** To be called from the tap on Call: Safari allows neither the microphone nor the sound without one. */
-export async function startCall(details: Commands["call"][0], onward = false): Promise<void> {
+export async function startCall(details: Commands["call"][0], onward = false, name?: string): Promise<void> {
   stopSound()
   let begun = false
-  starting = { job: details.job, room: details.room }
-  failed = undefined
+  starting = { job: details.job, room: details.room, mac: details.mac, name }
+  if (name !== undefined) {
+    dialling = starting
+    dialled = performance.now()
+    setTimeout(changed, READ + 20)
+  }
+  // What is said before the Mac has answered waits, and goes first.
+  let early: Uint8Array[] | undefined = []
+  failed = missed = undefined
   holds = details.hold === true
   const mine = (sound = openSound({
     hold: holds,
-    send: (packet) => void sendSound(packet),
+    send: (packet) => void (early ? early.push(packet) : sendSound(packet)),
     loud: (voice, level) => (levels.set(voice, level), changed()),
     trouble: (words) => ((trouble = words), changed()),
     taken: (on) => ((phone = phoneSound(phone, on ? "taken" : "on")), changed()),
@@ -73,6 +84,7 @@ export async function startCall(details: Commands["call"][0], onward = false): P
   off = onSound((packet) => mine.take(packet))
   changed()
   const started = mine.start()
+  if (name !== undefined) void started.then(() => { if (sound === mine && early) mine.ring(true) }, () => {})
   started.catch(() => {}) // told below, once the Mac has answered
   void (navigator as { wakeLock?: { request(what: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen").then((lock) => (sound === mine ? (awake = lock) : void lock.release()), () => {})
   try {
@@ -80,6 +92,9 @@ export async function startCall(details: Commands["call"][0], onward = false): P
     if (onward) await started
     const { call } = await send("call", details)
     begun = true
+    mine.ring(false)
+    if (sound === mine) for (const packet of early) sendSound(packet)
+    early = undefined
     if (sound === mine) offBack = onBack(() => void send("call", { again: call }).then(() => mine.resume()).then((on) => {
       if (on || sound !== mine) return
       phone = phoneSound(phone, "taken")
@@ -92,6 +107,7 @@ export async function startCall(details: Commands["call"][0], onward = false): P
     if (sound !== mine) return
     stopSound()
     failed = error instanceof Error ? error.message : String(error)
+    missed = details.mac
     if (begun && !onward) void send("hangUp", {}).catch(() => {})
     throw error
   } finally {

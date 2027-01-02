@@ -31,7 +31,7 @@ function world(t: TestContext) {
   const uses: Use[] = [], pressed: string[] = []
   const brain: Brain = { id: "ai", name: "An AI", local: true, look: async () => ({}) as never, run: ({ use }) => { uses.push(use); return { tell() {}, stop: async () => {} } } }
   const ais: Ais = { handlers: {} as Ais["handlers"], look: async () => {}, list: () => [], why: () => "", onOff: () => () => {}, pick: () => ({ brain }), heard() {}, onRoom: () => () => {}, close() {} }
-  const page = { name: "Settings", drawn: GEAR, words: ["Level 1-1"], url: "https://game.example/", at: [10, 10, 40, 20] as [number, number, number, number], did: { did: true, how: "press" } as object }
+  const page = { name: "Settings", drawn: GEAR, words: ["Level 1-1"], url: "https://game.example/", at: [10, 10, 40, 20] as [number, number, number, number], did: { did: true, how: "press" } as object, next: undefined as (() => void) | undefined }
   const fields: Sight["controls"] = []
   const sight = (): Sight => ({
     window: { id: 1, app: "Safari", bundle: "com.apple.Safari", title: "Game", url: page.url, frame: [0, 0, 800, 600], front: true },
@@ -50,7 +50,7 @@ function world(t: TestContext) {
     here: true, mac: undefined, onTold: () => () => {}, onHere: () => () => {}, onPicture: () => () => {}, close() {},
     ask: async (what: string, details: unknown) => {
       const window = (details as { window?: number } | undefined)?.window
-      if (what === "press" || what === "point" || what === "keys") pressed.push(window === 9 ? "Open" : page.name)
+      if (what === "press" || what === "point" || what === "keys") pressed.push(window === 9 ? "Open" : page.name), page.next?.()
       return (what === "apps" ? { apps: [], browser: "com.apple.Safari" } : what === "see" ? window === 9 ? prompt() : { ...sight(), ...(mac.over && { over: mac.over }) }
         : what === "under" ? (details as { at: number[] }).at[1]! > 200 ? { window: 1 } : { window: 9, system: true } : what === "screenLook" ? { picture: "seen", scale: 1, windows: [sight().window] } : what === "glance" ? { words: page.drawn }
         : what === "windows" ? { windows: [sight().window] } : what === "press" ? page.did : {}) as never
@@ -61,7 +61,7 @@ function world(t: TestContext) {
     if (on) setImmediate(() => { if (on) done() })
     return () => { on = false }
   }
-  const jobs = openJobs({ home, record, private: store, hands, views, keys, ais, now: () => now, later, looked: Promise.resolve(), allow() {}, onPause: () => () => {} })
+  const jobs = openJobs({ home, record, private: store, hands, views, keys, ais, now: () => now, later, looked: Promise.resolve(), onPause: () => () => {} })
   t.after(() => { jobs.close(); views.close(); record.close(); store.close(); rmSync(home, { recursive: true, force: true }) })
   const floor = (jobs as unknown as { floor: Floor }).floor
   const quiet = async (is: () => boolean) => { for (let i = 0; i < 400 && !is(); i++) await new Promise(setImmediate) }
@@ -70,7 +70,7 @@ function world(t: TestContext) {
   jobs.promises({ brief: () => undefined, tool: async () => ({ words: "", ended: true }) })
   return {
     why: (job: string) => storeViews(openViews(), { record, private: store, files: { address: (file: string) => file } as never }).job(job)!.why.map(line => line.words),
-    mac, page, pressed, fields, jobs, floor, store, quiet, asked, uses, at: (then: number) => { now = then },
+    mac, page, pressed, fields, jobs, floor, store, record, quiet, asked, uses, at: (then: number) => { now = then },
     async promise() {
       const id = jobs.startPromise({ words: "Message Sam Lee" }, { what: "Message Sam Lee", until: NO_END, asleep: "Waiting" })
       /** One run of it, with the hands already on the page. */
@@ -88,7 +88,7 @@ function world(t: TestContext) {
       const had = uses.length, { job } = await jobs.handlers.ask({ words: "Play the game" })
       await quiet(() => uses.length > had)
       Object.assign(floor.job(job)!, { sight: sight(), at: 1 })
-      return { use: uses.at(-1)!, end: () => jobs.handlers.stop({ job }) }
+      return { id: job, use: uses.at(-1)!, end: () => jobs.handlers.stop({ job }) }
     },
     /** One press. The tick it was asked with, or undefined where it went without a question. */
     async press(use: Use, tick = false, ordinary?: boolean, keys?: string): Promise<{ ahead: string | undefined } | undefined> {
@@ -121,7 +121,8 @@ test("a press Pact is unsure of can be allowed for the rest of the job, on that 
   Object.assign(w.page, { words: ["Level 1-1"], url: "https://other.example/" })
   assert.ok((await w.press(first.use))?.ahead, "another site asks")
   Object.assign(w.page, { name: "Delete", drawn: "Delete", url: "https://game.example/" })
-  assert.match((await w.press(first.use))!.ahead!, /^Don't ask again/, "deleting has its own tick")
+  assert.deepEqual(await w.press(first.use, true), { ahead: undefined }, "deleting has no tick")
+  assert.deepEqual(await w.press(first.use), { ahead: undefined }, "and asks every time")
 
   await first.end()
   Object.assign(w.page, { name: "Map", drawn: GEAR })
@@ -408,4 +409,61 @@ test("taking over and handing back are told as steps, and the covers only once a
   const shown = w.why(job)
   assert.deepEqual(shown.slice(shown.indexOf("You took over")), ["You took over", "You handed back", "Privacy covers went up. Pact can see your screen again"])
   await w.jobs.handlers.stop({ job })
+})
+
+test("what only opens the place to book, sign in or reply goes by itself: when the AI says so and the whole window agrees", async t => {
+  const w = world(t), { use } = await w.job(), words = ["Lily Hair", "Our services", "Haircuts and colour"]
+  const field = (name: string, more: object) => ({ mark: "2", role: "field" as const, name, at: [10, 60, 60, 20] as [number, number, number, number], after: 1, ...more })
+  const asks = { ahead: undefined }
+  for (const name of ["Book now", "Sign in", "Reply", "Share"]) {
+    Object.assign(w.page, { name, drawn: name, url: "https://salon.example/", words })
+    w.fields.length = 0
+    assert.equal(await w.press(use, false, true), undefined, `${name}: both say it only opens something`)
+    assert.deepEqual(await w.press(use), asks, `${name}: the AI doesn't say so`)
+    assert.deepEqual(await w.press(use, false, false), asks, `${name}: the AI says it acts`)
+    w.fields.push(field("Your name", { value: "Ana" }))
+    assert.deepEqual(await w.press(use, false, true), asks, `${name}: something is filled in, whatever the AI says`)
+    w.fields[0] = field("Password", { secret: true })
+    assert.deepEqual(await w.press(use, false, true), asks, `${name}: a private field is there`)
+  }
+  w.fields.length = 0
+  Object.assign(w.page, { name: "Book now", drawn: "Book now", words: [...words, "Monday 10:00"] })
+  assert.deepEqual(await w.press(use, false, true), asks, "a time is there")
+  for (const name of ["Delete", "Remove", "Allow", "Continue with Google"]) {
+    Object.assign(w.page, { name, drawn: name, words })
+    assert.deepEqual(await w.press(use, false, true), asks, `${name} is always asked`)
+  }
+})
+
+test("what a button did is remembered: one that only opened the calendar isn't asked about again, one that booked always is", async t => {
+  const w = world(t), words = ["Lily Hair", "Open 9:00 to 17:00", "Haircuts from $40"]
+  const field = (mark: string, name: string, role: "field" | "button") => ({ mark, role, name, at: [10, 60, 60, 20] as [number, number, number, number], after: 1 })
+  const front = (more: object = {}) => { w.fields.length = 0; Object.assign(w.page, { name: "Book", drawn: "Book", url: "https://salon.example/", words, next: undefined, ...more }) }
+  const calendar = () => { Object.assign(w.page, { name: "Tuesday", words: ["Pick a day"], url: "https://salon.example/calendar" }); w.fields.push(field("2", "Confirm booking", "button")) }
+  const first = await w.job()
+  front({ next: calendar })
+  assert.ok(await w.press(first.use, false, true), "times and prices are there and nothing is known: it asks")
+  assert.deepEqual(w.store.list("pressed").map(one => [one.name, one.where, one.did]), [["Book", "salon.example", "opens"]])
+  const met = (job: string) => storeViews(openViews(), { record: w.record, private: w.store, files: { address: (file: string) => file } as never }).job(job)!
+  assert.deepEqual([met(first.id).path!.map(one => [one.kind, one.how]), met(first.id).met![0]!.where], [[["button", "new"]], "salon.example"], "it is on that run's path, as something new")
+  await first.end()
+
+  const second = await w.job()
+  front({ words: ["Lily Hair", "Open 10:00 to 16:00", "Haircuts from $45"], next: calendar })
+  assert.equal(await w.press(second.use, false, true), undefined, "it is known to only open the calendar, whatever the prices are today")
+  assert.deepEqual(met(second.id).path!.map(one => [one.kind, one.how]), [["button", "given"]], "the next run used it")
+  front({ next: calendar })
+  assert.ok(await w.press(second.use, false, false), "never without the AI saying so too")
+  front({ next: calendar })
+  w.fields.push(field("3", "Choose Mia", "button"))
+  assert.ok(await w.press(second.use, false, true), "the page looks different: it asks again")
+
+  front({ url: "https://quick.example/", words: ["Quick Cuts", "Walk in any time"], next: () => Object.assign(w.page, { words: ["Booking confirmed"] }) })
+  assert.equal(await w.press(second.use, false, true), undefined, "nothing on the page says it acts")
+  front({ url: "https://quick.example/", words: ["Quick Cuts", "Walk in any time"] })
+  assert.ok(await w.press(second.use, false, true), "but it booked at once, so from now on it is asked")
+
+  w.store.put("learn", "learn", { on: false, removed: [] })
+  front({ words: ["Lily Hair", "Open 9:00 to 17:00"] })
+  assert.ok(await w.press(second.use, false, true), "with learning off nothing known is used")
 })

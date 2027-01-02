@@ -50,6 +50,7 @@ function world(t: TestContext, real = false) {
   const promises = openPromises({
     jobs: {
       promises: given => { hooks = given },
+      pathOf: () => [],
       startPromise(ask, promise) {
         const id = `job-${++ids}`
         if (ledger && keys) {

@@ -30,10 +30,7 @@ test("messages go by how they are to go", () => {
   assert.equal(one("send", { messages: "never" }), undefined)
 })
 
-test("what was allowed ahead isn't asked while it lasts", () => {
-  assert.equal(one("book", { free: [{ what: "book", until: NOW + 1 }] }), undefined)
-  assert.equal(one("book", { free: [{ what: "book", until: NOW }] }), "Booking")
-  assert.equal(one("book", { free: [{ what: "book", where: "shop.example", until: NOW + 1 }] }), "Booking anywhere but shop.example")
-  assert.equal(one("delete", { free: [{ what: "delete", where: "a.example", until: NOW + 1 }, { what: "delete", where: "b.example", until: NOW + 1 }] }), "Deleting anywhere but a.example and b.example")
-  assert.equal(one("send", { messages: "people", people: ["Mo"], free: [{ what: "send", where: "mail.example", until: NOW + 1 }] }), "Sending to anyone but Mo, except on mail.example")
+test("what an older Pact allowed for the day is asked all the same", () => {
+  assert.equal(one("book", { free: [{ what: "book", until: NOW + 1 }] }), "Booking")
+  assert.equal(one("delete", { free: [{ what: "delete", where: "a.example", until: NOW + 1 }] }), "Deleting")
 })

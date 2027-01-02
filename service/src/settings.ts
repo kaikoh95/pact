@@ -255,14 +255,17 @@ export function openSettings(o: {
       fits(details?.where, MOST_WHERE, "That name")
       fits(details?.title, MOST_TITLE, "That name")
       const orNone = (check: Check): Check => value => value === null || check(value)
-      const { id, words, where, title } = checked(details, { id: text(100), words: orNone(text(Infinity)), where: orNone(text(MOST_WHERE)), title: orNone(text(MOST_TITLE)) })
+      const { id, words, where, title, keep } = checked(details, { keep: value => value === true, id: text(100), words: orNone(text(Infinity)), where: orNone(text(MOST_WHERE)), title: orNone(text(MOST_TITLE)) })
       const old = id === undefined ? undefined : store.get("like", id)
       if ((id === undefined ? typeof words !== "string" : !old)) throw new Sorry("Pact no longer remembers that.")
-      if (words === null) return store.remove("like", old!.id)
+      if (words === null) {
+        store.remove("noteUse", old!.id)
+        return store.remove("like", old!.id)
+      }
       const { where: _, title: __, ...rest } = old ?? { id: newId(), words: "", at: o.now() }
       const place = where === undefined ? old?.where : where === null ? undefined : placeNamed(where)
       const named = title === undefined ? old?.title : title === null ? undefined : title.trim()
-      const like = { ...rest, ...(words !== undefined && { words: words.replace(/\r\n?/g, "\n").trim() }), ...(place && { where: place }), ...(named && { title: named }) }
+      const like = { ...rest, ...(words !== undefined && { words: words.replace(/\r\n?/g, "\n").trim() }), ...(place && { where: place }), ...(named && { title: named }), ...(keep && { keep }) }
       store.put("like", like.id, like)
     },
     async switch(details) {

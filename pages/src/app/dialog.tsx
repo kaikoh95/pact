@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react"
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** steady: it keeps one size, whatever its tabs hold. */
+export function Dialog({ title, steady, onClose, children }: { title: string; steady?: boolean; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
@@ -15,7 +16,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     return () => opener?.focus({ preventScroll: true })
   }, [])
   return (
-    <dialog ref={dialog} className="dialog" aria-labelledby={id} onClose={onClose} onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <dialog ref={dialog} className="dialog" data-steady={steady || undefined} aria-labelledby={id} onClose={onClose} onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div>
         <h2 ref={heading} id={id} tabIndex={-1}>{title}</h2>
         {children}

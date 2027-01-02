@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, NEEDS_26, movedWords, overWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
+import { announced, callSecond, clock, filmSecond, hearing, KEEP_OPEN, keyOf, languageOf, mouth, needs26, movedWords, overWords, phoneSound, phoneStart, rings, STATE_WORDS, stateWord, TOOK_MICROPHONE } from "../src/app/call-words.ts"
 
 test("every state has a word: starting, listening, heard, thinking, speaking, muted, away", () => {
   assert.deepEqual(Object.keys(STATE_WORDS).sort(), ["away", "heard", "listening", "muted", "speaking", "starting", "thinking"])
@@ -49,12 +49,12 @@ test("Pact's own sentences are not announced while it speaks them here, and ever
 
 test("without a language: the page says so before anything is downloaded", () => {
   const hears = [{ language: "en", state: "ready" as const }, { language: "fr", state: "download" as const }, { language: "de", state: "downloading" as const, done: 0.4 }]
-  assert.deepEqual(hearing({ hears }, "en"), { ok: true })
-  assert.deepEqual(hearing({ hears }, "fr"), { download: "Your Mac needs to download French to understand you. Apple doesn’t say how big it is. English takes about 140 MB." })
-  assert.deepEqual(hearing({ hears: [{ ...hears[1]!, bytes: 139e6 }] }, "fr"), { download: "Your Mac needs to download French to understand you. It is about 139 MB." })
-  assert.equal((hearing({ hears }, "de") as { done: number }).done, 0.4)
-  assert.deepEqual(hearing({ hears }, "id"), { cannot: "Pact can’t hear Indonesian yet. You can type, and it can read to you." })
-  assert.deepEqual(hearing(undefined, "fr"), { ok: true }, "the Mac hasn't said yet: the call says it")
+  assert.deepEqual(hearing({ hears }, "en", "Studio"), { ok: true })
+  assert.deepEqual(hearing({ hears }, "fr", "Studio"), { download: "Studio needs to download French to understand you. Apple doesn’t say how big it is. English takes about 140 MB." })
+  assert.deepEqual(hearing({ hears: [{ ...hears[1]!, bytes: 139e6 }] }, "fr", "Studio"), { download: "Studio needs to download French to understand you. It is about 139 MB." })
+  assert.equal((hearing({ hears }, "de", "Studio") as { done: number }).done, 0.4)
+  assert.deepEqual(hearing({ hears }, "id", "Studio"), { cannot: "Pact can’t hear Indonesian yet. You can type, and it can read to you." })
+  assert.deepEqual(hearing(undefined, "fr", "Studio"), { ok: true }, "the Mac hasn't said yet: the call says it")
   assert.equal(languageOf("zh-Hant-TW"), "zh")
   assert.equal(languageOf("EN_us"), "en")
 })
@@ -88,7 +88,7 @@ test("where a job's films are while its call is at a second, and back", () => {
 })
 
 test("what a device says about a call whose sound isn't on it", () => {
-  assert.equal(movedWords("b1", "mac"), "Your call moved to your phone.")
+  assert.equal(movedWords("b1", "mac"), "Your call moved to another device.")
   assert.equal(movedWords("mac", "b1"), "Your call moved to your Mac.")
   assert.equal(movedWords("b1", "b1"), "Your call is still on.", "after the page was loaded again: one press brings it back")
 })
@@ -109,8 +109,8 @@ test("on a phone: Keep Pact open is said once when the page comes back, and the 
 })
 
 test("a Mac before macOS 26 is told plainly that voice needs it", () => {
-  assert.deepEqual(hearing({ hears: [], old: true }, "en"), { cannot: NEEDS_26 })
-  assert.ok(NEEDS_26.includes("macOS 26"))
+  assert.deepEqual(hearing({ hears: [], old: true }, "en", "Studio"), { cannot: needs26("Studio") })
+  assert.ok(needs26("Studio").includes("On Studio you can type"))
 })
 
 test("how long a call waits for more words, never more than the whole wait", () => {

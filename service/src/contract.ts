@@ -114,6 +114,19 @@ export type Recording = {
   whole?: true // the job's one video, with its call, Pact and the steps in the picture
 }
 
+/** One piece of a finished job's result, composed by its AI. A button is only its label: what a press sends is made from what is shown. */
+export type Block =
+  | { is: "choices"; title?: string; options: { name: string; about?: string; price?: string; more?: string[]; url?: string; best?: string; button?: string }[] }
+  | { is: "answer"; of?: string; value: string; more?: string }
+  | { is: "compare"; title?: string; columns: { name: string; number?: true }[]; rows: { cells: string[]; best?: string }[] }
+  | { is: "chart"; title?: string; as: "line" | "bars"; before?: string; after?: string; points: { at: string; value: number }[]; more?: string }
+  | { is: "receipt"; state: string; rows: { name: string; value: string }[] }
+  | { is: "list"; title?: string; items: { title: string; about?: string; from?: string; url?: string; button?: string }[] }
+  | { is: "words"; words: string }
+  | { is: "buttons"; buttons: string[] }
+
+export type Found = { at: number; from?: { name: string; url?: string }[]; blocks: Block[] }
+
 export type Job = JobLine & {
   wish: string
   ai: string
@@ -124,11 +137,14 @@ export type Job = JobLine & {
   queued?: true // another job has the Mac's desktop, and this one waits its turn
   plan: PlanStep[]
   goal?: string
-  using?: { id: string; kind: "note" | "recipe"; title: string }[]
+  path?: Walk[]
+  met?: Met[]
   steps: Step[]
   chat: Message[]
   questions: Question[]
   result?: string
+  found?: Found
+  went?: string // what Pact itself knows was paid or sent, which "found" can't leave out
   making?: { share?: number } // its one video is being made, or waits for the call to end
   list?: WorkList
   part?: { for: string; room?: string; sent?: string }
@@ -174,7 +190,7 @@ export type Me = {
 }
 
 // mac: another Mac of the person, said by that Mac when it was paired and never changed afterwards
-export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; mac?: true; here: boolean; seen: number; paired?: number; by?: "account";
+export type Browser = { id: string; name: string; what: "mine" | "friend" | "second"; mac?: true; of?: string; here: boolean; seen: number; paired?: number; by?: "account";
   called?: string; job?: string; may?: "watch" | "control"; until?: number }
 
 export type Figure = { all: number; pact: number }
@@ -191,6 +207,8 @@ export type TaskPart = "when" | "often" | "how" | "budget"
 export type TaskOption = { say: string; by?: number; first?: number; every?: Every; cents?: number }
 export type TaskAsk = { part: TaskPart; label: string; options: [TaskOption, TaskOption, TaskOption]; filled?: true }
 export type TaskPick = { part: TaskPart; label: string; shown: string[]; took?: string; skipped?: true }
+/** What a button did when Pact pressed it: it only opened the next step, or it did the thing. */
+export type Pressed = { id: string; name: string; where: string; did: "opens" | "acts"; at: number; on?: On }
 export type Learning = { id: string; words: string; from: string; on?: On }
 
 export type Settings = {
@@ -207,6 +225,7 @@ export type Caption = { id: string; who: string; name: string; pact?: true; word
 export type Call = {
   id: string; since: number; job?: string; room?: string; language: string
   on: string
+  there?: { mac: string; name: string } // the other Mac of the person that it goes on at
   state: "starting" | "listening" | "heard" | "thinking" | "speaking" | "away"
   muted: boolean; hold: boolean; talking: boolean
   captions: Caption[]
@@ -227,9 +246,9 @@ export type Voices = {
 export type CallFile = { url: string; started: number; seconds: number; bytes: number; file: string; films: { from: number; started: number; seconds: number }[] }
 
 export type Draft = { about: string; needs: Recipe["needs"]; blanks: Blank[]; steps: RecipeStep[]; note?: string; cannot?: string }
-export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind; runs: RecipeRuns; unfinished?: true; on?: On }
+export type RecipeLine = { id: string; name: string; about: string; kind: "steps" | "exact"; worked: number; failed: number; needs: Recipe["needs"]; avatar: Kind; runs: RecipeRuns; unfinished?: true; on?: On; places?: string[]; task?: string }
 /** In the list, `title` is what the row is called and `words` one line under it. Read by its id, an entry has its words whole and a title only if it was given one. */
-export type Like = { id: string; words: string; at: number; from?: string; circle?: string; title?: string; where?: string; noted?: true; job?: string; long?: true; on?: On }
+export type Like = { id: string; words: string; at: number; from?: string; circle?: string; title?: string; where?: string; noted?: true; job?: string; long?: true; on?: On; task?: string; keep?: true; aside?: "replaced" | "unused"; seen?: number; helped?: number }
 export type Stopped = { at: number; job: string; jobTitle: string; words: string }
 
 export type Stage = {
@@ -296,8 +315,8 @@ export type MacDisplay = { on: boolean; promises?: true }
 export type MacCard = { display?: MacDisplay; login?: boolean; name: string; awake: boolean; locked: boolean; hands: boolean; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
 /** here: the Mac this window is on. asleep: within reach, and its screen is asleep. away: out of reach, or Pact isn't open there. */
 export type MacLine = { display?: MacDisplay; login?: boolean; id: string; name: string; main?: true; here?: true; reach: "here" | "asleep" | "away"; locked?: true; paired?: number; running: number; has: MacHas; meet?: string; pact?: MacPact; jobs: JobLine[]; asks: Question[] }
-export type OnOther = "settings" | "login" | "tidy" | "mac"
-export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: string[] }
+/** watch: nothing now. A Mac whose Pact is older takes the rest only with it. */
+export type ForMac = { asks: { id: number; do: string; with: unknown }[]; watch: [] }
 
 export type Sharing = {
   room: string
@@ -309,8 +328,14 @@ export type Sharing = {
   keeps: boolean
 }
 
-export type PromiseLook = { n: number; at: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true; told?: true; missed?: number }
+/** One thing a run met in what Pact knows, in the order it met them. given: it went along. helped: its AI said it did.
+ *  new: this run found it out. */
+export type Walk = { at: number; id: string; kind: "you" | "note" | "recipe" | "promise" | "button" | "place"; how: "given" | "helped" | "new" }
+/** What those are called. One that was forgotten since is in no path. */
+export type Met = { id: string; title: string; where?: string }
+export type PromiseLook = { n: number; at: number; found: string; where?: string; price?: Money; trouble?: string; limit?: true; told?: true; missed?: number; path?: Walk[] }
 export type PromiseLine = {
+  places?: string[]; task?: string
   id: string; title: string; what: string; sentence: string; made: number
   by?: number; every?: Every; rhythm?: string; tell?: string; budget?: Money
   state: "open" | "looking" | "paused" | "kept" | "broken" | "released"
@@ -321,7 +346,7 @@ export type PromiseLine = {
 }
 export type PromiseNote = { at: number; words: string; by: "you" | "pact" | "room" | "tip" }
 export type PromiseSighting = { at: number; found: string; where?: string; price?: Money; job: string; title: string; told?: true }
-export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; lowest?: { at: number; price: Money; where?: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string; seen?: PromiseSighting[]
+export type PromiseWhole = PromiseLine & { trail: PromiseLook[]; met?: Met[]; lowest?: { at: number; price: Money; where?: string }; notes?: PromiseNote[]; asked?: { at: number; words: string }; asking?: string; seen?: PromiseSighting[]
   proposed?: { sentence: string; first: number; clock: string }; linked?: PromiseLine[]; about?: { id: string; title: string }; sends?: string[] }
 export type RoomPromise = {
   id: string; what: string; by?: number; rhythm?: string; state: PromiseLine["state"]
@@ -359,13 +384,13 @@ export type Views = {
   ais: Ai[]
   likes: Like[]
   settings: Settings
-  learnings: { on: boolean; lines: Learning[] }
+  learnings: { on: boolean; lines: Learning[]; buttons?: Pressed[] }
   suggestion: { id: string; parts: TaskAsk[] }
   helping: { mine: { minutes: number | null; keep: number }; always: { circle: string; person: string; until: number }[] }
   stage: Stage
   call: Call
   voices: Voices
-  browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[] }[]; push?: string; signer?: { person: string; device: string } } | null
+  browsers: { list: Browser[]; asks?: { id: string; name: string; words: string[]; friend?: true }[]; push?: string; signer?: { person: string; device: string } } | null
   second: { push?: string; guest: string; asks: { id: string; at: number; entry: Entry; thing: string }[] } | null
   friends: { list: Friend[] }
   closing: Closing
@@ -374,6 +399,7 @@ export type Views = {
   visit: Visit | null
   known: { list: Known[] } | null
   invites: { list: Invite[]; can?: true; mailAfter?: number; circles: { id: string; name: string }[]; currency: string; second?: string } | null
+  asked: { list: Asked[]; can?: true } | null
   circles: Circle[]
   theirs: TheirsLine[]
   macs: Macs
@@ -382,7 +408,7 @@ export type Views = {
   forMac: ForMac | null
   promises: { open: PromiseLine[]; done: number; news: number }
   eyes: EyesOfPromises
-  account: { name?: string; asked?: true; why?: string; with?: string; macs?: { meet: string; name: string; older?: true; off?: true }[] } | null // macs: the other Macs on the account that are there now. older: its Pact doesn't join by itself yet. off: it stays by itself until its person joins it
+  account: { name?: string; asked?: true; why?: string; with?: string; manage?: string; macs?: { meet: string; name: string; older?: true; off?: true }[] } | null // macs: the other Macs on the account that are there now. older: its Pact doesn't join by itself yet. off: it stays by itself until its person joins it
 } & { [room: `room/${string}`]: Room } & { [circle: `circle/${string}`]: Circle } & { [chat: `chat/${string}`]: CircleChat | null } & { [job: `job/${string}`]: Job } & { [like: `like/${string}`]: Like | null } & { [recipe: `recipe/${string}`]: RecipeLine & Recipe & { last?: Record<string, string>; ran: JobLine[] } }
   & { [promise: `promise/${string}`]: PromiseWhole }
   & { [room: `roomPromises/${string}`]: RoomPromises }
@@ -392,8 +418,8 @@ export type Views = {
   & { [draft: `draft/${string}`]: Draft } // draft/<job>/steps or draft/<job>/exact
   & { [history: `history/${string}`]: { jobs: JobLine[]; total: number } } // history/<how many>/<search>
   & { [history: `allHistory/${string}`]: { jobs: JobLine[]; total: number; away?: string[] } } // as history/, over all the person's Macs. away: the Macs whose jobs are missing or old
-  & { [mac: `macMachine/${string}`]: Machine | null } // macMachine/<mac>: how another Mac of the person is doing
-  & { [at: `at/${string}`]: unknown } // at/<mac>/<view>: one Mac's own job/ or history/, asked for by another Mac of the person
+  & { [on: `on/${string}`]: unknown } // on/<mac>/<view>: that view of another Mac of the person. null: that Mac can't show it
+  & { [my: `my/${string}`]: unknown } // my/<view>: that view of this Mac alone, for another Mac of the person
   & { [sharing: `sharing/${string}`]: Sharing }
   & { [calls: `calls/${string}`]: CallFile[] }
   & { [call: `roomCall/${string}`]: RoomCall }
@@ -403,28 +429,30 @@ export type Finger = { tap: Spot; again?: true } | { hold: Spot } | { drag: Spot
 export type Moused = { move: Spot; saw?: string } | { press: Spot; right?: true; times?: 1 | 2 | 3; with?: string } | { lift: Spot } | { leave: Spot }
 export type Spot = [x: number, y: number]
 
+export type FarNote = { words: string; at: number; title?: string; where?: string; noted?: true; task?: string; keep?: true; instead?: string[] }
+
 export type Commands = {
   ask: [{ words: string; recipe?: string; blanks?: Record<string, string>; mostCents?: number; record?: boolean; after?: string; room?: string; mac?: string }, { job: string }] // mac: on that Mac, for this ask only
   say: [{ job: string; words: string }, { job: string } | void]
-  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; signed?: Event; shares?: { pays: string; cents: Record<string, number> } }, void]
+  answer: [{ question: string; yes?: boolean; words?: string; ahead?: boolean; spoken?: true; signed?: Event; shares?: { pays: string; cents: Record<string, number> } }, void]
   second: [{ ask: string; yes: boolean; signed: Event }, void]
   take: [{ job: string; signed?: Event }, void]
   touch: [{ job: string; picture: number; finger: Finger; signed?: Event }, { cursor?: Cursor } | void]
   keys: [{ job: string; back?: number; words?: string; key?: string; signed?: Event }, void] // key: "Return", or one key as the hands take it, in small letters: "escape", "cmd+shift+arrowleft", "f5"
   enter: [{ job: string; what: Private; words: string }, void]
   back: [{ job: string; signed?: Event }, void]
-  unlock: [{ password: string }, void]
+  unlock: [{ password: string; job?: string }, void] // job: the whole screen of another Mac, when it is for that one
   copy: [{ job: string }, { text: string }]
   paste: [{ job: string; text: string }, void]
   stop: [{ job: string; leave?: true }, void] // leave: what it opened stays open
   close: [{ job: string }, void]
   closing: [{ ask: "quit" } | { yes: boolean }, { why: "update" | "quit" } | void]
-  /** `again` is the call a page was on when its line went: it goes on with that one, and starts no other. */
-  call: [{ job?: string; hold?: boolean; room?: string; language?: string; again?: string }, { call: string }]
+  /** `again` is the call a page was on when its line went: it goes on with that one, and starts no other. mac: the Mac that takes a call about no job yet. */
+  call: [{ job?: string; hold?: boolean; room?: string; language?: string; again?: string; mac?: string }, { call: string }]
   onCall: [{ muted?: boolean; hold?: boolean; pressed?: boolean; interrupt?: true; talking?: boolean; notNow?: true }, void]
   hangUp: [Record<string, never>, void]
   voice: [{ speed?: Voices["speed"]; hold?: boolean; spoken?: Voices["spoken"] | null }, void]
-  hearIn: [{ language: string }, void]
+  hearIn: [{ language: string; job?: string }, void] // job: one on the Mac that is to hear it
   live: [{ job: string; on: boolean }, void]
   carryOn: [{ job: string }, void]
   look: [Record<string, never>, void]
@@ -438,7 +466,7 @@ export type Commands = {
   settings: [Partial<Settings>, void]
   update: [({ to: string } | { later: true }) & { mac?: string }, void] // mac: on that Mac of the person
   newer: [Record<string, never>, void]
-  like: [{ id?: string; words?: string | null; where?: string | null; title?: string | null }, void]
+  like: [{ id?: string; words?: string | null; where?: string | null; title?: string | null; keep?: true }, void]
   suggest: [{ words?: string; tags?: { part: TaskPart; say: string }[]; skipped?: TaskPart[]; id?: string; warm?: true; stop?: true }, { parts: TaskAsk[] } | null]
   learn: [{ on?: boolean; remove?: string; clear?: true; picks?: TaskPick[]; job?: string }, void]
   saveRecipe: [{ job: string; kind: "steps" | "exact"; name: string }, { recipe: string; unfinished?: true }]
@@ -458,7 +486,7 @@ export type Commands = {
   keepShowing: [{ job: string; to: string; on: boolean }, void]
   showScreen: [{ job: string; to: string; on: boolean }, void]
   newCircle: [{ name: string; me: { name: string; avatar: Kind }; rule?: { by: "all" | "most" | "leader" } }, { circle: string }]
-  invitePeople: [{ to?: string; circle?: string; second?: number }, { sent: { to: string; ok: boolean }[]; id?: string }]
+  invitePeople: [{ to?: string; circles?: string[]; second?: number }, { sent: { to: string; ok: boolean }[]; id?: string }]
   invitation: [{ id: string; back: true } | { id: string; let: boolean }, void]
   invite: [{ circle: string } | { circle: string; person: string; from: string }, { code: string; until: number; asked?: true }]
   friend: [{ id: string; remove: true }, void]
@@ -497,13 +525,15 @@ export type Commands = {
   keepRecipe: [{ id: string; newer?: true }, { recipe: string }]
   mac: [{ join: string; by?: unknown } | // by: the Mac on the same account that asks for it, and what it says of itself
     { leave: true } | { main: true } | { both: string; picked?: true }, { words?: string[]; main?: true }]
-  onOther: [{ mac: string; do: OnOther; with: Record<string, unknown> }, unknown] // a switch or a button of one Mac's own card, pressed for another Mac of the person
+  onOther: [{ mac: string; do: keyof Commands; with: Record<string, unknown> }, unknown] // what is about a whole Mac and names no job: a switch or a button, pressed for another Mac of the person
   updateMac: [{ meet: string }, void] // brings the Pact of a Mac on the same account, not joined yet, to the newest release
   bringMac: [{ meet: string }, void] // makes a Mac on the same account a second Mac of this one
   ownMac: [{ list: true } | { circle: string; mac: { id: string; key: string; line: string; meet: string } }, { circles?: string[]; start?: { member: string; pact: { id: string; key: string; secret: string }; lists: unknown[]; cards: Record<string, unknown[]>; lefts: unknown[] } }]
+  note: [{ id: string }, FarNote | null] // a note of this Mac, whole, for another Mac of the person. Never a circle's
   filePart: [{ file: string; part: number }, { total: number; type: string; stamp: string; data: string }] // a part of a file this Mac has shown another Mac of the person
+  letMac: [{ of?: string }, { code: string }] // a way in for another Mac of the person, to use a job here. of: which one, as the main Mac knows it
   onMac: [{ mac: string; do: string; with: unknown }, unknown]
-  macTells: [{ card: MacCard } | { did: { id: number; ok: boolean; got?: unknown; why?: string } } | { shows: { name: string; all: unknown } }, void]
+  macTells: [{ card: MacCard } | { did: { id: number; ok: boolean; got?: unknown; why?: string } }, void]
   till: [{ hold: { id: string; at: number; cents: number; currency: string } } | { spent: { id: string; at: number; cents: number; currency: string; result: Result } } | { free: string } | { limits: Partial<Limits> }, { spentCents: number }]
 }
 
@@ -523,7 +553,10 @@ export type Tell =
 
 export type Friend = Browser & { job: string; may: "watch" | "control"; until: number; control: boolean; wait: boolean; keep: boolean; whole: boolean }
 
-export type Invite = { id: string; to?: string; link?: string; at: number; until: number; circle?: string; second?: number; state: "sent" | "asks" | "accepted" | "declined"; name?: string; address?: string }
+export type Invite = { id: string; to?: string; link?: string; at: number; until: number; circles?: string[]; second?: number; state: "sent" | "asks" | "accepted" | "declined"; name?: string; address?: string }
+
+/** An invitation that was mailed to this person and waits for their answer. link: where they see it whole and answer. */
+export type Asked = { id: string; name: string; avatar?: Kind; rooms?: string; second?: { cents: number; currency: string }; until: number; link: string }
 
 export type Known = { id: string; name: string; to: string; at: number; second?: true; circles?: string[]; reach: boolean; job?: string }
 

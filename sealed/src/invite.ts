@@ -47,7 +47,18 @@ const join = (...parts: Uint8Array[]) => {
 }
 const NONCE = new Uint8Array(12) // every key here is used once
 
-export type Card = { name: string; avatar?: "fire" | "water" | "grass"; circle?: string; second?: { cents: number; currency: string } }
+export type Card = { name: string; avatar?: "fire" | "water" | "grass"; circle?: string; rooms?: number; second?: { cents: number; currency: string } } // circle: what the rooms are called, together. rooms: how many, when more than one
+
+/** The names of rooms in one line that fits where one name does. */
+export function roomsSaid(names: string[], most = 60): string {
+  for (let n = names.length; n > 1; n--) {
+    const said = n === names.length ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : `${names.slice(0, n).join(", ")} and ${names.length - n} more`
+    if ([...said].length <= most) return said
+  }
+  if (names.length < 2) return names[0] ?? ""
+  const rest = ` and ${names.length - 1} more`
+  return `${[...names[0]!].slice(0, most - rest.length).join("")}${rest}`
+}
 
 const cardKey = (token: string) => hkdf(sha256, text.encode(token), undefined, text.encode("pact/1 card"), 32)
 const cut = (value: unknown, most: number) => (typeof value === "string" ? [...value.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "")].slice(0, most).join("").trim() : "")
@@ -56,12 +67,12 @@ export const sealCard = (token: string, card: Card): string => b64(chacha20poly1
 
 export function openCard(token: string, sealed: string): Card | undefined {
   try {
-    const { name, avatar, circle, second } = Object(JSON.parse(say(chacha20poly1305(cardKey(token), NONCE).decrypt(unb64(sealed))))) as Record<string, unknown>
+    const { name, avatar, circle, rooms, second } = Object(JSON.parse(say(chacha20poly1305(cardKey(token), NONCE).decrypt(unb64(sealed))))) as Record<string, unknown>
     const asks = Object(second) as { cents?: unknown; currency?: unknown }
     return {
       name: cut(name, 60) || "Someone",
       ...(avatar === "fire" || avatar === "water" || avatar === "grass") && { avatar },
-      ...cut(circle, 60) && { circle: cut(circle, 60) },
+      ...cut(circle, 60) && { circle: cut(circle, 60), ...Number.isSafeInteger(rooms) && (rooms as number) > 1 && { rooms: rooms as number } },
       ...Number.isSafeInteger(asks.cents) && (asks.cents as number) >= 0 && typeof asks.currency === "string" && /^[A-Z]{3}$/.test(asks.currency) && { second: { cents: asks.cents as number, currency: asks.currency } },
     }
   } catch {
@@ -94,9 +105,11 @@ export function readWay(me: { secret: string; public: string }, tie: string, use
   if (!got || typeof got.meet !== "string" || !/^[\w-]{22}$/.test(got.meet) || typeof got.mac !== "string" || !/^[\w-]{43}$/.test(got.mac)) return undefined
   return { meet: got.meet, mac: got.mac, name: cut(got.name, 60), use }
 }
-export function readCircleWay(me: { secret: string; public: string }, tie: string, sealed: string): { code: string; circle: string } | undefined {
+export function readCircleWay(me: { secret: string; public: string }, tie: string, sealed: string): { codes: string[]; circle: string } | undefined {
   const got = openWith(me, wayAbout(tie, "circle"), sealed)
-  return got && typeof got.code === "string" && readCode(got.code) && typeof got.circle === "string" ? { code: got.code, circle: cut(got.circle, 200) } : undefined
+  const more = Array.isArray(got?.more) ? got.more : []
+  const codes = [got?.code, ...more].filter((code): code is string => typeof code === "string" && !!readCode(code))
+  return got && codes.length && typeof got.circle === "string" ? { codes, circle: cut(got.circle, 200) } : undefined
 }
 
 export type Who = { address: string; name: string; sig: string }

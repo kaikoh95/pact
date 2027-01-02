@@ -2,11 +2,11 @@ import { spawn } from "node:child_process"
 import { limits, seconds } from "../../engine/src/limits.ts"
 import type { Kind } from "../../engine/src/types.ts"
 import type { Directed } from "./weave.ts"
-import type { Box } from "./contract.ts"
+import type { Box, Found } from "./contract.ts"
 
 /** What the page that draws the video is told (pages/src/film). Times are seconds of the video. */
 export type FilmPlan = {
-  kind: Kind; pact: string; mac: string; title: string; result?: string; state: "done" | "stopped" | "failed"; took: number
+  kind: Kind; pact: string; mac: string; title: string; result?: string; found?: Found; went?: string; state: "done" | "stopped" | "failed"; took: number
   scenes: Directed["scenes"]; seconds: number
   steps: { at: number; words: string; who: "pact" | "you" | "friend"; spot?: Box }[]
 }

@@ -4,12 +4,12 @@
 // put through to one. That Mac checks the account itself before it lets the browser in. Nothing here logs.
 import { limits, minutes } from "../engine/src/limits.ts"
 import { DurableObject } from "cloudflare:workers"
-import { accountOf, end, exchange, mailsAt, renew, signsAs, usable, type Project } from "../sealed/src/passport.ts"
+import { accountOf, end, exchange, mailsAt, managesAt, renew, signsAs, usable, type Project } from "../sealed/src/passport.ts"
 
 export type AccountEnv = {
   PORTAL: string
   SUPABASE_URL?: string; SUPABASE_KEY?: string; PASSPORT_CLIENT?: string
-  SIGN_IN_NAME?: string
+  SIGN_IN_NAME?: string; SIGN_IN_ACCOUNT?: string
   INVITE_URL?: string
   INVITE_KEY?: string
   ACCOUNT: DurableObjectNamespace
@@ -133,7 +133,7 @@ export class Account extends DurableObject<AccountEnv> {
 
 export async function account(request: Request, env: AccountEnv, isMac: (request: Request, meet: string, host: string) => Promise<boolean>): Promise<Response> {
   const url = new URL(request.url), [, , what, meet, ...more] = url.pathname.split("/"), portal = new URL(env.PORTAL)
-  const project: Partial<Project> = { url: env.SUPABASE_URL, key: env.SUPABASE_KEY, client: env.PASSPORT_CLIENT, ...short(env.SIGN_IN_NAME, 40) && { name: env.SIGN_IN_NAME }, ...mailsAt({ invite: env.INVITE_URL }) && { invite: env.INVITE_URL, ...signsAs({ inviteKey: env.INVITE_KEY }) && { inviteKey: env.INVITE_KEY } } }
+  const project: Partial<Project> = { url: env.SUPABASE_URL, key: env.SUPABASE_KEY, client: env.PASSPORT_CLIENT, ...short(env.SIGN_IN_NAME, 40) && { name: env.SIGN_IN_NAME }, ...managesAt({ manage: env.SIGN_IN_ACCOUNT }) && { manage: env.SIGN_IN_ACCOUNT }, ...mailsAt({ invite: env.INVITE_URL }) && { invite: env.INVITE_URL, ...signsAs({ inviteKey: env.INVITE_KEY }) && { inviteKey: env.INVITE_KEY } } }
   if (more.length) return refuse(404)
   if (what === "config" && request.method === "GET") return answer(usable(project) ? project : null)
   if (!usable(project)) return refuse(503)
